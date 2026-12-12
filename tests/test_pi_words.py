@@ -24,12 +24,12 @@ NAMES = re.compile(r"cardputer|app ?store", re.I)
 LACKS = re.compile(r"\b[Pp]ress [A-Z0-9]\b|\bSPACE\b|\b[A-Z]: [a-z]|\b(?:Del|Q) (?:hide|quiet)\b")
 UPLOADS = [("Press K to add your upload keys.", "Add your upload keys under Settings > Keys."),
            ("Automatic uploads are off. Press U to send it.",
-            "Automatic uploads are off. Press K3 and choose Upload now."),
-           ("Press K to add your key", "Press K3 and choose Keys"),
-           ("Add a key first: press K", "Add a key first: K3, then Keys"),
+            "Automatic uploads are off. Hold K3 and choose Upload now."),
+           ("Press K to add your key", "Hold K3 and choose Keys"),
+           ("Add a key first: press K", "Add a key first: hold K3, then Keys"),
            ("Or pick a key below and type it on the Cardputer.",
             "Or pick a key below and type it with the on-screen keyboard."),
-           ("Press T to check that the key works.", "Press K3 and choose Test to check that the key works.")]
+           ("Press T to check that the key works.", "Hold K3 and choose Test to check that the key works.")]
 PHONE = [("Join Wi-Fi first in Settings > Home Wi-Fi. This screen updates by itself. You can also type keys on the "
           "Cardputer.",
           "Join a network first in Settings > Home Wi-Fi. This screen updates by itself. You can also type keys with "
@@ -50,17 +50,17 @@ STICK = [("No permission yet. Restart the Cardputer once.", "No permission yet. 
 HARDWARE = HELPER + STICK + [("Estimate. Within what the Cardputer's port gives.",
                               "Estimate. Within what the Pi's USB ports give.")]
 LISTS = [("SPACE  ·  START RECON", "K3  ·  START RECON"),
-         ("Press A to list all 12 devices heard.", "Press K3 and choose All to list all 12 devices heard."),
+         ("Press A to list all 12 devices heard.", "Hold K3 and choose All to list all 12 devices heard."),
          ("Press A to add a Wi-Fi name or MAC address, such as your home network or phone hotspot. It still shows on "
           "screen but is never logged or uploaded.",
-          "To add a Wi-Fi name or MAC address, such as your home network or phone hotspot, press K3 and choose Add. "
+          "To add a Wi-Fi name or MAC address, such as your home network or phone hotspot, hold K3 and choose Add. "
           "It still shows on screen but is never logged or uploaded."),
          ("Press A to add a Wi-Fi or Bluetooth name or address. veh matches every name that starts with veh, and * or "
           "? match any text. A match always alerts.",
-          "To add a Wi-Fi or Bluetooth name or address, press K3 and choose Add. veh matches every name that starts "
+          "To add a Wi-Fi or Bluetooth name or address, hold K3 and choose Add. veh matches every name that starts "
           "with veh, and * or ? match any text. A match always alerts."),
          ("Open an alert from the wardrive alert list and press N to stop alerts for that device. It is still logged.",
-          "To stop alerts for a device, open its alert from the wardrive alert list, press K3 and choose No alerts. "
+          "To stop alerts for a device, open its alert from the wardrive alert list, hold K3 and choose No alerts. "
           "It is still logged.")]
 
 

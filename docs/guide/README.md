@@ -52,7 +52,7 @@ Both versions are Quartermaster, made from the same code. They run on different 
 | Cap LoRa-1262 (Meshtastic, MeshCore and LoRaWAN) and a Grove GPS | Yes | No |
 | The **About** screen says | "for the CardputerZero" | "Raspberry Pi DIY" |
 
-On the Pi, you move with the joystick. Press the joystick or **K1** for **OK**. **K2** goes back, like **Esc**. **K3** opens a list of the actions of the screen you are on, which the CardputerZero has on letter keys. [The wardrive screen and keys](wardrive.md#on-a-diy-raspberry-pi) lists every key of the Pi.
+On the Pi, you move with the joystick. Press the joystick or **K1** for **OK**. **K2** goes back, like **Esc**. Tap **K3** for Home. Hold **K3** for 0.6 seconds to open a list of the actions of the screen you are on, which the CardputerZero has on letter keys. [The wardrive screen and keys](wardrive.md#on-a-diy-raspberry-pi) lists every key of the Pi.
 
 Where a page says "the Cardputer", the same goes for your Pi, unless the page's section **On a DIY Raspberry Pi** says otherwise.
 

@@ -415,7 +415,7 @@ class Summary(Screen):
             text, color = ("Add your upload keys under Settings > Keys." if app.square
                            else "Press K to add your upload keys."), AMBER
         elif not status["auto"]:
-            text, color = ("Automatic uploads are off. Press K3 and choose Upload now." if app.square
+            text, color = ("Automatic uploads are off. Hold K3 and choose Upload now." if app.square
                            else "Automatic uploads are off. Press U to send it."), MUTED
         else:
             text, color = "Uploading to %s." % ", ".join(sites), GREEN

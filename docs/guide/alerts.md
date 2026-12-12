@@ -280,7 +280,7 @@ Drive Alerts and Recon work as on the CardputerZero. These things are different:
 - **LoRaWAN networks** is not offered, because it needs the Cap LoRa-1262. **Settings > Alert me about** lists the other 20 kinds.
 - The HATs have no speaker. Quartermaster plays alert tones on the Pi's default sound output, if there is one. Alerts always show on the screen.
 - An alert shows as a box with a short line, such as "Flock camera", at the bottom of the screen. **Settings > Alert position** can put it at the top.
-- The small wardrive screen does not show the number of alerts or the quiet time left. Press **K3** and choose **Alerts** to see the alerts of the drive.
+- The small wardrive screen does not show the number of alerts or the quiet time left. Hold **K3** and choose **Alerts** to see the alerts of the drive.
 - **Alert me about**, **My alerts**, **No alerts for** and the Recon watch list are lists made for the HAT: each row is a kind with **On** or **Off**, or an entry, and the band under the list says what the chosen row does. In **Alert me about** the band shows the tone of the chosen kind. On the 1.44inch HAT the rows of **My alerts** and **No alerts for** leave out whether an entry is a name or an address, so a whole address fits.
 - The alert list and Recon show the CardputerZero layout. See [What fits on the small screen](wardrive.md#what-fits-on-the-small-screen).
 

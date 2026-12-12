@@ -183,7 +183,7 @@ The hub also takes nodes of JustCallMeKoko's [ESP32 Dual Band Wardriver](https:/
 
 ## On a DIY Raspberry Pi
 
-Nodes work the same way on a Pi. Choose **Node**, the last item of the menu. Every node screen has its own layout on both HATs: the Node menu, **My nodes** with the state of each node, a node's screen, **Flash a node**, flashing with its progress bar, and adding a wireless node. Every step uses the joystick and **OK**, and **K2** goes back. When flashing ends and the board is back as a node, **OK** adds it and **K2** leaves it for later. To type a node's name, press **K3** for the keyboard on the screen. See [Typing in a text box on a Pi](wardrive.md#typing-in-a-text-box-on-a-pi). **K3** also offers **Pan details**, which shows the wider CardputerZero layout of the same screen.
+Nodes work the same way on a Pi. Choose **Node**, the last item of the menu. Every node screen has its own layout on both HATs: the Node menu, **My nodes** with the state of each node, a node's screen, **Flash a node**, flashing with its progress bar, and adding a wireless node. Every step uses the joystick and **OK**, and **K2** goes back. When flashing ends and the board is back as a node, **OK** adds it and **K2** leaves it for later. To type a node's name, hold **K3** for the keyboard on the screen. See [Typing in a text box on a Pi](wardrive.md#typing-in-a-text-box-on-a-pi). **K3** also offers **Pan details**, which shows the wider CardputerZero layout of the same screen.
 
 On a Zero, plug USB nodes, and the node that is the hub for wireless nodes, into the OTG hub. Wireless nodes need no USB port on the Pi.
 

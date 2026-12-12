@@ -120,9 +120,9 @@ Up to 1.4.23, Uploads was a screen of its own, with the tile **Uploads** and the
 
 **Where Keys is.** Open **Settings**, move the joystick up twice to **Keys** and press **OK**. On the **Sites** screen of Logs, **K3** offers **Keys** too.
 
-**Entering keys from your phone or computer.** Open **Settings > Keys** and press **OK** on **Phone / PC setup**. The screen shows the QR code with the PIN under it. To see the address to type into a browser, press **K3** and choose **Address and PIN**. While the Pi is not on a network, the screen says "Connect the Pi and phone to the same network." **K2** closes the screen, and the page closes with it. While the address and PIN show, the first **K2** goes back to the QR code, so press **K2** twice.
+**Entering keys from your phone or computer.** Open **Settings > Keys** and press **OK** on **Phone / PC setup**. The screen shows the QR code with the PIN under it. To see the address to type into a browser, hold **K3** and choose **Address and PIN**. While the Pi is not on a network, the screen says "Connect the Pi and phone to the same network." **K2** closes the screen, and the page closes with it. While the address and PIN show, the first **K2** goes back to the QR code, so press **K2** twice.
 
-**Entering keys on the Pi.** Move to a key and press **OK**. Then press **K3** for the keyboard on the screen, or type on a USB keyboard. What you type shows as dots. See [Typing in a text box on a Pi](wardrive.md#typing-in-a-text-box-on-a-pi). On a key, **K3** offers **Test** and **Remove**. Under the list you see whether that key is saved, and what its last test said.
+**Entering keys on the Pi.** Move to a key and press **OK**. Then hold **K3** for the keyboard on the screen, or type on a USB keyboard. What you type shows as dots. See [Typing in a text box on a Pi](wardrive.md#typing-in-a-text-box-on-a-pi). On a key, **K3** offers **Test** and **Remove**. Under the list you see whether that key is saved, and what its last test said.
 
 **Uploads on the Logs screen.** On Logs, **K3** offers **Upload now** and **Sites**. The Sites screen shows the CardputerZero layout. **OK** uploads now, and **K3** offers **Test keys** and **Keys**.
 

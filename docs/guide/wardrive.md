@@ -156,15 +156,15 @@ Set **Settings > Start wardrive on launch** to **Yes** and Quartermaster skips t
 | **F X Z C** or the arrow keys | Move the joystick |
 | **OK** (Enter) | Press the joystick, or press **K1** |
 | **Esc** | **K2** |
-| A letter key, **Space**, **Tab** or **Del** | Press **K3** and choose from the list |
+| A letter key, **Space**, **Tab** or **Del** | Hold **K3** and choose from the list |
 
-**K3** opens a list of the actions of the screen you are on, which the CardputerZero has on letter keys. While an alert shows, the list also has **Dismiss alert**, and during a wardrive **Quiet 10 min**. On most screens it ends with **Pan details** (see below). Move to an action and press **OK**. **K2** or **K3** closes the list.
+Tap **K3** for Home. Hold **K3** for 0.6 seconds to open a list of the actions of the screen you are on, which the CardputerZero has on letter keys. While an alert shows, the list also has **Dismiss alert**, and during a wardrive **Quiet 10 min**. On most screens it ends with **Pan details** (see below). Move to an action and press **OK**. **K2** closes the list.
 
-A USB keyboard works on the Pi too, with the same keys as on the CardputerZero. **Tab** and the keys for up and down work differently, to match the HAT. **Tab** does what **K3** does. Up and down, on the arrow keys or on **F** and **X**, do what the joystick does: on the menu they move one item at a time, and in a question, such as "Stop the wardrive?", they show more of the text. There, only left and right change the choice. Plug the keyboard in before you switch the Pi on, because Quartermaster looks for a keyboard only when it starts.
+A USB keyboard works on the Pi too, with the same keys as on the CardputerZero. **Tab** and the keys for up and down work differently, to match the HAT. **Tab** does the same as holding **K3**. Up and down, on the arrow keys or on **F** and **X**, do what the joystick does: on the menu they move one item at a time, and in a question, such as "Stop the wardrive?", they show more of the text. There, only left and right change the choice. Plug the keyboard in before you switch the Pi on, because Quartermaster looks for a keyboard only when it starts.
 
 ### What fits on the small screen
 
-The screens you use most have their own layout for the small square screen: the menu, the wardrive screen, the stop question, Hardware, Settings, Logs, Keys, Stats, the phone setup, text boxes and the aircraft viewer, among others. Other screens, such as the upload sites, Recon and the alert list, show the CardputerZero screen at its real size, so only a part of it fits. On those screens the joystick moves through the list as usual. To see the rest, press **K3** and choose **Pan details**. Then move the joystick to look across the screen, and press **K2** when you are done.
+The screens you use most have their own layout for the small square screen: the menu, the wardrive screen, the stop question, Hardware, Settings, Logs, Keys, Stats, the phone setup, text boxes and the aircraft viewer, among others. Other screens, such as the upload sites, Recon and the alert list, show the CardputerZero screen at its real size, so only a part of it fits. On those screens the joystick moves through the list as usual. To see the rest, hold **K3** and choose **Pan details**. Then move the joystick to look across the screen, and press **K2** when you are done.
 
 ### The menu on a Pi
 
@@ -174,7 +174,7 @@ Choose **Wardrive** and press **OK** to start a wardrive. **K3** on the menu off
 
 ### The wardrive screen on a Pi
 
-At the top are the timer and **GPS fix** or **No fix**. Under them are three counts: **Wi-Fi**, **Bluetooth** and **Rows** (rows written to the log). Below them are the aircraft and nodes when you have them, and the newest devices heard. When something is wrong, a warning shows there instead, such as "GPS fix lost. Logging pauses until it is back." The band counts, **DEEP** and the alert count are only on the CardputerZero layout. To see them, press **K3** and choose **Pan details**.
+At the top are the timer and **GPS fix** or **No fix**. Under them are three counts: **Wi-Fi**, **Bluetooth** and **Rows** (rows written to the log). Below them are the aircraft and nodes when you have them, and the newest devices heard. When something is wrong, a warning shows there instead, such as "GPS fix lost. Logging pauses until it is back." The band counts, **DEEP** and the alert count are only on the CardputerZero layout. To see them, hold **K3** and choose **Pan details**.
 
 | On a DIY Raspberry Pi | What it does |
 | --- | --- |
@@ -205,7 +205,7 @@ The stop question shows one choice at a time, with what that choice does. **Stop
 
 ### Typing in a text box on a Pi
 
-Press **K3** to open a keyboard on the screen. Move to a character with the joystick, and press **OK** to type it. **⌫** erases a character and **✓** saves. **K3** or **K2** closes the keyboard. With the keyboard closed, **OK** saves and **K2** cancels. A USB keyboard types straight into the box.
+Hold **K3** to open a keyboard on the screen. Move to a character with the joystick, and press **OK** to type it. **⌫** erases a character and **✓** saves. **K2** closes the keyboard. With the keyboard closed, **OK** saves and **K2** cancels. A USB keyboard types straight into the box.
 
 | Waveshare 1.44inch LCD HAT | Waveshare 1.3inch LCD HAT |
 | --- | --- |
@@ -213,9 +213,9 @@ Press **K3** to open a keyboard on the screen. Move to a character with the joys
 
 ### The summary and the Logs screen on a Pi
 
-The summary shows every number and where the log went. Move the joystick up or down to scroll. **K3** offers **Logs**, **Upload now** and **New wardrive**. **OK** or **K2** goes back to the menu. When no upload keys are saved, the summary says "Add your upload keys under Settings > Keys." When **Settings > Send logs** is on **Only when asked**, it says "Automatic uploads are off. Press K3 and choose Upload now."
+The summary shows every number and where the log went. Move the joystick up or down to scroll. **K3** offers **Logs**, **Upload now** and **New wardrive**. **OK** or **K2** goes back to the menu. When no upload keys are saved, the summary says "Add your upload keys under Settings > Keys." When **Settings > Send logs** is on **Only when asked**, it says "Automatic uploads are off. Hold K3 and choose Upload now."
 
-The Logs screen lists your logs by date. The line under the list shows the size of the log you are on, with **REC** for the log being written now, **AIR** or **MESH** for aircraft and mesh files, and **refused** or **waiting** when a site refused it or has not got it yet. **K3** offers **Upload now** and **Sites** (the upload sites). The dot for each site is only on the CardputerZero layout: press **K3** and choose **Pan details**. **OK** opens a log, and there **K3** offers **Report** (wardrive logs only), **Upload again** and **Delete**. On the small screen the report is one list: move the joystick up or down to scroll it.
+The Logs screen lists your logs by date. The line under the list shows the size of the log you are on, with **REC** for the log being written now, **AIR** or **MESH** for aircraft and mesh files, and **refused** or **waiting** when a site refused it or has not got it yet. **K3** offers **Upload now** and **Sites** (the upload sites). The dot for each site is only on the CardputerZero layout: hold **K3** and choose **Pan details**. **OK** opens a log, and there **K3** offers **Report** (wardrive logs only), **Upload again** and **Delete**. On the small screen the report is one list: move the joystick up or down to scroll it.
 
 | Waveshare 1.44inch LCD HAT | Waveshare 1.3inch LCD HAT |
 | --- | --- |

@@ -1397,13 +1397,13 @@ def test_the_diy_guide_names_the_keys_of_a_usb_keyboard_that_follow_the_hat(monk
     from tests.test_ui import make_app, press
     guide = (ROOT / "docs" / "diy.md").read_text()
     controls = guide[guide.index("## Controls"):guide.index("### Where the CardputerZero keys are")]
-    for text in ("**Tab** and the keys for up and down work differently, to match the HAT. **Tab** does what **K3** does.",
+    for text in ("**Tab** and the keys for up and down work differently, to match the HAT. **Tab** does the same as holding **K3**.",
                  "Up and down, on the arrow keys or on **F** and **X**, do what the joystick does: "
                  "on the menu they move one item at a time",
                  "There, only left and right change the choice.", "The arrow keys or **F X Z C** move"):
         assert text in controls, text
     assert "Three keys" not in controls
-    assert hat.BUTTONS[16] == "TAB"
+    assert hat.BUTTONS[16] == "HAT_HOME" and hat.ACTION_HOLD == 0.6
     assert keys.ARROWS == {"f": "UP", "x": "DOWN", "z": "LEFT", "c": "RIGHT"}
     moved = {}
     for profile in ("cardputer", "st7735-128"):
@@ -1490,9 +1490,9 @@ def test_the_diy_guide_names_the_line_under_the_menu_and_what_it_says_during_a_w
     guide = (ROOT / "docs" / "diy.md").read_text()
     assert guide.count("line at the bottom") == 1
     assert "The line at the bottom of each screen shows what they do there." in guide
-    assert guide.count("The line under the list") == 4
+    assert guide.count("The line under the list") == 2 and guide.count("The line under the grid") == 1
     menu = guide[guide.index("### The menu\n"):guide.index("### Hardware\n")]
-    for text in ("The line under the list tells you about the item you are on.",
+    for text in ("The line under the grid tells you about the item you are on.",
                  "or **BLE only** (Bluetooth only) when there is no Wi-Fi adapter or node.",
                  "During a wardrive, it says **No fix yet** until the GPS has a fix, and then **REC** and the time."):
         assert text in menu, text
@@ -1515,7 +1515,8 @@ def test_the_diy_guide_names_the_line_under_the_menu_and_what_it_says_during_a_w
         hat_app = make_app(tmp_path / profile)
         shown = placed(hat_app, monkeypatch)
         line = shown[hat_app.screen.subtitle("Wardrive", hat_app)[0]][0]
-        footer = shown["OK select · K3 actions"][0]
+        footer = shown["Hold K3"][0]
+        assert shown["K2"][0] == shown["OK"][0] == footer
         assert line < footer == max(y for y, _ in shown.values()), profile
 
 
