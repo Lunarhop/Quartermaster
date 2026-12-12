@@ -671,6 +671,19 @@ def test_growth_with_no_room_for_its_time_is_cut_to_the_number_alone(tmp_path, d
     assert "▲ 123,456" in lines and "▲ 123,456 in" not in lines and "▲ 123,456 in 3 days" not in lines
 
 
+def test_account_replacement_on_the_same_clock_tick_refreshes_the_cached_settings(tmp_path):
+    import os
+
+    app = linked(tmp_path)
+    path = tmp_path / "accounts.json"
+    before = app.accounts()
+    info = path.stat()
+    accounts.save(dict(before, wigle_token="replacement"), path)
+    os.utime(path, ns=(info.st_atime_ns, info.st_mtime_ns))
+    assert path.stat().st_mtime_ns == info.st_mtime_ns
+    assert app.accounts()["wigle_token"] == "replacement"
+
+
 def test_a_new_key_typed_within_a_minute_says_the_site_is_asked_within_a_minute(device, tmp_path, drawn):
     app = linked(tmp_path)
     screen = opened(app, 1)
