@@ -40,7 +40,15 @@ def test_link_only_writes_changed_native_rgb_frames(linked):
         for color in ("red", "blue"):
             frame.putpixel((0, 0), Image.new("RGB", (1, 1), color).getpixel((0, 0)))
             future = pool.submit(display.show, frame)
-            assert host.recv(side * side * 3, socket.MSG_WAITALL) == frame.tobytes()
+            # A socket with a timeout may return a partial frame even with
+            # MSG_WAITALL. Exercise the same stream semantics as the launcher.
+            expected = side * side * 3
+            received = bytearray()
+            while len(received) < expected:
+                chunk = host.recv(min(8192, expected - len(received)))
+                assert chunk, "HAT link closed mid-frame"
+                received.extend(chunk)
+            assert received == frame.tobytes()
             future.result()
             display.show(frame.convert("RGBA"))
             with pytest.raises(BlockingIOError):
