@@ -14,6 +14,9 @@ ENV = "GH0ST_SHELL_FD"
 FLAGS = getattr(socket, "MSG_NOSIGNAL", 0) | getattr(socket, "MSG_DONTWAIT", 0)
 SCREENSAVER = "org.freedesktop.ScreenSaver"
 SESSION_RETRY = 5
+# Gh0st drops nested holds when its session daemon restarts. Check the owner well
+# inside the shortest screen timeout (15 s), only on the active session worker.
+SESSION_OWNER_CHECK = 2
 
 
 def _session_bus(address):
@@ -85,7 +88,7 @@ class _SessionHold:
                                       "ss", ("Quartermaster", "Active hardware session"), timeout=1)
                     while True:
                         with self.changed:
-                            if self.changed.wait_for(self._idle, timeout=30):
+                            if self.changed.wait_for(self._idle, timeout=SESSION_OWNER_CHECK):
                                 break
                         if _owner(bus, SCREENSAVER) != owner:
                             break

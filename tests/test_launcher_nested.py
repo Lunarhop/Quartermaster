@@ -7,8 +7,9 @@ from quartermaster.system import launcher
 
 
 class Session:
-    def __init__(self, gh0st=True):
+    def __init__(self, gh0st=True, owner=":1.17"):
         self.gh0st = gh0st
+        self.owner = owner
         self.requested = threading.Event()
         self.reply = threading.Event()
         self.closed = threading.Event()
@@ -18,9 +19,9 @@ class Session:
         assert timeout == 1
         if method == "GetNameOwner":
             assert args[0] in (launcher.SCREENSAVER, "org.gh0st.Clipboard")
-            return ":1.17" if self.gh0st or args == (launcher.SCREENSAVER,) else ":1.99"
-        assert (owner, path, interface, method) == (":1.17", "/org/freedesktop/ScreenSaver",
-                                                   launcher.SCREENSAVER, "Inhibit")
+            return self.owner if self.gh0st or args == (launcher.SCREENSAVER,) else ":1.99"
+        assert (owner, path, interface, method) == (
+            self.owner, "/org/freedesktop/ScreenSaver", launcher.SCREENSAVER, "Inhibit")
         self.holds += 1
         self.requested.set()
         assert self.reply.wait(3)
@@ -97,6 +98,27 @@ def test_stock_and_diy_launches_do_not_start_a_session_bus_client(monkeypatch):
     assert app.session is None
     app.update(True)
     app.close()
+
+
+def test_restarted_session_gets_a_new_hold_before_the_shortest_idle_timeout(monkeypatch):
+    # The shell drops the previous daemon's holds even though the bus connection still works.
+    first, replacement = Session(), Session(owner=":1.18")
+    first.reply.set()
+    replacement.reply.set()
+    buses = iter([first, replacement])
+
+    awake = nested(monkeypatch, lambda address: next(buses))
+    try:
+        awake.update(True)
+        assert first.requested.wait(3)
+        first.owner = replacement.owner
+        # No further UI update or input. Gh0st's shortest selectable timeout is 15 seconds.
+        assert replacement.requested.wait(6)
+        assert first.closed.is_set() and first.holds == replacement.holds == 1
+        awake.update(False)
+        assert replacement.closed.wait(3)
+    finally:
+        awake.close()
 
 
 def test_temporary_worker_start_failure_retries_while_the_same_task_remains_active(monkeypatch):
