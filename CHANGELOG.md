@@ -1,6 +1,8 @@
 # Changelog
 
-## 1.5.3 candidate
+## 1.5.3
+
+Release candidate; stable promotion is pending hardware acceptance.
 
 - **LoRa messaging.** Radio > LoRa now has Messaging, Mesh nodes, Packets and Radio device. Messaging selects a single public Meshtastic or MeshCore network and stays on it for replies. Discovery can still alternate networks. Message content remains in memory and is cleared when the screen closes.
 - **Choose the LoRa radio.** Auto keeps the cap-first behavior. Cap only and USB only let you choose which hardware to use; USB only never falls back to the cap when a stick is unplugged. The choice is saved and can only change outside a wardrive. The cap's GPS and top-port protection remain independent.

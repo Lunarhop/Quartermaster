@@ -144,3 +144,38 @@ def test_spectrum_cannot_start_during_a_drive_or_active_lora():
     app.wardriving, app.lora = False, object()
     screen.begin(app)
     assert "Close the active radio" in said[-1][0] and screen.job is None
+
+
+def test_spectrum_finds_hackrf_and_rtl_without_opening_usb(tmp_path):
+    from tests.test_lora_usb import usb_device
+    usb_device(tmp_path, "1-1", vendor="1d50", product="6089", serial="a" * 32, name_text="HackRF Pro")
+    usb_device(tmp_path, "1-2", vendor="0bda", product="2838", serial="12345678", name_text="RTL2838")
+    usb_device(tmp_path, "1-3", vendor="1fc9", product="000c", name_text="DFU")
+    found = spectrum.receivers(tmp_path)
+    assert {row["kind"] for row in found} == {"rtl", "hackrf"}
+    assert next(row for row in found if row["kind"] == "hackrf")["serial"] == "a" * 32
+    assert len(found) == 2, "firmware recovery mode is not a receiver"
+
+
+def test_spectrum_uses_broker_cancellation_and_saved_rtl_clock_correction(tmp_path, monkeypatch):
+    from quartermaster.sdr import runner
+    app = mesh_app(tmp_path, sdr_ppm=12)
+    receiver = dict(kind="rtl", port="1-1", label="RTL-SDR", serial="12345678", index=0)
+    monkeypatch.setattr(spectrum, "receivers", lambda: [receiver])
+    jobs, stopped = [], []
+    app.sticks = SimpleNamespace(find=lambda _: "/usr/bin/rtl_power", start=lambda job: jobs.append(job),
+                                stop=lambda: stopped.append(True))
+    screen = Spectrum()
+    screen.begin(app)
+    assert screen.job is jobs[0] and screen.job.seconds == 8 and not screen.job.cancel()
+    assert screen.job.argv[screen.job.argv.index("-p") + 1] == "12"
+    assert screen.job.argv[screen.job.argv.index("-d") + 1] == "12345678"
+    app.recon.state = "running"
+    assert screen.job.cancel(), "the tool yields when collection starts"
+    screen.closed(app)
+    assert stopped == [True]
+    screen.job.state = runner.DONE
+    screen.job.out = "date,time,90000000,90100000,100000,20,-40\n"
+    assert any("90.050 MHz" in str(row) for row in screen.rows(app))
+    screen.select("band", "915")
+    assert screen.job is None and screen._peaks == [], "old measurements never appear under a new band"

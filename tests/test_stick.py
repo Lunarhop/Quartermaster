@@ -447,9 +447,9 @@ def finish(app, screen):
 BLOG = ("1-1.3", "0bda", "2838", "RTLSDRBlog", "Blog V4", "00000001")
 
 
-def test_radio_lists_the_stick_last_and_says_whether_one_is_plugged_in(tmp_path, drawn):
+def test_radio_keeps_the_stick_position_and_says_whether_one_is_plugged_in(tmp_path, drawn):
     app = stick_app(tmp_path)
-    assert [entry[0] for entry in radio_screens.entries(app)][-1] == "stick"
+    assert [entry[0] for entry in radio_screens.entries(app)][3] == "stick"
     press(app, "A", "DOWN", "DOWN", "DOWN")
     text = screen_text(app, drawn).split("\n")
     assert "Stick" in text and "Plugged in" in text and radio_screens.HELP["stick"] in text
