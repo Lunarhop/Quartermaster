@@ -402,6 +402,8 @@ class SquareUI:
                    outline=GOLD if active else LINE, radius=5 if self.large else 3)
             size = icon if symbol != "node" else icon * 3 // 4
             pad = 7 if self.large else 3
+            if symbol in ("folder", "chip"):
+                symbol = "hat-" + symbol
             icons.draw(c, "record" if live else symbol, x + pad, center - size // 2, size,
                        ink if active else RED if live else GOLD)
             offset = pad + icons.width(symbol, size) + (6 if self.large else 2)
