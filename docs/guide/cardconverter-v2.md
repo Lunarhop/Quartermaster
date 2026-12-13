@@ -1,6 +1,6 @@
 # CardConverter V2: integration work
 
-**Status: design review and implementation plan. CardConverter V2 is not yet a tested Quartermaster accessory.** The first target is the **JustCallMeKoko C5 Flipper adapter** with its ESP32-C5 development board. No physical converter was available for this review. This document does not enable a new mode in release 1.5.3.
+**Status: pinout review, bench diagnostics and implementation plan. CardConverter V2 is not yet a tested Quartermaster accessory.** The first target is the **JustCallMeKoko C5 Flipper adapter** with its ESP32-C5 development board. No physical converter was available for this review. The [Rabbit-Labs BabelFin comparison](babelfin.md) provides a matching 18-pin reference and a read-only bench check. This document does not enable a new mode in release 1.5.3.
 
 [CardConverter V2 hardware and pinout](https://github.com/valleytechsolutions/CardConverter-V2) · [Hardware license](https://github.com/valleytechsolutions/CardConverter-V2/blob/main/LICENSE) · [JustCallMeKoko C5 target](https://github.com/justcallmekoko/ESP32Marauder/wiki/ESP32%E2%80%90C5%E2%80%90DevKitC%E2%80%901)
 
@@ -10,20 +10,24 @@ Use the C5 as an additional Wi-Fi/Bluetooth LE scanner. Quartermaster remains re
 
 The converter adapts connector signals; it does not implement the Flipper operating system or translate an accessory's firmware protocol. A board running Marauder does not currently speak the Quartermaster Node protocol. The proposed first integration uses Quartermaster Node firmware on the C5. That replaces the accessory's existing firmware and therefore needs an explicit flashing choice, a documented recovery route and the correct board profile. Keeping a different companion firmware would require a separate, bounded scanning/status adapter and is not implemented here.
 
-## UART direction needs resolution first
+## Shared UART compatibility requirement on CardputerZero
+
+**CardConverter V2 and BabelFin publish the same 18-pin signal mapping.** There is no UART routing difference between their published tables. The concern below is specific to direct use of the Zero's hardware UART with an accessory following Flipper's host pin convention; it is not a finding that one adapter is correctly wired and the other is not.
 
 Flipper's primary UART is **header pin 13 = host TX, pin 14 = host RX**, according to the [official Flipper hardware table](https://developer.flipper.net/flipperzero/doxygen/expansion_protocol.html). Its accessory receives on header 13 and transmits on header 14.
 
-The published CardConverter V2 mapping is the opposite from the CardputerZero host's point of view:
+A TX label can describe the host's output or the accessory's output. For a working link, follow the complete connection: **Zero GPIO14 TX must reach the accessory RX, and Zero GPIO15 RX must reach the accessory TX**. The published adapter routes are:
 
-| A1 contact | Current published V2 connection | Required host role for a standard Flipper accessory |
+| A1 contact | Published V2 and BabelFin connection | Host role expected by a standard Flipper UART accessory |
 | --- | --- | --- |
 | 13, labeled TX | Zero GPIO15 / UART RX; EXT 14 | Zero GPIO14 / UART TX; EXT 12 |
 | 14, labeled RX | Zero GPIO14 / UART TX; EXT 12 | Zero GPIO15 / UART RX; EXT 14 |
 
 The [front copper Gerber](https://github.com/valleytechsolutions/CardConverter-V2/blob/main/gerbers/CARD_CONVERTER_V2-F_Cu.gtl) labels A1 pad 13 `USART1.TX_13` on net `/G15`, and pad 14 `USART1.RX_14` on `/G13`. Those net names follow ADV numbering; the hardware README maps them to Zero GPIO15 RX and GPIO14 TX respectively.
 
-**This is a design-routing compatibility blocker, not a confirmed measurement of an assembled board.** Verify the connector orientation and continuity against the accessory before applying power. If the published mapping matches the assembly, a conventional accessory would connect RX to RX and TX to TX. Prefer corrected converter routing, or a verified crossover fixture for development, before using the ordinary hardware UART. Changing baud rate will not correct reversed directions. Do not assume that remapping C5 application pins also fixes its boot-time UART behavior.
+Rabbit-Labs also lists GPS and ESP32 serial use on CardputerZero as unsupported in its [module-settings table](https://rabbit-labs.com/product/the-babel-fin/), with a TX/RX caveat. Its ADV instructions explicitly select host RX on GPIO13 and TX on GPIO15; the Zero's ordinary UART uses GPIO15 RX and GPIO14 TX. An ADV pin-selection recipe is not a tested Zero configuration.
+
+**The end-to-end C5 connection remains unmeasured.** Verify the accessory contact numbering, mating orientation and continuity to its actual RX/TX pads before a powered UART test. A table or matching TX/RX labels alone is not a measurement. If its UART follows Flipper's documented directions, the routes above would join RX to RX and TX to TX with the Zero's ordinary UART. A verified crossover fixture or an electrically compatible accessory firmware/pin arrangement is then needed. Changing baud rate does not change signal direction; remapping C5 application pins also needs a boot-time UART review. No board redesign is prescribed by this review.
 
 The repository currently provides fabrication outputs and a routing description, but no editable schematic/project or regulator bill of materials. This review does not modify production Gerbers or certify the board's power capacity.
 
@@ -55,7 +59,7 @@ The C5 adapter's actual traces from Flipper contacts to ESP32 pins, fitted DevKi
 
 ## Implementation sequence
 
-1. **Confirm the electrical profile.** Resolve the UART direction issue; record board revision, header continuity, ESP32 RX/TX, logic levels, regulator and jumper/power paths. Do this before connecting powered boards.
+1. **Confirm the electrical profile.** Verify the complete UART path; record board revision, header continuity, ESP32 RX/TX, logic levels, regulator and jumper/power paths. Do this before connecting powered boards.
 2. **Add explicit accessory selection.** Proposed choices should distinguish the existing setup from CardConverter V2. Selecting the converter must request GPIO mode on HAT_P0/P1, suppress LoRa-cap SPI probes, reserve the UART and explain the GPS conflict. Apply this before discovery at startup; changing only an in-memory `on` flag is insufficient when the OS switch was left in USB mode by another app. If routing cannot be applied, leave discovery stopped and show the failure. Save the user's other preferences for restoration when they switch back.
 3. **Add the C5 transport profile.** Keep the existing Stamp baud/pins and normal USB paths intact. Use a board-specific, explicit baud rate on the hardware UART after pin verification. Do not toggle modem reset lines on the bare GPIO connection. Keep the wire protocol common so the current planner, alerts and log writers can be reused.
 4. **Add firmware selection and recovery.** Provide a clearly named board target if the existing C5 image needs different UART configuration. Reserve UART/SD pins from LED settings. Flash through the C5's own USB connection initially, with the converter disconnected; do not assume BOOT/EN or a safe second power source is available through the converter.

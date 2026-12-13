@@ -26,6 +26,7 @@ A few words used everywhere in this guide:
 - [Power and USB hubs](power.md): how much power radios need, signs of trouble, Power guard.
 - [Valleytech top-port USB board](top-port-usb.md): wiring, the 10 µF capacitor and how Quartermaster enables the extra socket.
 - [CardConverter V2 integration](cardconverter-v2.md): C5 Flipper adapter work, the UART routing review and planned acceptance checks.
+- [BabelFin comparison and bench checks](babelfin.md): matching 18-pin routes, different auxiliary sockets and read-only host diagnostics.
 - [Getting the most networks](more-networks.md): what helps, what does not, and how to compare two drives.
 - [Deep scan and the radio helper](deep-scan.md)
 - [Drive Alerts and Recon](alerts.md): warnings about cameras, trackers and more.
