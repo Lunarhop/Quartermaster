@@ -203,6 +203,8 @@ def lora_pages(app, shot):
         return                                              # the LoRa cap only fits the Cardputer
     absent, app.cap = app.cap, FakeCap()
     press(app, "DOWN", "ENTER")
+    shot("lora-menu")
+    press(app, "DOWN", "ENTER")
     live, feed = app.lora, app.lora_feed
     assert live is not None, "the LoRa screen did not start listening"
     deadline = time.monotonic() + 5

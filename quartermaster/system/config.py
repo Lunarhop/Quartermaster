@@ -165,7 +165,7 @@ NODE_SETTINGS = [
 SETTINGS = [item for _, items in SECTIONS for item in items] + NODE_SETTINGS
 DEFAULTS = {key: choices[0][0] for key, _, choices, _ in SETTINGS if choices}
 DEFAULTS.update(min_rssi=-100, rssi_step=4, relog_meters=25, relog_seconds=30, ble_interval=1.0,
-                drive_alert_volume="medium", lora_listen="all", lora_tx=False, lora_tx_dbm=17, sdr_ppm=0,
+                drive_alert_volume="medium", lora_listen="all", lora_source="auto", lora_tx=False, lora_tx_dbm=17, sdr_ppm=0,
                 listen_hz=0, listen_mode="wfm", listen_band="", listen_step=0, listen_squelch=0, listen_gain=-1,
                 listen_volume="medium", listen_told=False)
 # What Listen may be set to. The same lists as in quartermaster.sdr.listen, which is a layer above this one.
@@ -311,6 +311,8 @@ def load(path=PATH):
             cfg[key] = data[key]
     if data.get("lora_listen") in ("all", "longfast", "longturbo", "meshcore"):
         cfg["lora_listen"] = data["lora_listen"]
+    if data.get("lora_source") in ("auto", "cap", "usb"):
+        cfg["lora_source"] = data["lora_source"]
     # Sending on LoRa is off unless the file says a plain true, and the power is one of the three offered.
     cfg["lora_tx"] = data.get("lora_tx") is True
     if data.get("lora_tx_dbm") in (10, 17, 22) and type(data["lora_tx_dbm"]) is int:

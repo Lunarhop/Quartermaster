@@ -17,6 +17,13 @@ _umask = os.umask
 
 
 @pytest.fixture(autouse=True)
+def no_host_message_clock(monkeypatch):
+    """Radio tests supply time explicitly; the runner's NTP state must not decide whether a test can send."""
+    from quartermaster.lora.clock import MESSAGE_CLOCK
+    monkeypatch.setattr(MESSAGE_CLOCK, "now", lambda: None)
+
+
+@pytest.fixture(autouse=True)
 def no_real_power_readings(tmp_path_factory, monkeypatch):
     """The power guard and the battery read the machine's own sysfs and kernel log, which tests must not see."""
     nowhere = tmp_path_factory.mktemp("power") / "missing"

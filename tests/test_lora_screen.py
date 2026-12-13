@@ -16,7 +16,7 @@ def lines(app, drawn):
 
 
 def open_lora(app):
-    press(app, "A", "DOWN", "ENTER")
+    press(app, "A", "DOWN", "ENTER", "DOWN", "ENTER")
     assert isinstance(app.screen, lora_screens.LoraScreen)
     return app.screen
 
@@ -31,6 +31,8 @@ def test_radio_lists_lora_and_it_listens_by_itself_while_its_screen_is_open(tmp_
     press(app, "DOWN")
     assert radio_screens.HELP["lora"] in lines(app, drawn)
     press(app, "ENTER")
+    assert isinstance(app.screen, lora_screens.LoraMenu) and app.lora is None
+    press(app, "DOWN", "ENTER")
     screen = app.screen
     assert isinstance(screen, lora_screens.LoraScreen) and isinstance(app.lora, session.Session)
     wait_for(lambda: app.lora.state == mesh.LISTENING)
@@ -224,9 +226,9 @@ def test_during_a_wardrive_in_a_country_without_a_band_radio_says_so(tmp_path):
 
 def test_a_square_hat_has_no_lora_entry(tmp_path):
     app = mesh_app(tmp_path)
-    assert [entry[0] for entry in radio_screens.entries(app)] == ["aircraft", "lora", "listen", "stick"]
+    assert [entry[0] for entry in radio_screens.entries(app)] == ["aircraft", "lora", "listen", "stick", "spectrum"]
     app.cap.cardputer = False
-    assert [entry[0] for entry in radio_screens.entries(app)] == ["aircraft", "listen", "stick"]
+    assert [entry[0] for entry in radio_screens.entries(app)] == ["aircraft", "listen", "stick", "spectrum"]
 
 
 def test_a_feed_that_fails_never_stops_the_listener_and_the_feed_keeps_only_the_last_packets(tmp_path):
@@ -294,7 +296,7 @@ def test_l_chooses_one_network_to_listen_to_and_keeps_the_choice(tmp_path, drawn
     assert config.load(tmp_path / "config.json")["lora_listen"] == "longturbo"
     press(app, "ESC")
     assert app.lora is None
-    press(app, "ENTER")                                     # Radio is still on its LoRa line
+    press(app, "ENTER", "DOWN", "ENTER")                    # LoRa, then Mesh nodes
     assert isinstance(app.screen, lora_screens.LoraScreen)
     wait_for(lambda: app.lora.state == mesh.LISTENING)
     assert radio.opened[-1] == turbo, "the choice is kept for the next time"
@@ -533,7 +535,8 @@ def test_a_message_can_be_sent_on_meshcore_once_the_gps_has_the_time(tmp_path, d
     assert [option[0] for option in app.screen.options] == ["meshcore", "setup"]
     press(app, "ENTER")
     assert not isinstance(app.screen, screens.TextInput)
-    assert app.toast_text == "Waiting for the time from the GPS" and app.cap.the_radio.transmitted == []
+    assert app.toast_text == "MeshCore needs GPS time or an internet-synchronized clock"
+    assert app.cap.the_radio.transmitted == []
     timed = mesh_app(tmp_path / "b", lora_tx=True, lora_listen="meshcore")
     timed.gps.fix = TIMED
     chat(timed)

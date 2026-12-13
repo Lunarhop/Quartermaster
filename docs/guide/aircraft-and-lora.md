@@ -180,7 +180,7 @@ The wardrive screen may say "LoRa uses the US 915 band. Set your country in Sett
 Without the cap, a USB LoRa stick does the same: the **Elecrow MeshStick**, the **MeshToad** and the **MeshTadpole**, and sticks made like them, such as the **Glytch Mesh Mod**. Each is an SX1262 radio behind a CH341 USB bridge, the sticks Meshtastic's own Linux program uses. Plug it into the Cardputer's USB port:
 
 - On **Auto**, the stick is found within about 10 seconds and the toast says, for example, "MeshStick found". Wardrives, the LoRa wardrive and **Radio > LoRa** then use it as they use the cap, sending included.
-- With the cap fitted, the cap is used and the stick is left alone. One LoRa radio is used at a time.
+- **Radio > LoRa > Radio device** selects **Auto**, **LoRa cap only** or **USB LoRa only**. Auto keeps using a fitted cap first. Choose USB LoRa only to use a stick while the cap supplies GPS. Save and stop a wardrive before changing its radio. One LoRa radio is used at a time.
 - Pull one out during a wardrive and LoRa pauses. Plug the cap or a stick back in and it listens again within about 5 seconds.
 - The Hardware screen shows the stick by its name, such as "MeshStick for mesh nodes", with the same messages as the cap.
 - "In use by another app" means a program such as `meshtasticd` holds the stick. Stop it first.
@@ -193,7 +193,7 @@ Without the cap, a USB LoRa stick does the same: the **Elecrow MeshStick**, the 
 **Radio > LoRa** shows the mesh nodes and packets as the cap hears them. It only listens, until you turn on [sending](#sending-a-message) and send a message yourself. A wardrive never sends anything.
 
 1. Press **A** on the menu for **Radio**, then move to **LoRa**. The line says "Ready" when the cap can listen, and "No cap" when none is fitted.
-2. Press **OK**. The list shows every node heard, the latest first: its name, how many nodes passed it on, how strong it was, and how long ago it was heard. **MT** is Meshtastic and **MC** is MeshCore. A node that has not told its name yet shows its ID.
+2. Press **OK**, then choose **Mesh nodes**. The list shows every node heard, the latest first: its name, how many nodes passed it on, how strong it was, and how long ago it was heard. **MT** is Meshtastic and **MC** is MeshCore. A node that has not told its name yet shows its ID. **Messaging** opens the public chat directly and lets you choose a network to stay on. **Packets** opens the packet feed directly.
 3. Press **OK** on a node for its details: network, name, ID, kind, signal, and the position the node gives of itself.
 4. Press **Tab** for **Chat**: the public messages heard, the newest first, with who sent each one. Press **OK** on a message to read it whole.
 5. Press **Tab** again for the packets, the newest first, with what each one is, such as "Node info", "Position", "Message", "Advert" or "Channel message". Press **Tab** once more for the nodes.
@@ -222,7 +222,7 @@ You can send a public message from the chat, on Meshtastic LongFast, Meshtastic 
 
 Fit the antenna before you send. Sending without an antenna can damage the cap.
 
-1. Open **Radio > LoRa** outside a wardrive and press **Tab** for **Chat**.
+1. Open **Radio > LoRa > Messaging** outside a wardrive and choose a public network. It stays on that network to listen for replies. **Tab** still switches between Chat, Packets and Nodes.
 2. Press **S**. The first time, Quartermaster asks "Turn on LoRa sending?". Choose **Turn on**.
 3. Pick the network. The list shows the name your message goes out under.
 4. Type the message and press **OK**.
@@ -250,7 +250,7 @@ What to know:
 - **Limits.** Quartermaster keeps to your country's band, sends at most 6 minutes in an hour (3 in Europe), and leaves 3 seconds between two messages. The typing box shows the time used.
 - **Where it works.** The United States, Canada, Mexico, Europe, Australia, New Zealand and Brazil. Other countries need the radio to listen before it talks, which this version does not do, so sending is not offered there.
 - **To send on a network, listen to it.** A message goes out on a network while the cap listens to it. With **L** on **All in turn**, LongFast and MeshCore can be sent on, and a message waits up to a minute for its network's turn. To send on LongTurbo, press **L** and pick it.
-- **MeshCore needs the time.** A MeshCore message carries the time, which comes from the GPS. Until the GPS has it, the screen says "Waiting for the time from the GPS".
+- **MeshCore needs the time.** A message uses GPS time first. Without it, chat can use the system clock only when the OS confirms internet time synchronization. Otherwise the screen says "MeshCore needs GPS time or an internet-synchronized clock". This does not change wardrive GPS requirements.
 - **A send can cut off a packet.** One radio cannot hear while it sends. A packet that arrives during those moments is missed.
 - **A wardrive never sends.** During a wardrive **S** is not offered, and the Cardputer's own node is left out of the mesh log.
 - **To turn it off,** press **S**, pick **Names and power**, then **Sending**.

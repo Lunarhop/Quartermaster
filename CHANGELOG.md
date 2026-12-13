@@ -1,6 +1,12 @@
 # Changelog
 
-## Unreleased
+## 1.5.3 candidate
+
+- **LoRa messaging.** Radio > LoRa now has Messaging, Mesh nodes, Packets and Radio device. Messaging selects a single public Meshtastic or MeshCore network and stays on it for replies. Discovery can still alternate networks. Message content remains in memory and is cleared when the screen closes.
+- **Choose the LoRa radio.** Auto keeps the cap-first behavior. Cap only and USB only let you choose which hardware to use; USB only never falls back to the cap when a stick is unplugged. The choice is saved and can only change outside a wardrive. The cap's GPS and top-port protection remain independent.
+- **MeshCore without GPS time.** Chat can use the system clock when the OS confirms internet time synchronization. The check is asynchronous and bounded. An unset clock still blocks MeshCore sending; wardrive location and time requirements are unchanged.
+- **SDR spectrum check.** Radio > Spectrum offers short, receive-only band checks using RTL-SDR or a HackRF-compatible USB receiver, including HackRF Pro in compatible USB mode. Checks use the existing tool manager, stop for collection, and show relative signal levels. HackRF tools are optional; see the [radio guide](docs/guide/radio-1.5.3.md).
+- **LoRa test coverage.** CI now installs the encryption library so encryption-dependent tests run on both supported Python versions.
 
 - **Protected warning sounds.** Quiet leaves battery, storage and GPS warnings available. A stopped or silenced ordinary sound cannot start after slow preparation, and temporary playback or cache failures retry within the sound's original deadline. Custom sounds and CardputerZero speaker tuning are preserved.
 - **System alerts.** A running wardrive warns about low space, read-only storage and log write failures on every screen. After the first GPS fix, it also reports a sustained loss and a stable return. Settings has separate sound switches for storage and GPS.

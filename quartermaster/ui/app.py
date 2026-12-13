@@ -983,6 +983,7 @@ class App:
     @cap.setter
     def cap(self, cap):
         self._cap = cap if isinstance(cap, radios.Lora) else radios.Lora(cap)
+        self._cap.source = self.cfg.get("lora_source", "auto")
         self.top_usb = topusb.TopUsb(self._cap.cap)
         self.top_usb.want = bool(self.cfg.get("top_usb"))
 
