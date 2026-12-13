@@ -139,7 +139,7 @@ A Stamp-C5 can also be wired to the top port of the CardputerZero instead of USB
 2. It shows up as **New node found**, like a node on USB. Press **OK** to add it. Its screen says **on the top port**.
 3. To use it as the bridge to a cluster of wireless ESP32 nodes over ESP-NOW, open it in **Node > My nodes** and turn on **Hub for wireless nodes**, then add the wireless nodes as in [Wireless nodes](#wireless-nodes).
 
-The top port shares its UART with the Cap and the Grove port, so while it is set to **Stamp C5 node** a GPS on the cap or the Grove port is not used. A USB GPS works as before. Its firmware is updated over its USB-C port, not over the top port. The top port is slower than USB, so a big cluster sends its sightings a little later; nothing is lost while they wait.
+The top port shares its UART with the Cap and the Grove port, so while it is set to **Stamp C5 node** a GPS on the cap or the Grove port is not used. A USB GPS works as before. Its firmware is updated over its USB-C port, not over the top port. The top port is slower than USB, so a busy cluster can report sightings later. Buffers are finite: sustained traffic can drop observations, which the node counts in its status reports.
 
 ## Wireless nodes
 

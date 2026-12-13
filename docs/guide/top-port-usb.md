@@ -12,10 +12,10 @@ The top connector's HAT_P0 and HAT_P1 normally carry GPIO26 and GPIO23. M5Stack'
 
 | CardputerZero EXT contact | Signal in USB mode | USB-A socket contact |
 | --- | --- | --- |
-| 1 — HAT_P0 / GPIO26 | USB4 D+ | 3 — D+ |
-| 3 — HAT_P1 / GPIO23 | USB4 D− | 2 — D− |
-| 6 — 5VOUT | Switched 5 V supply | 1 — VBUS |
-| 4 — GND | Ground | 4 — GND |
+| 1: HAT_P0 / GPIO26 | USB4 D+ | 3: D+ |
+| 3: HAT_P1 / GPIO23 | USB4 D− | 2: D− |
+| 6: 5VOUT | Switched 5 V supply | 1: VBUS |
+| 4: GND | Ground | 4: GND |
 
 Use the socket manufacturer's contact numbering: the physical view reverses when looking at its mating face instead of its solder connections. **EXT pin 2 is 5VIN; it is not the switched 5VOUT contact used here.**
 
