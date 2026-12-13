@@ -35,26 +35,27 @@ Some powered hubs wrongly tell Linux they have no power of their own. If yours i
 
 ## A USB port on the top port
 
-The CardputerZero's own USB hub has a fourth port. Its two data pins, **D+** and **D-**, are on the top port, next to **5V** and **GND**. A **USB-EXPANSION** board plugs onto the top port and puts a USB socket on those four pins. It gives the CardputerZero one more USB socket, without a cable or an extra hub.
+The CardputerZero's own USB hub has a fourth port. The Valleytech **USB-EXPANSION** board connects its **D+**, **D-**, **5VOUT** and **GND** contacts to a female USB-A socket, with a **10 µF capacitor across 5 V and GND**. The CardputerZero supplies the USB controller and switch; the board adds a socket, not another controller or power supply. See the [board guide](top-port-usb.md) for connector numbers, the capacitor connection, firmware implementation and compatibility limits.
 
 ![A USB-EXPANSION board on the top port of a CardputerZero, with a USB Wi-Fi adapter in its socket](../screens/top-usb-board.jpg)
 
 The pins are GPIO pins until they are switched to USB, so a board on them shows nothing at first. To use one:
 
-1. Push the board onto the top port, so that its **5V**, **GND**, **D-** and **D+** sit on the pins with the same names.
+1. Shut the CardputerZero down and remove external power before fitting the board. Align its **5V**, **GND**, **D-** and **D+** with the matching contacts, then start the device. M5Stack does not support hot-swapping top-port caps.
 2. Set **Settings > GPS > Top port USB** to **On**. Quartermaster switches the pins to USB and turns on the 5 V of the top port. The switch goes back to GPIO when the CardputerZero restarts, so Quartermaster switches it again each time it starts.
 3. Plug a device into the board's socket. It shows up like a device on any other USB port: a Wi-Fi adapter scans, a node joins **My nodes**, and the Hardware screen (**H**) lists it. A USB hub in the socket works too, for more than one device.
 
 What works there:
 
-- **Wi-Fi adapters and other fast (480 Mbit/s) devices work.** An ALFA tri-band adapter (MT7921U) on the board runs at full USB 2.0 speed and scans 2.4, 5 and 6 GHz like on any other port.
-- **Put a slow (12 Mbit/s) USB serial device on a regular USB port.** A USB GPS with a CP2104 chip was found on the board, but could not be opened there, and it left the hub stuck: nothing newly plugged in was found, on any port, until the CardputerZero was restarted. The same GPS works on a regular port. If devices stop showing up after you tried one on the board, take it off the board and restart the CardputerZero.
+- **An ALFA tri-band adapter (MT7921U) was reported working at high speed (`480M`).** Its 2.4, 5 and 6 GHz scanning uses the same Linux driver and Quartermaster paths as on another USB port. Other devices need individual verification; bus speed alone does not prove compatibility.
+- **Use a regular USB port for the reported CP2104 GPS.** It was found on the board but could not be opened there, and it left the hub unable to find newly connected devices until a restart. The same GPS works on a regular port. This observation does not establish that every 12 Mbit/s device fails. If the hub stops finding devices, stop recording, remove the problematic peripheral and restart.
 
 What to know:
 
-- The port is part of the CardputerZero's hub, so a device on it shares the hub's power like the others. One adapter is fine. For more than one big adapter, use a powered hub, as above.
+- The port shares the CardputerZero's USB bandwidth and power budget. The 10 µF capacitor provides local decoupling, not additional sustained current. Use a powered hub for demanding combinations, as above.
 - While **Top port USB** is **On**, the 5 V of the top port stays on. Without it, Quartermaster switches that 5 V off and on again while GPS **Auto** looks for a Cap or Grove GPS, and a USB board on the top port would lose its device each time.
-- **A Cap LoRa-1262 comes first.** The cap uses the same two pins, so only one of the two can be on the top port. You can leave **Top port USB** **On** and swap freely: at each start Quartermaster first looks for the cap, and makes the pins a USB port only when no cap answers. With a cap fitted the pins stay GPIO, and the LoRa radio and the GPS of the cap work as always. Turning the setting **On** with a cap fitted says "A LoRa cap is fitted. It uses these pins."
+- **A Cap LoRa-1262 comes first.** The cap uses the same two pins, so only one of the two can be on the top port. You can leave **Top port USB** **On** when exchanging those boards with power off: at each start Quartermaster first looks for the cap, and makes the pins a USB port only when no cap answers. With a cap fitted the pins stay GPIO. Turning the setting **On** with a cap fitted says "A LoRa cap is fitted. It uses these pins."
+- **CardConverter V2 needs GPIO mode too.** Its presence is not detected by the LoRa-cap check. Keep **Top port USB Off** for it; converter support is still in [design review](cardconverter-v2.md).
 - To check from a terminal, run `lsusb -t`: the board's device is on **Port 004** of the hub, with **480M** at the end of its line for a fast device.
 - **Top port USB** is only on the CardputerZero. A DIY Pi has USB sockets of its own.
 
