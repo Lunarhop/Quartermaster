@@ -2,6 +2,7 @@
 
 from collections import deque
 import csv
+import errno
 import functools
 import os
 from pathlib import Path
@@ -196,7 +197,7 @@ class Wardrive:
         self.logs = self.root / "logs"
         self.clock = clock
         self.state = "idle"
-        self.error = self.failed = ""
+        self.error = self.failed = self.write_fault = ""
         self.adapters = adapters
         self.ble = ble
         self.fleet_class = fleet
@@ -295,6 +296,7 @@ class Wardrive:
                 not (self.nodes is not None and self.nodes.in_use()):
             raise RuntimeError("No Wi-Fi adapter found and Bluetooth is off")
         ownership.claim("wardrive")
+        self.write_fault = ""
         self._stop.clear()
         self._started, self._stopped = None, None
         self.waiting, self._waited_at = True, None
@@ -641,12 +643,27 @@ class Wardrive:
         else:
             self._sync(force=True)
 
+    def _write_failed(self, exc, what="log"):
+        """Keep the storage warning after writes resume. Main log errors take precedence in the summary."""
+        message = "Cannot write the %s: %s" % (what, getattr(exc, "strerror", None) or exc)
+        if what == "log":
+            self.error = self.failed = message
+        elif not self.failed:
+            self.failed = message
+        number = getattr(exc, "errno", None)
+        if number == errno.EROFS:
+            self.write_fault = "readonly"
+        elif number in (errno.ENOSPC, errno.EDQUOT) and self.write_fault != "readonly":
+            self.write_fault = "full"
+        elif not self.write_fault:
+            self.write_fault = "failed"
+
     def _refused(self, exc):
         """The log took no more. Its file is given up, the next row starts a new one, and the summary will say so.
 
         Call this with the lock held.
         """
-        self.error = self.failed = "Cannot write the log: %s" % (exc.strerror or exc)
+        self._write_failed(exc)
         writer = self.writer
         if writer is None:
             return
@@ -678,7 +695,7 @@ class Wardrive:
     def _finished(self, journal, kept, exc):
         """Count the rows of a finished part. Call this with the lock held."""
         if exc is not None:
-            self.error = self.failed = "Cannot write the log: %s" % (exc.strerror or exc)
+            self._write_failed(exc)
         self.rows += sum(kept.values())
         self.tracker.add_rows(kept)
         if not kept:
@@ -866,7 +883,7 @@ class Wardrive:
                 left = True
         _settle(self.logs)
         self.log_paths, self.rows, self.discarded = [], 0, True
-        self.error = ""
+        self.error = self.write_fault = ""
         self.failed = "Some files of this wardrive could not be removed" if left else ""
 
     def _write_aircraft(self):
@@ -875,7 +892,7 @@ class Wardrive:
         try:
             self.aircraft_path = self.aircraft.finish()
         except (OSError, ValueError) as exc:
-            self.failed = self.failed or "Cannot write the aircraft log: %s" % (getattr(exc, "strerror", None) or exc)
+            self._write_failed(exc, "aircraft log")
 
     def _write_mesh(self):
         if self.mesh is None:
@@ -883,7 +900,7 @@ class Wardrive:
         try:
             self.mesh_path = self.mesh.finish()
         except (OSError, ValueError) as exc:
-            self.failed = self.failed or "Cannot write the mesh log: %s" % (getattr(exc, "strerror", None) or exc)
+            self._write_failed(exc, "mesh log")
 
     def _append(self, row, epoch):
         with self._lock:
@@ -1130,7 +1147,7 @@ class Wardrive:
                        deep=self.deep.status() if self.deep is not None else None,
                        power=self._power_status(),
                        adapters=self.radio_status(), ble_error=self.ble_error, ble_nodes=self._nodes_hear_ble(),
-                       error=self.error, failed=self.failed, gps=fix,
+                       error=self.error, failed=self.failed, write_fault=self.write_fault, gps=fix,
                        gps_weak=bool(fix.get("valid") and limit and isinstance(hdop, (int, float)) and hdop > limit))
         if self.lora_only:
             summary["lora_only"] = True
@@ -1173,7 +1190,7 @@ class Wardrive:
             with os.fdopen(fd, "a", encoding="utf-8", newline="") as out:
                 csv.writer(out, lineterminator="\n").writerows(_summary_row(d, self.tracker) for d in devices)
         except OSError as exc:
-            self.failed = self.failed or "Cannot write the summary: %s" % (exc.strerror or exc)
+            self._write_failed(exc, "summary")
 
     def _write_summary(self, final=True):
         """A spreadsheet next to the log: one line per device with its strongest and weakest sighting. Before the
@@ -1201,7 +1218,7 @@ class Wardrive:
                 self._summaries.add(path)
         except (OSError, ValueError) as exc:
             if final:
-                self.failed = self.failed or "Cannot write the summary: %s" % (getattr(exc, "strerror", None) or exc)
+                self._write_failed(exc, "summary")
             else:
                 faults.note("Saving the summary")
         for hidden in (tmp, aside) if final else (tmp,):

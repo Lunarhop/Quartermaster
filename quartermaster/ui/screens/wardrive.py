@@ -141,12 +141,14 @@ class Wardrive(Screen):
     @staticmethod
     def notices(app, s):
         """Say once what the power guard did, and that alerts have no speaker to play on."""
+        if app.recording_alerts.notice or app._battery_notice:
+            return  # Wait until the notice can actually be seen.
         drive, watch = app.drive, s.get("watch")
         guard, notice = drive.guard, (s.get("power") or {}).get("notice")
         if notice and guard is not None and guard.said != notice["id"]:
             guard.said = notice["id"]
             app.toast(notice["text"], AMBER, 6)
-        if watch and watch["speaker"] is False and not drive.watch.speaker_said:
+        if watch and watch["speaker"] is False and not drive.watch.speaker_said and time.monotonic() >= app.toast_until:
             drive.watch.speaker_said = True
             app.toast("No speaker found: alerts show on screen only", AMBER, 5)
 

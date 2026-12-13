@@ -97,9 +97,13 @@ Next: [The wardrive screen and keys](wardrive.md).
 
 The battery level is at the top of every screen. You get a notice at 20 % and at 10 %.
 
-At 5 %, off the charger for 15 seconds, a running wardrive is saved in full at once. It says "Battery 5%. Wardrive saved. Still recording." The wardrive keeps running and keeps saving every few seconds from then on, so a battery that gives out costs a few seconds at most. The next time Quartermaster opens, it finishes that log. Once a charger has been in for 15 seconds, the extra saving ends.
+On the **CardputerZero**, the first reading of **5 % or less** off the charger triggers a red **LOW BATTERY** warning and three loud pairs of falling notes. The alarm uses the high volume setting even when drive alerts are off. The system speaker must be unmuted.
 
-When the battery is almost empty (3 %), a running wardrive is saved and Quartermaster closes, so the Cardputer can switch off safely. If you plug in a charger in time, it stays open.
+Quartermaster saves the current wardrive immediately and stops recording. There is no need to press a key. The warning tells you whether a log was saved. Press a key or wait ten seconds to see the summary. Check the summary for details if the log was empty or the save failed.
+
+While the battery is this low, plug in a charger or charge above 5 % before starting another wardrive. This also applies to automatic starts. Plugging in keeps an active drive going. A stopped drive stays stopped until you start a new one.
+
+At 3 % or less for 15 seconds off the charger, Quartermaster gives a closing notice and closes ten seconds later so the Cardputer can switch off safely. Plug in during the notice to keep it open.
 
 ## On a DIY Raspberry Pi
 
@@ -121,4 +125,4 @@ When the battery is almost empty (3 %), a running wardrive is saved and Quarterm
 
 **Your first wardrive.** On the menu, choose **Wardrive** and press **OK**. To stop, press **OK**, then **OK** again, because **Stop + save** is picked first. See [the wardrive screen on a Pi](wardrive.md#on-a-diy-raspberry-pi).
 
-**Battery.** A Pi has no battery of its own. The battery level shows at the top right only when the Pi's power supply reports a battery to Linux. Without one, there are no battery notices, and a running wardrive is not saved early at 5 % or 3 %. With one, the notices and the saving work as on the CardputerZero. When Quartermaster closes at 3 %, it stays closed until the Pi starts again.
+**Battery.** A Pi has no battery of its own. Battery notices and automatic low battery saves require a power supply that reports its level to Linux. After 15 seconds at 5 % or less off the charger, the Pi saves the wardrive and keeps recording, saving again every few seconds. When Quartermaster closes at 3 %, it stays closed until the Pi starts again.

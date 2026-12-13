@@ -771,4 +771,6 @@ class SquareUI:
                     c.text((5, y), line, self.small, color)
                     y += self.small.size + 3
         self.footer(c, foot)
+        if app.recording_alerts.notice:
+            app.recording_alerts.draw(c, self.top)
         return c.image

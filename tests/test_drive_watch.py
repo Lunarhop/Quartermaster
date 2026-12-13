@@ -604,7 +604,7 @@ def test_the_tone_picker_has_only_our_own_tones():
                            "laser", "owl", "horn", "whistle", "oolala", "powerup", "arcade",
                            "sprinter", "boost", "beacon", "wrist", "yesohmy", "silent")
     assert not [key for key in tones.TONES if key.startswith("dd_") or "Dragon" in tones.name(key)]
-    assert set(tones.TONES) == set(tones.ORDER) | {"beep"}
+    assert set(tones.TONES) == set(tones.ORDER) | {"beep", "battery", "space", "write_error", "gps_lost", "gps_restored"}
 
 
 def dominant(samples):
@@ -1412,9 +1412,13 @@ def test_quiet_cuts_off_a_tone_and_drops_the_waiting_ones(tmp_path, monkeypatch)
     player._thread = object()
     assert player.play("siren", kind="axon", priority=99) and player.step() == "axon"
     assert player.play("chirp", kind="flock", priority=60)
+    assert player.play("space", priority=tones.NOTICE_PRIORITY)
     w = watch(tmp_path, player=player)
-    assert w.quiet() and started[0].ended and not player.queue.pending
+    assert w.quiet() and started[0].ended and set(player.queue.pending) == {"space"}
+    assert player.step() == "space"
     assert not w.quiet() and w.quiet_left() == 0
+    assert player.play("chirp", preview=True)
+    assert w.quiet() and not started[1].ended and not player.queue.pending
 
 
 def test_the_first_alert_of_a_wardrive_sounds_at_once(tmp_path):
@@ -1497,6 +1501,9 @@ def test_a_new_preview_cuts_off_the_one_playing(tmp_path, monkeypatch):
     assert player.play("chirp", preview=True) and player.step() == "preview"
     assert started[0].ended and started[1].argv[-1].endswith("chirp-high.wav")
     assert player.play("ping", kind="axon", priority=99) and player.step() is None and not started[1].ended
+    assert player.play("battery", "high", priority=tones.BATTERY_PRIORITY) and player.step() == "battery"
+    assert started[1].ended and started[2].argv[-1].endswith("battery-high.wav")
+    assert player.play("chirp", preview=True) and player.step() is None and not started[2].ended
 
 
 def test_the_no_alerts_list_is_saved_checked_and_managed_in_settings(tmp_path, drawn):

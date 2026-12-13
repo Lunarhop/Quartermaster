@@ -131,6 +131,8 @@ See the message tables in [Aircraft and LoRa mesh](aircraft-and-lora.md).
 | No Bluetooth permission: reboot once after installing | Restart the Cardputer once. |
 | Bluetooth service (bluetoothd) is not running | Restart the Cardputer. |
 | Cannot write the log: ... | Storage is full or broken. Free some space. |
+| LOW STORAGE | Stop and save before the log volume fills. Back up older logs before freeing space. |
+| READ-ONLY STORAGE, STORAGE FULL or LOG WRITE FAILED | Stop and check the summary. Copy readable files to another device before troubleshooting the storage. Some rows may be missing. See [Recording warnings](wardrive.md#recording-warnings). |
 | Some files of this wardrive could not be removed | A wardrive was thrown away, but storage kept some of its files. They can come back as a log at the next start. Delete it on the Logs screen. |
 
 ## Stats messages

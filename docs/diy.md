@@ -509,7 +509,7 @@ The two packages cannot be installed together.
 
 **Sound.** The HATs have no speaker. Alert tones play on the Pi's sound output, if it has one.
 
-**Battery.** A Pi has no battery of its own. The battery level shows at the top of the screen only when the Pi's power supply reports a battery to Linux. Only then does Quartermaster save a running wardrive at 5 % and close at 3 %, as it does on the CardputerZero. Without one, there are no battery warnings, so use a power supply or a USB battery that gives enough current for the Pi and everything plugged into it.
+**Battery.** A Pi has no battery of its own. The battery level shows at the top of the screen only when the Pi's power supply reports a battery to Linux. In that case, after 15 seconds at 5 % or less off the charger, Quartermaster saves a running wardrive and keeps recording, saving again every few seconds. At 3 % it saves and closes. Without a gauge there are no battery warnings, so use a power supply or a USB battery that gives enough current for the Pi and everything plugged into it.
 
 **Updates.** There is no AppStore on a Pi. **Settings > Check for updates** asks GitHub for the newest Pi release, and says when there is a newer one. Nothing is downloaded. To update, install the `quartermaster-pi` package of the newest Pi release, or flash its newest image. **Updating** and **Flashing the newest image** under [Good to know](#good-to-know) show both ways, and what to copy before you flash. The Pi releases are on the [releases page](https://github.com/valleytechsolutions/Quartermaster/releases). Never run the one command of the README on a Pi, because it always fetches the CardputerZero package from the release with the **Latest** badge.
 

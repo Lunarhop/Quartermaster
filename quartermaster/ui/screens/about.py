@@ -87,9 +87,8 @@ class Tips(Details):
             ("Tab", "In a text box: lists every symbol"),
             ("Space", "Start or stop a wardrive from the menu"),
         ]
-        battery_help = ("At 5 % battery a running wardrive is saved in full and keeps recording. "
-                        "When the battery is almost empty, a running wardrive is saved and Quartermaster closes, "
-                        "so that the Cardputer can switch off safely.")
+        battery_help = ("At 5 % off the charger, a loud alarm sounds. Quartermaster saves and stops the wardrive. "
+                        "At 3 % Quartermaster closes so the Cardputer can switch off safely.")
         if app.square:
             battery_help = ("When a system battery gauge reports 5 %, a running wardrive is saved in full and "
                             "keeps recording. Almost empty, a running wardrive is saved and Quartermaster closes.")

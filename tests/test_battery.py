@@ -5,10 +5,11 @@ import time
 
 import pytest
 
+from quartermaster.alerts import tones
 from quartermaster.system import power
 from quartermaster.ui import app as app_module, gfx, screens
 from quartermaster.ui.gfx import AMBER, GREEN, MUTED, RED, TEXT, W, Canvas, font
-from tests.fakes import ADAPTERS, FIX, NO_FIX, Hardware, networks
+from tests.fakes import ADAPTERS, FIX, NO_FIX, Display, Hardware, networks
 from tests.test_ui import KEYS, LOST, losing_rows, make_app, placed, press, screen_text
 
 
@@ -273,7 +274,7 @@ def test_the_tips_say_what_happens_when_the_battery_is_almost_empty(tmp_path, dr
     for _ in range(4):
         pages.append(screen_text(app, drawn).replace("\n", " "))
         press(app, "PAGEDOWN")
-    assert "almost empty, a running wardrive is saved and Quartermaster closes" in " ".join(pages)
+    assert "a loud alarm sounds. Quartermaster saves and stops the wardrive." in " ".join(pages)
 
 
 def test_a_device_without_a_battery_shows_no_gauge(tmp_path, drawn):
@@ -431,14 +432,130 @@ def test_the_first_reading_is_the_only_one_that_is_never_announced(tmp_path):
     assert discharge(low, 30) == "" and discharge(low, 9) == "Battery at 9%. Plug in soon."
 
 
-def test_almost_empty_a_wardrive_is_saved_and_quartermaster_closes(tmp_path, later):
+@pytest.mark.parametrize("level", [5, 4, 0])
+def test_cardputer_saves_every_row_before_stopping_on_the_first_low_reading(tmp_path, level, monkeypatch, drawn):
+    app = make_app(tmp_path, keys=KEYS, drive_alert_tones=False, drive_alert_volume="off")
+    press(app, "W")
+    discharge(app, 6)
+    assert app.wardriving
+    sounds, stop = [], app.drive.stop
+    monkeypatch.setattr(app.player, "play", lambda *args, **opts: sounds.append((args, opts)))
+
+    def check_before_stop():
+        assert "Saving the wardrive…" in drawn
+        assert len({row[0] for row in recovered_rows(tmp_path, app)}) == 412
+        stop()
+    monkeypatch.setattr(app.drive, "stop", check_before_stop)
+    discharge(app, level)
+    assert not app.wardriving and isinstance(app.screen, screens.Summary)
+    assert len({row[0] for row in rows_of_logs(app)}) == app.drive.status()["wifi"] == 412
+    assert len(list(app.logs_dir.glob("*.summary.csv"))) == 1
+    text = screen_text(app, drawn)
+    assert "LOW BATTERY  %d%%" % level in text and "Wardrive stopped and saved." in text
+    press(app, "ESC")
+    assert "LOW BATTERY" not in screen_text(app, drawn) and isinstance(app.screen, screens.Summary)
+    for percent in (4, 6, 5, 4):
+        discharge(app, percent)
+    assert sounds == [(("battery", "high"), {"priority": tones.BATTERY_PRIORITY})]
+    discharge(app, 10, charging=True)
+    discharge(app, 5)
+    assert len(sounds) == 2
+
+
+def test_cardputer_protects_a_drive_started_while_charging_and_blocks_a_restart_until_power_returns(tmp_path, drawn):
+    app = make_app(tmp_path, keys=KEYS, auto_start=True, hw=Hardware(battery={"percent": 4, "charging": False}))
+    app.step(0)
+    assert not app.wardriving and "LOW BATTERY  4%" in screen_text(app, drawn)
+    assert not list(app.logs_dir.iterdir())
+    discharge(app, 4, charging=True)
+    assert "LOW BATTERY" not in screen_text(app, drawn)
+    press(app, "W")
+    discharge(app, 3, charging=True)
+    assert app.wardriving
+    discharge(app, 3)
+    assert not app.wardriving and "Wardrive stopped and saved." in screen_text(app, drawn)
+    press(app, "ESC", "W")
+    assert not app.wardriving and "Plug in to start a wardrive" in app.toast_text
+    discharge(app, 6)
+    press(app, "W")
+    assert app.wardriving
+
+
+def test_cardputer_still_finishes_if_the_speaker_and_early_save_fail(tmp_path, monkeypatch, noted, drawn):
     app = make_app(tmp_path, keys=KEYS)
     press(app, "W")
-    assert discharge(app, 5) == "Battery at 5%. Plug in soon." and discharge(app, 3) == ""
+
+    def broken(*args, **kwargs):
+        raise OSError("unavailable")
+    monkeypatch.setattr(app.player, "play", broken)
+    monkeypatch.setattr(app.drive, "checkpoint", broken)
+    discharge(app, 5)
+    assert not app.wardriving and "Wardrive stopped and saved." in screen_text(app, drawn)
+    assert len({row[0] for row in rows_of_logs(app)}) == 412
+    assert "Playing the low battery warning" in noted.read_text()
+    assert "Saving the wardrive on a low battery" in noted.read_text()
+
+
+def test_a_slow_save_survives_a_screen_error_and_shows_the_result_before_an_update(tmp_path, later, monkeypatch,
+                                                                                  drawn, noted):
+    app = make_app(tmp_path, keys=KEYS)
+    press(app, "W", "ESC")
+    assert app.wardriving
+    stop = app.drive.stop
+
+    def slow():
+        later(12)
+        stop()
+
+    def broken(frame):
+        raise OSError("display busy")
+    monkeypatch.setattr(app.display, "show", broken)
+    monkeypatch.setattr(app.drive, "stop", slow)
+    monkeypatch.setattr(app.update_watch, "ready", lambda: "2.0.0")
+    discharge(app, 5)
+    assert "Showing the low battery warning" in noted.read_text()
+    assert not app.wardriving and app.drive.log_path.exists()
+    later(9)
+    discharge(app, 4)
+    app.restart_if_updated()
+    text = screen_text(app, drawn)
+    assert app.running and "LOW BATTERY  4%" in text and "Wardrive stopped and saved." in text
+    later(2)
+    discharge(app, 4)
+    app.restart_if_updated()
+    assert not app.running and app.restart_for == "2.0.0"
+
+
+def test_cardputer_retries_an_interrupted_stop_without_repeating_the_alarm(tmp_path, later, monkeypatch, drawn, noted):
+    app = make_app(tmp_path, keys=KEYS)
+    press(app, "W")
+    sounds, stop = [], app.drive.stop
+    monkeypatch.setattr(app.player, "play", lambda *args, **kwargs: sounds.append(args))
+
+    def broken():
+        raise RuntimeError("interrupted")
+    monkeypatch.setattr(app.drive, "stop", broken)
+    discharge(app, 5)
+    assert "Could not confirm the save." in screen_text(app, drawn) and app.wardriving
+    assert "Stopping the wardrive on a low battery" in noted.read_text()
+    monkeypatch.setattr(app.drive, "stop", stop)
+    later(11)
+    discharge(app, 5)
+    assert not app.wardriving and "Wardrive stopped and saved." in screen_text(app, drawn)
+    assert sounds == [("battery", "high")]
+
+
+def test_almost_empty_a_wardrive_is_saved_and_quartermaster_closes(tmp_path, later, drawn):
+    app = make_app(tmp_path, keys=KEYS)
+    press(app, "W")
+    discharge(app, 5)
+    assert not app.wardriving and "Wardrive stopped and saved." in screen_text(app, drawn)
+    assert discharge(app, 3) == ""
     later(14)
-    assert discharge(app, 3) == "" and discharge(app, 0) == "" and app.wardriving and app.running
+    assert discharge(app, 3) == "" and discharge(app, 0) == "" and not app.wardriving and app.running
+    assert "LOW BATTERY" not in screen_text(app, drawn)
     later(1.5)
-    assert discharge(app, 3) == "Battery almost empty. Wardrive saved. Closing now." and app.toast_color == RED
+    assert discharge(app, 3) == "Battery almost empty. Closing now." and app.toast_color == RED
     assert not app.wardriving and isinstance(app.screen, screens.Summary) and app.running
     assert len(list((tmp_path / "logs").glob("*.summary.csv"))) == 1
     later(9)
@@ -451,7 +568,14 @@ def test_almost_empty_a_wardrive_is_saved_and_quartermaster_closes(tmp_path, lat
     assert not app.running
 
 
-def test_the_wait_before_closing_starts_again_when_the_level_comes_back_up(tmp_path, later):
+@pytest.fixture(params=[128, 240])
+def battery_hat(request, monkeypatch):
+    monkeypatch.setattr(Display, "profile", {128: "st7735-128", 240: "st7789-240"}[request.param], raising=False)
+    monkeypatch.setattr(Display, "width", request.param, raising=False)
+    monkeypatch.setattr(Display, "height", request.param, raising=False)
+
+
+def test_the_wait_before_closing_starts_again_when_the_level_comes_back_up(tmp_path, later, battery_hat):
     app = make_app(tmp_path, keys=KEYS)
     press(app, "W")
     assert discharge(app, 3) == "Battery at 3%. Plug in soon."
@@ -465,7 +589,7 @@ def test_the_wait_before_closing_starts_again_when_the_level_comes_back_up(tmp_p
     assert discharge(app, 3) == "Battery almost empty. Wardrive saved. Closing now."
 
 
-def test_a_charger_that_comes_and_goes_does_not_put_off_the_save(tmp_path, later):
+def test_a_charger_that_comes_and_goes_does_not_put_off_the_save(tmp_path, later, battery_hat):
     app = make_app(tmp_path, keys=KEYS)
     press(app, "W")
     assert discharge(app, 2) == "Battery at 2%. Plug in soon."
@@ -476,7 +600,7 @@ def test_a_charger_that_comes_and_goes_does_not_put_off_the_save(tmp_path, later
     assert discharge(app, 2) == "Battery almost empty. Wardrive saved. Closing now." and not app.wardriving
 
 
-def test_a_charger_that_holds_ends_the_wait_before_closing(tmp_path, later):
+def test_a_charger_that_holds_ends_the_wait_before_closing(tmp_path, later, battery_hat):
     app = make_app(tmp_path, keys=KEYS)
     press(app, "W")
     assert discharge(app, 2) == "Battery at 2%. Plug in soon."
@@ -497,7 +621,7 @@ def test_a_charger_that_holds_ends_the_wait_before_closing(tmp_path, later):
 def test_plugging_in_keeps_quartermaster_open(tmp_path, later):
     app = make_app(tmp_path, keys=KEYS)
     press(app, "R", "SPACE")
-    assert app.recon_running and discharge(app, 2) == "Battery at 2%. Plug in soon."
+    assert app.recon_running and discharge(app, 2) == ""
     later(15.5)
     assert discharge(app, 2) == "Battery almost empty. Closing now." and not app.recon_running and app.running
     later(10.5)
@@ -510,29 +634,32 @@ def test_plugging_in_keeps_quartermaster_open(tmp_path, later):
     assert discharge(app, 3) == "" and not app.running
 
 
-def test_the_notice_says_saved_only_when_a_log_was_saved(tmp_path, later):
+def test_the_notice_says_saved_only_when_a_log_was_saved(tmp_path, later, drawn):
     app = make_app(tmp_path, keys=KEYS, fix=NO_FIX)
     press(app, "W")
-    assert app.wardriving and discharge(app, 3) == "Battery at 3%. Plug in soon."
+    assert app.wardriving and discharge(app, 3) == ""
+    assert not app.wardriving and "Stopped. Nothing to save." in screen_text(app, drawn)
     later(15.5)
     assert discharge(app, 3) == "Battery almost empty. Closing now." and not app.wardriving
     assert list((tmp_path / "logs").iterdir()) == []
     failing = losing_rows(tmp_path / "failing")
-    assert failing.drive.failed == "" and discharge(failing, 3) == "Battery at 3%. Plug in soon."
+    assert failing.drive.failed == "" and discharge(failing, 3) == ""
+    assert not failing.wardriving and "Stopped. Log may be incomplete." in screen_text(failing, drawn)
     later(15.5)
     assert discharge(failing, 3) == "Battery almost empty. Closing now." and not failing.wardriving
     assert failing.drive.failed == LOST
     again = losing_rows(tmp_path / "again", later)
     again.drive._wifi_sink(networks(430)[420:], ADAPTERS[0])
     assert (again.drive.error, again.drive.failed) == ("", LOST)
-    assert discharge(again, 3) == "Battery at 3%. Plug in soon."
+    assert discharge(again, 3) == ""
+    assert "Stopped. Log may be incomplete." in screen_text(again, drawn)
     later(15.5)
     assert discharge(again, 3) == "Battery almost empty. Closing now." and not again.wardriving
 
 
 def test_the_closing_notice_leaves_the_reason_a_wardrive_was_not_saved_in_view(tmp_path, later, monkeypatch):
     app = losing_rows(tmp_path)
-    assert discharge(app, 3) == "Battery at 3%. Plug in soon."
+    assert discharge(app, 3) == ""
     later(15.5)
     assert discharge(app, 3) == "Battery almost empty. Closing now." and isinstance(app.screen, screens.Summary)
     lines = {text: y for text, (y, _) in placed(app, monkeypatch).items()}
@@ -541,7 +668,7 @@ def test_the_closing_notice_leaves_the_reason_a_wardrive_was_not_saved_in_view(t
     assert gfx.STATUS_H < lines[LOST] < lines["Wi-Fi networks"] - 10 and lines["Saved as"] + 10 <= notice
 
 
-def test_the_wait_before_closing_counts_only_an_empty_battery_off_the_charger(tmp_path, later):
+def test_the_wait_before_closing_counts_only_an_empty_battery_off_the_charger(tmp_path, later, battery_hat):
     app = make_app(tmp_path, keys=KEYS)
     press(app, "W")
     assert discharge(app, 2, charging=True) == ""
@@ -570,7 +697,7 @@ def test_the_wait_before_closing_counts_only_an_empty_battery_off_the_charger(tm
     assert discharge(late, 2) == "Battery almost empty. Wardrive saved. Closing now."
 
 
-def test_a_save_that_fails_does_not_keep_quartermaster_open_on_an_empty_battery(tmp_path, later, monkeypatch):
+def test_a_save_that_fails_does_not_keep_quartermaster_open_on_an_empty_battery(tmp_path, later, monkeypatch, battery_hat):
     app = make_app(tmp_path, keys=KEYS)
     press(app, "W")
 
@@ -588,7 +715,7 @@ def test_a_save_that_fails_does_not_keep_quartermaster_open_on_an_empty_battery(
     assert not app.running
 
 
-def test_the_closing_notice_stays_for_ten_seconds_after_a_slow_save(tmp_path, later, monkeypatch):
+def test_the_closing_notice_stays_for_ten_seconds_after_a_slow_save(tmp_path, later, monkeypatch, battery_hat):
     app = make_app(tmp_path, keys=KEYS)
     press(app, "W")
     stop = app.drive.stop
@@ -631,8 +758,7 @@ def recovered_rows(tmp_path, app):
     return [row for path in copy.glob("quartermaster_*.wigle.csv") for row in rows_of(path)]
 
 
-def test_at_five_percent_a_running_wardrive_is_saved_in_full_once_and_keeps_recording(tmp_path, later):
-    from tests.fakes import ADAPTERS, networks
+def test_at_five_percent_a_running_wardrive_is_saved_in_full_once_and_keeps_recording(tmp_path, later, battery_hat):
     app = make_app(tmp_path, keys=KEYS)
     press(app, "W")
     drive = app.drive
@@ -665,7 +791,7 @@ def rows_of_logs(app):
     return [row for path in app.logs_dir.glob("quartermaster_*.wigle.csv") for row in rows_of(path)]
 
 
-def test_the_save_at_five_percent_waits_like_the_close_does(tmp_path, later):
+def test_the_save_at_five_percent_waits_like_the_close_does(tmp_path, later, battery_hat):
     app = make_app(tmp_path, keys=KEYS)
     press(app, "W")
     assert drained(app, 5, charging=True) == ""
@@ -696,7 +822,7 @@ def test_the_save_at_five_percent_waits_like_the_close_does(tmp_path, later):
     assert drained(up, 5) == "" and not up.drive.low_battery
 
 
-def test_a_charger_that_holds_ends_the_extra_saving_and_it_starts_again_without_a_word(tmp_path, later, drawn):
+def test_a_charger_that_holds_ends_the_extra_saving_and_it_starts_again_without_a_word(tmp_path, later, drawn, battery_hat):
     app = make_app(tmp_path, keys=KEYS)
     press(app, "W")
     drive = app.drive
@@ -726,7 +852,7 @@ def test_a_charger_that_holds_ends_the_extra_saving_and_it_starts_again_without_
     assert saves == [True, True]
 
 
-def test_at_five_percent_nothing_is_saved_without_a_wardrive_and_a_drive_without_rows_says_so(tmp_path, later):
+def test_at_five_percent_nothing_is_saved_without_a_wardrive_and_a_drive_without_rows_says_so(tmp_path, later, battery_hat):
     idle = make_app(tmp_path, keys=KEYS)
     assert drained(idle, 5) == ""
     later(30)
@@ -739,7 +865,8 @@ def test_at_five_percent_nothing_is_saved_without_a_wardrive_and_a_drive_without
     assert waiting.toast_color == AMBER and waiting.drive.low_battery and waiting.wardriving
 
 
-def test_a_save_at_five_percent_that_fails_is_said_and_the_wardrive_goes_on(tmp_path, later, monkeypatch, noted):
+def test_a_save_at_five_percent_that_fails_is_said_and_the_wardrive_goes_on(tmp_path, later, monkeypatch, noted,
+                                                                          battery_hat):
     app = make_app(tmp_path, keys=KEYS)
     press(app, "W")
     assert drained(app, 5) == ""
@@ -766,7 +893,7 @@ def test_a_save_at_five_percent_that_fails_is_said_and_the_wardrive_goes_on(tmp_
     assert Canvas().text_width(full.toast_text, font("bold", 10)) <= W - 32
 
 
-def test_the_save_at_five_percent_comes_before_the_close_at_three(tmp_path, later):
+def test_the_save_at_five_percent_comes_before_the_close_at_three(tmp_path, later, battery_hat):
     app = make_app(tmp_path, keys=KEYS)
     press(app, "W")
     assert drained(app, 5) == ""

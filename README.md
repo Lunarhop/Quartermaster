@@ -263,7 +263,8 @@ Both versions do all of this, except LoRa mesh and a GPS on the Cap LoRa-1262 or
 - **Recon.** A separate mode that watches for ALPR and Flock cameras, body cameras, doorbell and security cameras, Meta glasses, trackers such as AirTag, Samsung SmartTag, Google Find Hub tags and Tile, Remote ID drones and more. It grades the evidence, warns you, tells you if a device seems to follow you, and has a fox hunt to walk it down: pick a device and every radio listens for it alone, with a heat scale from Very cold to Holy moly! and beeps that come faster as you close in.
 - **One job at a time.** Recon and a wardrive never run together, so every radio does one job well. Drive Alerts use no radio of their own.
 - **Four themes.** Dark, the classic black and gold, and Light, BWM and WDGWars. See [Themes](#themes).
-- **The battery in view.** The level is at the top of every screen, with a notice at 20 % and at 10 %. At 5 % a running wardrive is saved in full and keeps recording. When the battery is almost empty, a running wardrive is saved and Quartermaster closes, so the Cardputer can switch off safely. A DIY Pi has no battery of its own, so it does this only when its power supply reports a battery.
+- **System alerts.** A banner warns you if storage runs low, becomes read-only or fails to save data. It also tells you when a GPS fix is lost or restored. Choose which warnings play a sound in **Settings > System alerts**. See [Recording warnings](docs/guide/wardrive.md#recording-warnings).
+- **The battery in view.** The level is at the top of every screen, with a notice at 20 % and at 10 %. At 5 % or less off the charger, the CardputerZero sounds a loud alarm, shows a warning and immediately saves and stops the wardrive. A DIY Pi with a battery gauge keeps recording and saves more often. At 3 %, Quartermaster closes to let the system switch off safely. See [Battery](docs/guide/first-start.md#battery).
 
 <table>
   <tr>
@@ -957,6 +958,8 @@ Your nodes, flashing a node and the two node modes are not in Settings. They are
 | | Only when signal is above | Any, -85 dBm, -75 dBm | Any |
 | | My alerts | Up to 8 names, patterns or addresses that always alert | |
 | | No alerts for | Up to 32 devices silenced from an alert with **N**. Still logged | |
+| System alerts | Storage sounds | Sound when storage runs low, becomes read-only or a log write fails | On |
+| | GPS fix sounds | Sound after a sustained loss of a usable GPS fix and again when it returns | Off |
 | Recon | Show devices from | Weak hints, Medium evidence, Strong only | Weak hints |
 | | Alert from | Weak hints, Medium evidence, Strong only | Medium evidence |
 | | Alert sound | On, Off | On |

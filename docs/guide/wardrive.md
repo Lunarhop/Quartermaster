@@ -91,9 +91,24 @@ If a file could not be removed, the notice says "Some files of this wardrive cou
 
 On a DIY Raspberry Pi, the stop question looks different. See [Stopping on a Pi](#stopping-on-a-pi).
 
+## Recording warnings
+
+During a wardrive, these notices can appear even when you are on a different screen. They leave the controls available. **Settings > System alerts** lets you change the sounds independently of Drive Alerts. Visual warnings stay on.
+
+| Message | What it means |
+| --- | --- |
+| LOW STORAGE | Less than 128 MiB is available where the logs are saved. The drive continues. Free space before the card fills. The warning resets when there is at least 160 MiB free or a new drive starts. |
+| READ-ONLY STORAGE | The system reports a read-only log volume. New records may not be saved. |
+| STORAGE FULL | A write failed because the volume is full or the account reached its storage limit. |
+| LOG WRITE FAILED | Part of the log or a companion file could not be saved. Check the summary when you stop. Even if writing resumes, earlier records may be missing. |
+| GPS FIX LOST | After the first fix, the GPS has gone 15 seconds without a position good enough to log. Give the receiver a clear view of the sky. |
+| GPS FIX RESTORED | Usable positions have returned for 3 seconds. Recording can resume as soon as a fix is usable, even before this message appears. |
+
+**Storage sounds** starts on. **GPS fix sounds** starts off. The initial wait for GPS and brief drops are quiet. The CardputerZero's 5 % battery alarm takes priority and remains independent of both settings.
+
 ## Low battery
 
-At 5 % battery, off the charger, a running wardrive is saved in full at once and keeps recording. See [Battery](first-start.md#battery).
+At 5 % battery or below off the charger, the CardputerZero sounds an alarm, shows a warning and immediately saves and stops the wardrive. A DIY Pi with a battery gauge keeps recording and saves more often. See [Battery](first-start.md#battery).
 
 ## When you stop
 

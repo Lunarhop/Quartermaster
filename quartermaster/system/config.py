@@ -121,6 +121,12 @@ SECTIONS = [
         ("drive_alert_skip", "No alerts for", None, "Devices you silenced from an alert, such as your own glasses. "
          "They are still logged."),
     ]),
+    ("SYSTEM ALERTS", [
+        ("storage_alert_sounds", "Storage sounds", ON_OFF,
+         "Play a sound when storage is low or a log cannot be written."),
+        ("gps_alert_sounds", "GPS fix sounds", [(False, "Off"), (True, "On")],
+         "Play a sound when the GPS loses or regains its fix."),
+    ]),
     ("RECON", [
         ("recon_display_min", "Show devices from", [("low", "Weak hints"), ("medium", "Medium evidence"),
                                                     ("high", "Strong only")], "Weakest evidence listed in Recon."),

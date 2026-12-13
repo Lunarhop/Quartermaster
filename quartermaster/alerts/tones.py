@@ -35,7 +35,10 @@ REPEAT_SECONDS, EXPIRE_SECONDS = 4.0, 10.0
 # Every new device sounds: its tone plays once more after the one playing, up to EACH_MAX waiting per kind
 # (so a flood of fake adverts never rings on for minutes), and waits up to EACH_EXPIRE_SECONDS for its turn.
 EACH_MAX, EACH_EXPIRE_SECONDS = 3, 30.0
-PREVIEW = 1000      # a preview cuts off the tone playing; an alert tone never does, it plays next
+NOTICE_PRIORITY = 100       # ahead of ordinary alerts, waiting for the current sound to finish
+PREVIEW = 1000              # a preview or anything more urgent can interrupt the current sound
+WRITE_PRIORITY = PREVIEW + 1
+BATTERY_PRIORITY = WRITE_PRIORITY + 1
 RETRY_SECONDS = (2.0, 10.0, 60.0)
 # A speaker slider under 10 % keeps part of its cut: PipeWire takes stream volumes up to 10.
 MAX_GAIN, GAIN_SECONDS, GAIN_TIMEOUT = 10.0, 10.0, 2.0
@@ -103,6 +106,14 @@ TONES = {
 }
 TONES["silent"] = ("Silent", [])
 TONES["beep"] = ("Recon beep", [_seg(1760, 1760, 90, level=0.9), _rest(40), _seg(2349, 2349, 120, level=0.9)])
+# Three falling pairs, distinct from the sounds users can assign to detections.
+TONES["battery"] = ("Low battery", [_seg(2093, 2093, 170, "chip", 1.0, (0,)), _rest(45),
+                                    _seg(1397, 1397, 260, "chip", 1.0, (0,)), _rest(160)] * 3)
+TONES["space"] = ("Storage low", [_seg(880, 880, 110), _rest(100), _seg(880, 880, 260)])
+TONES["write_error"] = ("Log write failed", [_seg(1568, 784, 180, "tri"), _rest(55)] * 3)
+TONES["gps_lost"] = ("GPS fix lost", [_seg(1319, 1319, 95), _rest(55), _seg(659, 659, 180)])
+TONES["gps_restored"] = ("GPS fix restored", [_seg(659, 659, 95), _rest(55), _seg(1319, 1319, 145)])
+DEVICE_TONES = {"battery", "space", "write_error", "gps_lost", "gps_restored"}
 ORDER = ("siren", "yelp", "chirp", "caw", "shutter", "ping", "blip", "scream", "hilo", "sonar", "laser", "owl",
          "horn", "whistle", "oolala", "powerup", "arcade", "sprinter", "boost", "beacon", "wrist", "yesohmy", "silent")
 VOWEL = ((820, 120, 1.0), (1220, 140, 0.85), (2650, 200, 0.5), (3500, 260, 0.3))
@@ -587,10 +598,12 @@ class Player:
         self._end_child()
 
     def hush(self):
-        """Drop the tones waiting and cut off the one playing."""
+        """Quiet ordinary alerts and previews while letting device warnings play."""
         with self._lock:
-            self.queue.pending.clear()
-            self._end_child()
+            self.queue.pending = {kind: request for kind, request in self.queue.pending.items()
+                                  if request[2][0] in DEVICE_TONES}
+            if self._child is not None and self._child_job[2][0] not in DEVICE_TONES:
+                self._end_child()
 
     def _end_child(self):
         child, self._child = self._child, None
@@ -639,7 +652,7 @@ class Player:
             if best is None or self.failed or now < self.retry_at:
                 return None
             if running:
-                if best < PREVIEW:
+                if best < PREVIEW or best < self._child_priority:
                     return None
                 self._end_child()
             kind, priority, (tone, volume) = self.queue.take(now)
