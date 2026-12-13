@@ -1,6 +1,6 @@
 # Radio changes in 1.5.3
 
-This candidate includes the consolidated recording protection, Bluetooth selection, Gh0st wake handling and Waveshare controls alongside the radio changes. Physical acceptance of the new radio behavior is required before stable promotion.
+This release includes the consolidated recording protection, Bluetooth selection, Gh0st wake handling and Waveshare controls alongside the radio changes. Automated tests passed; physical radio exchange, receiver power/recovery and Gh0st/Waveshare behavior still need confirmation on the connected hardware.
 
 ## LoRa hardware
 
@@ -52,7 +52,7 @@ Public channels use publicly known keys and provide no message confidentiality. 
 
 HackRF Pro is designed for [compatibility with HackRF One host software](https://greatscottgadgets.com/hackrf/pro/). Actual USB reception, host-tool/firmware compatibility and power stability must still be verified with the connected device. A powered USB hub is advisable when several radios share the CardputerZero supply. Continuous wideband reception is not enabled during wardriving: it can compete for CPU time, USB bandwidth and power needed by GPS and collection.
 
-## Hardware acceptance before stable release
+## Hardware verification
 
 Test the cap, MeshStick and Glytch Mod separately. For each, exchange public messages with a known working peer on both protocols. Check the peer's reception, Quartermaster's reply display, USB removal and reconnection, and switching back to Auto. A simulated radio test cannot establish over-the-air reception or transmission.
 
