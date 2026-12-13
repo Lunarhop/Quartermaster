@@ -112,7 +112,7 @@ def test_hat_buttons_share_input_with_a_usb_keyboard(monkeypatch):
 
     def button(pin, pull_up, bounce_time, **hold):
         assert pull_up and bounce_time > 0
-        pins[pin], held[pin] = Mock(spec=["close", "when_activated", "when_held"]), hold
+        pins[pin], held[pin] = Mock(spec=["close", "when_activated", "when_deactivated", "when_held"]), hold
         return pins[pin]
 
     def device(pin, pull_up, bounce_time):
@@ -130,12 +130,23 @@ def test_hat_buttons_share_input_with_a_usb_keyboard(monkeypatch):
         try:
             for pin in (6, 19, 5, 26, 13, 21, 20, 16):
                 pins[pin].when_activated()
+            pins[16].when_deactivated()
             write.sendall(b"A")
-            assert inputs.poll(0) == ["UP", "DOWN", "LEFT", "RIGHT", "ENTER", "ENTER", "ESC", "TAB", "A"]
+            assert inputs.poll(0) == ["UP", "DOWN", "LEFT", "RIGHT", "ENTER", "ENTER", "ESC", "HAT_HOME", "A"]
+            pins[16].when_activated()
+            assert inputs.poll(0) == []
+            pins[16].when_held()
+            pins[16].when_deactivated()
+            assert inputs.poll(0) == ["TAB"]
+            pins[16].when_activated()
+            pins[16].when_deactivated()
+            pins[16].when_held()
+            assert inputs.poll(0) == ["HAT_HOME"]
             stick = {6: "UP", 19: "DOWN", 5: "LEFT", 26: "RIGHT"}
-            assert {pin for pin, hold in held.items() if hold} == set(stick)
+            assert {pin for pin, hold in held.items() if hold} == set(stick) | {16}
+            assert held[16] == {"hold_time": 0.6, "hold_repeat": False}
             assert all(held[pin] == {"hold_time": 0.4, "hold_repeat": True} for pin in stick)
-            assert plain == {13, 21, 20, 16}
+            assert plain == {13, 21, 20}
             for pin in plain:
                 assert not isinstance(pins[pin].when_held, partial)
             for pin in stick:

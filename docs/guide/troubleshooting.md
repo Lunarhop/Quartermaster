@@ -217,7 +217,7 @@ See also [Troubleshooting](../diy.md#troubleshooting) in the DIY guide.
 | USB power: about X of Y mA. Estimate. Within what the Pi's USB ports give. | All fits. |
 | Connect the Pi and phone to the same network. | The phone setup screen says this while the Pi is not on a network. See [Uploads](uploads.md#on-a-diy-raspberry-pi). |
 
-**Stats messages** are the same on a Pi. To join a network, [log in to the Pi](../diy.md#log-in) and run `sudo nmtui`. To ask a site again, press **K3** and choose **Refresh**.
+**Stats messages** are the same on a Pi. To join a network, [log in to the Pi](../diy.md#log-in) and run `sudo nmtui`. To ask a site again, hold **K3** and choose **Refresh**.
 
 **Messages that ask you to restart, update or reinstall.** On a Pi, do this:
 

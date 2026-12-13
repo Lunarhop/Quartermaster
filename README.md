@@ -447,8 +447,8 @@ The DIY version has its own layout for the small square screens. In each pair be
   </tr>
   <tr>
     <td></td>
-    <td align="center"><b>K3</b> opens the actions of the screen</td>
-    <td align="center"><b>K3</b> in a text box opens a keyboard</td>
+    <td align="center">Tap <b>K3</b> for Home. Hold it for actions</td>
+    <td align="center">Hold <b>K3</b> in a text box for the keyboard</td>
     <td align="center">A Drive Alert for a Flock camera</td>
   </tr>
   <tr>
@@ -501,11 +501,11 @@ Each site gives you a key on its own website. Uploads never need your password. 
 
 **Where the keys are.** **Keys** is in **Settings**, the line above **About**. From the menu, press **S**, move up twice and press **OK**. On a DIY Pi, open **Settings**, move the joystick up twice and press **OK**. In versions before 1.4.17, Keys is a tile on the menu, with the key **K**.
 
-**From your phone or PC (easiest).** Open **Settings > Keys** and press **OK** on the first row. On a DIY Pi, that row is **Phone / PC setup**. Scan the QR code, or open the address on the screen in a browser, and enter the PIN. On a DIY Pi, the screen shows the QR code and the PIN. To see the address, press **K3** and choose **Address and PIN**. Paste your keys and press **Save keys**. The page also lets you download logs and paste a list of networks to leave out. It only exists while that screen is open, on your own network, and it never shows a saved key in full, only its last four characters.
+**From your phone or PC (easiest).** Open **Settings > Keys** and press **OK** on the first row. On a DIY Pi, that row is **Phone / PC setup**. Scan the QR code, or open the address on the screen in a browser, and enter the PIN. On a DIY Pi, the screen shows the QR code and the PIN. To see the address, hold **K3** and choose **Address and PIN**. Paste your keys and press **Save keys**. The page also lets you download logs and paste a list of networks to leave out. It only exists while that screen is open, on your own network, and it never shows a saved key in full, only its last four characters.
 
 **On the Cardputer.** Open **Settings > Keys**, pick a key, press **OK** and type it. Press **T** to test it. A symbol is typed with **Sym** and the key it is printed on, or picked from the list that **Tab** opens.
 
-**On a DIY Pi.** Open **Settings > Keys**, move to a key and press **OK**. Press **K3** for the keyboard on the screen, or type on a USB keyboard. In the list of keys, **K3** on a key also offers **Test** and **Remove**.
+**On a DIY Pi.** Open **Settings > Keys**, move to a key and press **OK**. Hold **K3** for the keyboard on the screen, or type on a USB keyboard. In the list of keys, **K3** on a key also offers **Test** and **Remove**.
 
 Use any one site, or all three. Keys are stored on the device in a file that only the account running Quartermaster can read.
 
@@ -763,7 +763,7 @@ Each aircraft is kept once, with its closest and its furthest position. When the
 
 ### Aircraft viewer
 
-Press **A** on the menu for **Radio** and open **Aircraft**. The viewer also opens from the Hardware screen: press **A** while the RTL-SDR card says it is ready or running. On a DIY Pi, press **K3** on that card and choose **Aircraft**. The viewer lists every aircraft the stick hears, with or without a wardrive.
+Press **A** on the menu for **Radio** and open **Aircraft**. The viewer also opens from the Hardware screen: press **A** while the RTL-SDR card says it is ready or running. On a DIY Pi, hold **K3** on that card and choose **Aircraft**. The viewer lists every aircraft the stick hears, with or without a wardrive.
 
 - Each row: callsign (or the ICAO code), height, speed, distance and direction from you, and when it was last heard. The nearest is first. **Tab** puts the latest first.
 - **OK** shows all an aircraft sent. What it did not send says "Unknown". **OK** again shows its route: the positions heard, on a map with north up, you as the cross and two range rings.
@@ -897,14 +897,14 @@ Every screen shows its own keys along the bottom.
 | The joystick | Up, down, left, right |
 | Press the joystick, or **K1** | **OK**: open or confirm |
 | **K2** | Back, like **Esc** |
-| **K3** | Opens the actions of the screen. In a text box, it opens the keyboard on the screen. |
+| **K3** | Tap for Home. Hold for actions or for the on-screen keyboard in a text box. |
 
-- **A letter key on the CardputerZero** is an action in the **K3** list on a DIY Pi, under the name of what it does. **Space** and **Tab** are there too. For example, **A** on the wardrive screen is **Alerts**, and **Space** in Recon is **Start**. Move to an action and press **OK**. **K2** or **K3** closes the list.
-- **The menu** is a list on a DIY Pi, so it needs no letters. Move to an item and press **OK**. **K3** on the menu offers **Start wardrive**, or **Stop wardrive** while one runs.
+- **A letter key on the CardputerZero** is an action in the **K3** list on a DIY Pi, under the name of what it does. **Space** and **Tab** are there too. For example, **A** on the wardrive screen is **Alerts**, and **Space** in Recon is **Start**. Move to an action and press **OK**. **K2** closes the list.
+- **The menu** shows all eight items in two columns on a DIY Pi. Move to an item and press **OK**. **K3** on the menu offers **Start wardrive**, or **Stop wardrive** while one runs.
 - **While an alert shows,** the **K3** list also has **Dismiss alert**, which is **Del** on the CardputerZero. For a Drive Alert it also has **Quiet 10 min**, which is **Q**.
-- **Pan details.** Some screens, such as Recon, the upload sites and the alert list, show a part of the CardputerZero screen at its real size. Press **K3** and choose **Pan details**, then move the joystick to look across the whole screen. **K2** ends it. On the other screens, **Pan details** shows what only the CardputerZero layout has, such as the band counts of a wardrive.
-- **Typing.** In a text box, press **K3** for the keyboard on the screen. Move to a character and press **OK** to type it. **⌫** erases a character and **✓** saves. **K3** or **K2** closes the keyboard.
-- **A USB keyboard** works too, with the same keys as on the CardputerZero. **Tab** and the keys for up and down work differently, to match the HAT. Its **Tab** does what **K3** does. Up and down, on the arrow keys or on **F** and **X**, do what the joystick does. So in a question, such as "Stop the wardrive?", they show more of the text, and only left and right change the choice. Plug the keyboard in before you switch the Pi on, because Quartermaster looks for a keyboard only when it starts.
+- **Pan details.** Some screens, such as Recon, the upload sites and the alert list, show a part of the CardputerZero screen at its real size. Hold **K3** and choose **Pan details**, then move the joystick to look across the whole screen. **K2** ends it. On the other screens, **Pan details** shows what only the CardputerZero layout has, such as the band counts of a wardrive.
+- **Typing.** In a text box, hold **K3** for the keyboard on the screen. Move to a character and press **OK** to type it. **⌫** erases a character and **✓** saves. **K2** closes the keyboard.
+- **A USB keyboard** works too, with the same keys as on the CardputerZero. **Tab** and the keys for up and down work differently, to match the HAT. Its **Tab** does the same as holding **K3**. Up and down, on the arrow keys or on **F** and **X**, do what the joystick does. So in a question, such as "Stop the wardrive?", they show more of the text, and only left and right change the choice. Plug the keyboard in before you switch the Pi on, because Quartermaster looks for a keyboard only when it starts.
 
 The line at the bottom of each DIY screen shows its controls too. [Where the CardputerZero keys are](docs/diy.md#where-the-cardputerzero-keys-are) in the DIY guide shows where to find each CardputerZero key on the HAT, and [the keys on a Pi](docs/guide/wardrive.md#on-a-diy-raspberry-pi) in the user guide has more.
 
@@ -1041,7 +1041,7 @@ Recon works on both versions. On a DIY Pi it shows the CardputerZero layout, and
 
 Recon listens on every radio for devices that look like surveillance or tracking equipment. Each match is graded as a weak hint, medium evidence or a strong signature, and the details screen shows exactly what was matched. Press **H** on a device, or **OK** and **OK** again, to fox hunt it: Recon stops and every radio that can hear the device listens for it alone. See [Fox hunt](docs/guide/alerts.md#fox-hunt). On a DIY Pi, **OK** twice opens the signal finder, as before.
 
-On other screens, a Recon alert shows as a card at the bottom, where Drive Alerts show theirs, or at the top with **Alert position**. **Del** hides it. On a DIY Pi, press **K3** and choose **Dismiss alert**. A device that stays nearby alerts once, and again only after it has been gone for 15 minutes, or when it starts to follow you.
+On other screens, a Recon alert shows as a card at the bottom, where Drive Alerts show theirs, or at the top with **Alert position**. **Del** hides it. On a DIY Pi, hold **K3** and choose **Dismiss alert**. A device that stays nearby alerts once, and again only after it has been gone for 15 minutes, or when it starts to follow you.
 
 A match is broadcast evidence. It is not proof that a device is recording, who owns it, or what it is for. Many products share radio parts, so weak hints are common.
 

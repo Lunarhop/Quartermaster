@@ -109,7 +109,7 @@ At 3 % or less for 15 seconds off the charger, Quartermaster gives a closing not
 
 **Opening Quartermaster.** A ready SD card image opens Quartermaster by itself each time the Pi starts. The first start of a new card takes a few minutes, and the Pi may restart once. After a manual install, the [DIY guide](../diy.md) shows how to make it start by itself. Any button skips the boot animation.
 
-**The menu** is a list of the same eight items. Move through it with the joystick, and press the joystick or **K1** to open one. The line under the list tells you about the item you are on, as the tiles do on the CardputerZero. With a USB keyboard, the letters jump straight to an item. If you have not added any upload keys yet, the same note shows as on the CardputerZero: "Add your upload keys under Settings > Keys". **Keys** is the setting before **About**: open **Settings**, move the joystick up twice and press **OK**.
+**The menu** shows the same eight items in two columns. Move through it with the joystick, and press the joystick or **K1** to open one. The line under the grid tells you about the item you are on, as the tiles do on the CardputerZero. With a USB keyboard, the letters jump straight to an item. If you have not added any upload keys yet, the same note shows as on the CardputerZero: "Add your upload keys under Settings > Keys". **Keys** is the setting before **About**: open **Settings**, move the joystick up twice and press **OK**.
 
 **The Hardware screen** shows one device at a time. Its place in the list is in the top right corner, such as "4 / 5". Move the joystick up and down to go through the devices.
 

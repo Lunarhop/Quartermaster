@@ -4,6 +4,9 @@
 
 - **System alerts.** A running wardrive warns about low space, read-only storage and log write failures on every screen. After the first GPS fix, it also reports a sustained loss and a stable return. Settings has separate sound switches for storage and GPS.
 - **CardputerZero low battery warning.** At 5 % or less off the charger, a loud alarm sounds and Quartermaster immediately saves and stops the wardrive. The warning shows whether a log was saved. Plug in or charge above 5 % to start another drive. The DIY images keep their existing battery behavior.
+- **Waveshare controls.** Both DIY displays now use a two-column Home menu. Press the joystick or K1 to select, K2 to go back and K3 to return Home. Hold K3 for actions, including **Check controls** on Home. Returning Home keeps an active drive running.
+- **RaspyJack on a DIY Pi.** Compatible launchers can keep the display and buttons open while Quartermaster runs, preserving the screen orientation and button map. Standalone launches still use the HAT directly.
+- **Account settings.** Replacing a saved account file refreshes the cached settings even when the file timestamp has not changed.
 - **MeshCore in Brazil.** A wardrive can receive the 923.125 MHz public channel, as verified on one Cap LoRa-1262. The cap's published range ends at 923 MHz, so this channel remains receive-only and reception may vary by unit. See [LoRa mesh: Meshtastic and MeshCore](docs/guide/aircraft-and-lora.md#lora-mesh-meshtastic-and-meshcore).
 - On Gh0stOS, an active wardrive or radio screen keeps the foreground app awake so screen sleep does not pause collection. The hold ends when the activity ends or Quartermaster exits.
 - Added a USB-only or built-in Bluetooth radio choice for wardriving and Recon. Auto keeps the existing choice, and attached nodes continue to scan independently.

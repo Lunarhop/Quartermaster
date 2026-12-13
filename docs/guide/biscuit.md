@@ -84,7 +84,7 @@ Biscuit node mode follows the [Pineapple Pager node for Biscuit](https://github.
 
 ## On a DIY Raspberry Pi
 
-Node mode works the same way on a Pi with a 6 GHz USB adapter. Choose **Node**, the last item of the menu, then **Biscuit node**. It has its own layout on both HATs. **OK** starts and stops it, and **K2** goes back. While the node is off, press **K3** and choose **Name** to add QUARTERMASTER to the name, or to take it off.
+Node mode works the same way on a Pi with a 6 GHz USB adapter. Choose **Node**, the last item of the menu, then **Biscuit node**. It has its own layout on both HATs. **OK** starts and stops it, and **K2** goes back. While the node is off, hold **K3** and choose **Name** to add QUARTERMASTER to the name, or to take it off.
 
 The square screens show one column. While the node waits for the Biscuit, the screen says what to do next. Once it has joined, it names the Biscuit, and while it scans it shows the counts and the 6 GHz channel. The 1.44inch screen has room for seven short lines, so a line that does not fit whole is left out. The 1.3inch screen also says what the node reports as.
 

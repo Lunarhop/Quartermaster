@@ -94,8 +94,8 @@ class Tips(Details):
                             "keeps recording. Almost empty, a running wardrive is saved and Quartermaster closes.")
             controls = [("Joystick", "Move through menus. Press the stick or K1 to select."),
                         ("K2", "Go back."),
-                        ("K3", "Open actions. Choose Pan details to read a wider screen."),
-                        ("Text", "K3 opens the keyboard. Move to a character and press K1. K3 closes it."),
+                        ("K3", "Tap for Home. Hold for actions or Check controls."),
+                        ("Text", "Hold K3 for the keyboard. Press K1 to type. K2 closes it."),
                         ("USB", "An external keyboard works too.")]
             if app.square.handheld:
                 controls = [("D-pad", "Move through menus."), ("A", "Select or confirm."),

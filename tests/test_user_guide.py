@@ -27,7 +27,7 @@ SCREEN_WORDS = {
                                  "GPS searching", "No fix yet", "Start wardrive", "Stop wardrive",
                                  "New wardrive", "Upload again", "Test keys", "Radio for aircraft (RTL-SDR)",
                                  "K3: Aircraft", "Add your upload keys under Settings > Keys.",
-                                 "Automatic uploads are off. Press K3 and choose Upload now.",
+                                 "Automatic uploads are off. Hold K3 and choose Upload now.",
                                  "GPS fix lost. Logging pauses until it is back."),
     "quartermaster/radio/helper_client.py": ("Radio helper not found. Reinstall the Pi package from GitHub.",
                                              "Restart the Pi once so the new permission applies."),
@@ -198,12 +198,12 @@ def test_the_messages_that_ask_a_pi_to_restart_update_or_reinstall_are_ones_a_pi
 def test_the_pi_keys_in_the_guide_match_the_buttons_of_the_hat():
     assert hat.BUTTONS[21] == hat.BUTTONS[13] == "ENTER"
     assert hat.BUTTONS[20] == "ESC"
-    assert hat.BUTTONS[16] == "TAB"
+    assert hat.BUTTONS[16] == "HAT_HOME" and hat.ACTION_HOLD == 0.6
     keys = read(GUIDE / "wardrive.md")
     assert "| **OK** (Enter) | Press the joystick, or press **K1** |" in keys
     assert "| **Esc** | **K2** |" in keys
     usb = diy_part(keys).split("A USB keyboard works on the Pi too", 1)[1].split("\n", 1)[0]
-    for words in ("**Tab** and the keys for up and down work differently", "**Tab** does what **K3** does.",
+    for words in ("**Tab** and the keys for up and down work differently", "**Tab** does the same as holding **K3**.",
                   "on the arrow keys or on **F** and **X**", "on the menu they move one item at a time",
                   "only left and right change the choice",
                   "Plug the keyboard in before you switch the Pi on"):

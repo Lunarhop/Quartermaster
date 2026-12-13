@@ -287,7 +287,7 @@ A ready image already has what the stick needs, so you do not need to restart fo
 ### The aircraft viewer on a Pi
 
 1. On the menu, choose **Hardware** and press **OK**.
-2. Move to the card **Radio for aircraft (RTL-SDR)**. When the stick is ready, the card shows **K3: Aircraft**. Press **K3** and choose **Aircraft**.
+2. Move to the card **Radio for aircraft (RTL-SDR)**. When the stick is ready, the card shows **K3: Aircraft**. Hold **K3** and choose **Aircraft**.
 3. When the stick cannot listen, **K3** does not offer **Aircraft**, and the card says why, with the messages in the table above. With **Settings > Aircraft (ADS-B)** on **Auto** and no stick plugged in, there is no card.
 
 **The list** has one aircraft per row. Under the list are the height, speed, distance and direction of the aircraft you are on, and how long ago it was heard. **REC** shows while a capture runs. **K3** offers **Save capture** (or **End capture**), **Sort** and **Captures**.
