@@ -22,6 +22,8 @@ The MeshStick mapping follows [Meshtastic's hardware configuration](https://gith
 
 ## Send and receive a public message
 
+![LoRa menu with Messaging and radio selection](../screens/lora-menu.png)
+
 1. Save and stop any wardrive. Open **Radio > LoRa > Messaging**.
 2. Choose **Meshtastic LongFast**, **Meshtastic LongTurbo**, or **MeshCore Public**, where offered for your country. Match the other node's frequency and modem preset. The screen stays on that network for replies.
 3. Press **S**, enable sending when asked, choose the network, type a message and press **OK**. On an empty chat, **OK** also opens sending. **Names and power** changes your public display names and transmission power.
@@ -32,6 +34,8 @@ The MeshStick mapping follows [Meshtastic's hardware configuration](https://gith
 Public channels use publicly known keys and provide no message confidentiality. Private channels, contact pairing, direct messages and delivery receipts are outside this update. During a wardrive the screen only displays what the existing listener hears; sending remains disabled and the normal scan plan is preserved.
 
 ## RTL-SDR and HackRF spectrum checks
+
+![Example spectrum results; simulated measurements](../screens/spectrum-results.png)
 
 **Radio > Spectrum** measures relative signal levels across a small preset band. It is not a protocol decoder or a device detector. RTL-SDR Aircraft, Listen, recordings and health checks remain available in their existing locations.
 
