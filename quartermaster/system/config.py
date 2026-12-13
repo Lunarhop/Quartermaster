@@ -84,9 +84,11 @@ SECTIONS = [
     ("GPS", [
         ("top_board", "Top board", [("standard", "Standard"), ("babelfin", "BabelFin"),
                                      ("cardconverter-v2", "CardConverter V2")],
-         "Applies next launch. Adapters reserve shared pins; module data is not enabled. Power off to fit a board."),
+         "Applies next launch. Adapters reserve shared pins; choose Adapter module separately. Power off to fit a board."),
         ("top_board_status", "Top board status", None,
          "Active board, GPIO route and manual 5 V power. Adapter power starts off each launch."),
+        ("top_module", "Adapter module", [("none", "None"), ("c5-node", "C5 Node")],
+         "Next launch. Verified C5 UART with Quartermaster Node firmware at 921600 baud. Not Marauder or Stamp pins."),
         ("gps_source", "GPS source", [("auto", "Auto"), ("gpsd", "gpsd"), ("/dev/ttyUSB0", "USB (ttyUSB0)"),
                                       ("/dev/ttyACM0", "USB (ttyACM0)"), ("/dev/ttyS0", "Cap / Grove"),
                                       ("off", "Off")], "Auto finds a USB, Cap LoRa or Grove GPS by itself."),

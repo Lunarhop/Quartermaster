@@ -943,8 +943,9 @@ Your nodes, flashing a node and the two node modes are not in Settings. They are
 | | Hidden networks | Log, Skip | Log |
 | | Ignored networks | Names or addresses that are never logged | |
 | GPS | GPS source | Auto, gpsd, USB, Cap / Grove (CardputerZero only), Off | Auto |
-| | Top board | Standard, BabelFin, CardConverter V2. Draft adapter support; applies next launch, with module data disabled. [Details](docs/guide/babelfin.md#settings-in-the-draft-build). CardputerZero only | Standard |
+| | Top board | Standard, BabelFin, CardConverter V2. Draft adapter support; applies next launch. [Details](docs/guide/babelfin.md#settings-in-the-draft-build). CardputerZero only | Standard |
 | | Top board status | Active/pending board, GPIO routing and manual 5 V power. Verify module wiring before power. CardputerZero only | Power off at adapter launch |
+| | Adapter module | None, C5 Node. Quartermaster Node protocol at 921600 baud; separate from Stamp C5 and Marauder. CardputerZero adapter profiles only | None |
 | | GPS accuracy needed | Any fix, Fair, Good, Best | Any fix |
 | | Cap and Grove power | When needed, Leave off. CardputerZero only | When needed |
 | | Top port TX/RX | GPS, Stamp C5 node. CardputerZero only | GPS |

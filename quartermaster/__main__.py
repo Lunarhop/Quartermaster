@@ -32,7 +32,7 @@ def main(argv=None):
     cardputer = args.display == "cardputer"
     handheld = args.display == "r36max"
     cfg = config.load()
-    board = topboard.TopBoard(cfg.get("top_board", "standard"), cardputer=cardputer)
+    board = topboard.TopBoard(cfg.get("top_board", "standard"), module=cfg.get("top_module", "none"), cardputer=cardputer)
     usb_gps_serial = os.environ.get("QUARTERMASTER_USB_GPS_SERIAL", "")
 
     def gps_ports():
@@ -122,12 +122,13 @@ def main(argv=None):
         except OSError:
             pass
         from quartermaster.system.power import RAILS
-        rails = Rails(RAILS[1:] if board.active else RAILS) if cardputer else Rails(())
+        rails = Rails(RAILS[1:]) if board.active else Rails() if cardputer else Rails(())
         cleanup.callback(rails.restore_all)
         cleanup.callback(board.close)
         board.prepare()
-        gps = GPS(cfg.get("gps_source", "auto"), candidates=gps_ports, rails=rails, power=cfg.get("gps_power", True),
-                  allow_uart=not board.active)
+        gps = GPS(cfg.get("gps_source", "auto"), candidates=gps_ports, rails=rails, power=cfg.get("gps_power", True))
+        if board.active:
+            gps.allow_uart = False
         stopped = threading.Event()
         worker = threading.Thread(target=gps.run, args=(stopped,), daemon=True, name="gps")
         worker.start()
@@ -136,8 +137,8 @@ def main(argv=None):
         updates = updates_check.check if cardputer else updates_check.check_pi
         app = App(display, keyboard, gps, cfg, root=DEFAULT_ROOT, splash=not args.no_splash, intro=intro,
                   hw=HardwareWatch(gps_ports=gps_ports),
-                  cap=sx1262.Cap(rails, cardputer=cardputer, reserved=board.active), top_board=board,
-                  updates=None if handheld else updates)
+                  cap=sx1262.Cap(rails, cardputer=cardputer, reserved=board.active),
+                  updates=None if handheld else updates, **({"top_board": board} if board.active else {}))
         wigle.prune_empty(app.logs_dir)
 
         def stop(*_):

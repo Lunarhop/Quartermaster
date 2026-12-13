@@ -90,7 +90,20 @@ def test_status_reports_control_failure_and_retries_with_power_off(tmp_path, dra
 
 def test_diy_does_not_offer_top_board_controls():
     keys = {item[0] for item in screens.Settings(diy=True).items}
-    assert not keys & {"top_board", "top_board_status", "top_usb", "top_port"}
+    assert not keys & {"top_board", "top_board_status", "top_usb", "top_port", "top_module"}
+
+
+def test_c5_module_has_its_own_uart_profile_and_does_not_follow_saved_stamp_choice(tmp_path, drawn):
+    app = make_app(tmp_path, top_board="babelfin", top_module="c5-node", top_port="gps")
+    assert app.nodes.top_on and not app.nodes.top_reserved
+    assert app.nodes.top_baud == 921600 and not app.nodes.top_power
+    assert app.cap.reserved and not app.gps.allow_uart
+    app.change("gps_source", "/dev/ttyACM0")
+    assert app.nodes.top_on
+    app.change("top_module", "none")
+    assert app.top_board.node_enabled  # Next launch, not a live transport change.
+    app.push(TopBoardStatus())
+    assert "C5 Node 921600:" in screen_text(app, drawn)
 
 
 def test_shutdown_turns_adapter_power_off_even_if_other_cleanup_fails(tmp_path, monkeypatch):

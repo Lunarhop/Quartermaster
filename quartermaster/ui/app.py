@@ -266,12 +266,11 @@ class App:
         self.config_path = config_path
         from quartermaster.system.topboard import TopBoard
         self.top_board = top_board if top_board is not None else TopBoard(
-            cfg.get("top_board", "standard"), cardputer=profile == "cardputer")
+            cfg.get("top_board", "standard"), module=cfg.get("top_module", "none"), cardputer=profile == "cardputer")
         self.nodes = nodes if nodes is not None else NodeManager(
             cfg, rails=getattr(gps, "rails", None), top_reserved=self.top_board.active)
         if self.top_board.active:
-            self.nodes.top_reserved = True
-            self.nodes.set_top_port(False)
+            self.nodes.use_adapter(self.top_board)
             self.gps.allow_uart = False
         self._thread = threading.current_thread()
         self.nodes.on_change = lambda entries: self.on_screen_thread(lambda: self.change("nodes", self.nodes.entries()))
@@ -512,13 +511,14 @@ class App:
             return False
 
     def change(self, key, value):
-        if key == "top_board":
-            from quartermaster.system.topboard import BOARDS
-            if self.square or value not in dict(BOARDS):
+        if key in ("top_board", "top_module"):
+            from quartermaster.system.topboard import BOARDS, MODULES
+            options = BOARDS if key == "top_board" else MODULES
+            if self.square or value not in dict(options):
                 return
             if self.wardriving or self.recon_running or self.node_mode() or self.flashing():
                 return self.toast("Stop recording or node work before changing boards", AMBER, 5)
-            old = self.cfg.get(key, "standard")
+            old = self.cfg.get(key, options[0][0])
             self.cfg[key] = value
             if not self.save():
                 self.cfg[key] = old
@@ -547,7 +547,8 @@ class App:
             if self.top_usb.held:
                 self.toast("A LoRa cap is fitted. It uses these pins.", AMBER, 5)
         if key in ("top_port", "gps_source"):
-            self.nodes.set_top_port(self.cfg.get("top_port") == "node")
+            self.nodes.set_top_port(self.top_board.node_enabled if self.top_board.active else
+                                    self.cfg.get("top_port") == "node")
         if key == "gps_source":
             self.gps.mode = value
         if key == "gps_power":

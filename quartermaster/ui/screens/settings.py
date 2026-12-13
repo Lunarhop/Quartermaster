@@ -52,7 +52,7 @@ class Settings(Screen, ListMixin):
                 self.items.extend(entries)
                 continue
             for key, label, choices, help_line in entries:
-                if key in ("lora", "gps_power", "top_port", "top_usb", "top_board", "top_board_status") or \
+                if key in ("lora", "gps_power", "top_port", "top_usb", "top_board", "top_board_status", "top_module") or \
                         (key == "check_updates" and not updates):
                     continue
                 if key == "gps_source":
@@ -71,6 +71,9 @@ class Settings(Screen, ListMixin):
         if key == "top_board":
             name = config.shown(key, app.cfg.get(key, "standard"))
             return name + (" *" if app.cfg.get(key, "standard") != app.top_board.selected else "")
+        if key == "top_module":
+            name = config.shown(key, app.cfg.get(key, "none"))
+            return name + (" *" if app.cfg.get(key, "none") != app.top_board.module else "")
         if app.top_board.active and (key in ("top_usb", "top_port") or
                                      (key == "gps_source" and app.cfg.get(key) == "/dev/ttyS0")):
             return "Paused"

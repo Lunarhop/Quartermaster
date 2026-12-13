@@ -1,6 +1,8 @@
 """Adapter ownership must exclude other pin users without changing the default profile."""
 
+import os
 from pathlib import Path
+import stat
 from types import SimpleNamespace
 
 import pytest
@@ -22,8 +24,9 @@ def board_files(tmp_path, selected="babelfin"):
 @pytest.mark.parametrize("selected,cardputer", [("standard", True), ("unknown", True), ("babelfin", False),
                                                ("cardconverter-v2", False)])
 def test_normal_and_diy_profiles_never_touch_the_connector(tmp_path, selected, cardputer):
-    board = TopBoard(selected, cardputer=cardputer, switch=tmp_path / "route", supply=tmp_path / "power")
+    board = TopBoard(selected, module="c5-node", cardputer=cardputer, switch=tmp_path / "route", supply=tmp_path / "power")
     assert not board.active
+    assert not board.node_enabled and board.node_port() is None
     board.prepare()
     board.status()
     assert not board.set_power(True)
@@ -192,6 +195,57 @@ def test_probe_respects_adapter_without_changing_hardware(monkeypatch, capsys):
     monkeypatch.setattr(usbstick, "find", lambda: [])
     monkeypatch.setattr(sx1262.Cap, "start", lambda *_: pytest.fail("cap probed"))
     monkeypatch.setattr(TopBoard, "prepare", lambda *_: pytest.fail("probe changed hardware"))
-    assert main(["--probe"]) == 0
+    previous_umask = os.umask(0o077)
+    try:
+        assert main(["--probe"]) == 0
+    finally:
+        os.umask(previous_umask)
     assert requested == [{"cardputer": False}]
     assert "BabelFin selected" in capsys.readouterr().out
+
+
+def test_node_uart_requires_module_selection_power_and_gpio_route(tmp_path, monkeypatch):
+    board = board_files(tmp_path)
+    board.uart = lambda: pytest.fail("UART reached without explicit module and power")
+    assert board.node_port() is None
+    board.node_enabled = True
+    assert board.node_port() is None
+    assert board.prepare()
+    assert board.node_port() is None
+    assert board.set_power(True)
+    board.switch.write_text("255")
+    assert board.node_port() is None
+
+
+@pytest.mark.parametrize("console,allowed", [("console=tty1", True), ("console=serial0,115200", False),
+                                           ("console=ttyS0,115200", False), ("console=/dev/ttyS0,115200", False)])
+def test_node_uart_excludes_kernel_console(tmp_path, monkeypatch, console, allowed):
+    board = board_files(tmp_path)
+    board.node_enabled = True
+    port = tmp_path / "ttyS0"
+    board.uart = lambda: str(port)
+    board.cmdline = tmp_path / "cmdline"
+    board.cmdline.write_text(console.replace("/dev/ttyS0", str(port)))
+    assert board.prepare() and board.set_power(True)
+    original = Path.stat
+    monkeypatch.setattr(Path, "stat", lambda path, *a, **kw: SimpleNamespace(st_mode=stat.S_IFCHR)
+                        if path == port else original(path, *a, **kw))
+    assert bool(board.node_port()) == allowed
+    if not allowed:
+        assert board.error == "UART is a kernel console"
+
+
+def test_node_uart_rejects_regular_files_and_unknown_console_state(tmp_path, monkeypatch):
+    board = board_files(tmp_path)
+    board.node_enabled = True
+    port = tmp_path / "ttyS0"
+    port.touch()
+    board.uart = lambda: str(port)
+    board.cmdline = tmp_path / "absent-cmdline"
+    assert board.prepare() and board.set_power(True)
+    assert board.node_port() is None
+    original = Path.stat
+    monkeypatch.setattr(Path, "stat", lambda path, *a, **kw: SimpleNamespace(st_mode=stat.S_IFCHR)
+                        if path == port else original(path, *a, **kw))
+    assert board.node_port() is None
+    assert board.error == "Cannot verify UART availability"
