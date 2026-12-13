@@ -337,7 +337,7 @@ def test_each_row_of_diy_pictures_in_the_readme_is_headed_by_its_own_hat():
 def test_the_diy_controls_in_the_readme_match_the_buttons_of_the_hat():
     assert hat.BUTTONS[PRESS] == hat.BUTTONS[K1] == "ENTER"
     assert hat.BUTTONS[K2] == "ESC"
-    assert hat.BUTTONS[K3] == keys.CODES[USB_TAB] == "TAB"
+    assert hat.BUTTONS[K3] == "HAT_HOME" and keys.CODES[USB_TAB] == "TAB"
     controls = section(read(README), "## Controls")
     assert controls.index("### CardputerZero keys") < controls.index("### DIY Raspberry Pi controls")
     diy = section(controls, "### DIY Raspberry Pi controls")
@@ -349,6 +349,7 @@ def test_the_diy_controls_in_the_readme_match_the_buttons_of_the_hat():
     assert "**OK**" in does("**K1**") and "**OK**" in does("Press the joystick")
     assert "**Esc**" in does("**K2**")
     assert "actions" in does("**K3**") and "keyboard" in does("**K3**")
+    assert "Home" in does("**K3**") and "Hold" in does("**K3**")
     for char in ("⌫", "✓"):
         assert char in SquareUI.characters() and "**%s**" % char in diy, char
     for words in ("**Pan details**", "USB keyboard", "**Tab**", "](docs/diy.md#where-the-cardputerzero-keys-are)"):

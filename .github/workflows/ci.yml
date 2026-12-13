@@ -29,7 +29,7 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - name: Install test dependencies
-        run: python -m pip install ${{ matrix.packages }} pyserial pyyaml pytest pyflakes
+        run: python -m pip install ${{ matrix.packages }} pyserial pyyaml pytest pyflakes cryptography
       - name: Lint
         run: python -m pyflakes quartermaster tests tools
       - name: Load the CardputerZero AppStore install policy

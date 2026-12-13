@@ -196,12 +196,30 @@ def sample_stats(saved, signed_in=True):
     return held
 
 
+def spectrum_pages(app, shot):
+    """Spectrum controls and sample measurements; no receiver or external program is opened."""
+    from quartermaster.sdr import runner
+    from quartermaster.ui.spectrum_screens import Spectrum
+    screen = Spectrum()
+    app.push(screen)
+    shot("spectrum")
+    screen.device = {"kind": "hackrf", "label": "HackRF Pro", "serial": "0" * 32, "port": "1-1"}
+    screen.band = screen._scan_band = "915"
+    screen.job = runner.Job("spectrum", [], 8)
+    screen.job.state = runner.DONE
+    screen.job.out = "2026-12-13,12:00:00,910000000,911000000,250000,20,-72.2,-45.1,-68.4,-70.0\n"
+    shot("spectrum-results")
+    app.pop()
+
+
 def lora_pages(app, shot):
     """LoRa in Radio, with the nodes and packets its own listening has heard: the list, the packets and one node."""
     from types import SimpleNamespace
     if app.square:
         return                                              # the LoRa cap only fits the Cardputer
     absent, app.cap = app.cap, FakeCap()
+    press(app, "DOWN", "ENTER")
+    shot("lora-menu")
     press(app, "DOWN", "ENTER")
     live, feed = app.lora, app.lora_feed
     assert live is not None, "the LoRa screen did not start listening"
@@ -990,6 +1008,7 @@ def tour(app, root, shot):
     press(app, "ESC", "ESC", "A")
     shot("radio")
     lora_pages(app, shot)
+    spectrum_pages(app, shot)
     listen_page(app, shot)
     stick_page(app, shot)
     stats_pages(app, shot)

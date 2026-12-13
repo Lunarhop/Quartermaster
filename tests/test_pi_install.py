@@ -144,6 +144,7 @@ def test_pi_installer_contains_both_profiles_and_an_unprivileged_launcher(tmp_pa
     assert sorted(path.relative_to(shipped) for path in shipped.rglob("*") if path.is_file()) == pictures
     assert all((shipped / path).read_bytes() == (source / path).read_bytes() for path in pictures)
     assert not (stage / "usr/share/APPLaunch").exists()
+    assert (stage / "usr/lib/quartermaster/app/quartermaster/ui/hat_link.py").is_file()
     assert not (stage / "usr/lib/tmpfiles.d/quartermaster.conf").exists()
 
 

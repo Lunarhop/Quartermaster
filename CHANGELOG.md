@@ -1,8 +1,24 @@
 # Changelog
 
-## Unreleased
+## 1.5.3
 
+- **Validation.** Automated regression, packaging and simulated radio/display checks passed. Physical message exchange, receiver power/recovery and Gh0st/Waveshare behavior still need confirmation on the connected hardware.
+
+- **LoRa messaging.** Radio > LoRa now has Messaging, Mesh nodes, Packets and Radio device. Messaging selects a single public Meshtastic or MeshCore network and stays on it for replies. Discovery can still alternate networks. Message content remains in memory and is cleared when the screen closes.
+- **Choose the LoRa radio.** Auto keeps the cap-first behavior. Cap only and USB only let you choose which hardware to use; USB only never falls back to the cap when a stick is unplugged. The choice is saved and can only change outside a wardrive. The cap's GPS and top-port protection remain independent.
+- **MeshCore without GPS time.** Chat can use the system clock when the OS confirms internet time synchronization. The check is asynchronous and bounded. An unset clock still blocks MeshCore sending; wardrive location and time requirements are unchanged.
+- **SDR spectrum check.** Radio > Spectrum offers short, receive-only band checks using RTL-SDR or a HackRF-compatible USB receiver, including HackRF Pro in compatible USB mode. Checks use the existing tool manager, stop for collection, and show relative signal levels. HackRF tools are optional; see the [radio guide](docs/guide/radio-1.5.3.md).
+- **LoRa test coverage.** CI now installs the encryption library so encryption-dependent tests run on both supported Python versions.
+
+- **Protected warning sounds.** Quiet leaves battery, storage and GPS warnings available. A stopped or silenced ordinary sound cannot start after slow preparation, and temporary playback or cache failures retry within the sound's original deadline. Custom sounds and CardputerZero speaker tuning are preserved.
+- **System alerts.** A running wardrive warns about low space, read-only storage and log write failures on every screen. After the first GPS fix, it also reports a sustained loss and a stable return. Settings has separate sound switches for storage and GPS.
+- **CardputerZero low battery warning.** At 5 % or less off the charger, a loud alarm sounds and Quartermaster immediately saves and stops the wardrive. The warning shows whether a log was saved. Plug in or charge above 5 % to start another drive. The DIY images keep their existing battery behavior.
+- **Waveshare controls.** Both DIY displays now use a two-column Home menu. Press the joystick or K1 to select, K2 to go back and K3 to return Home. Hold K3 for actions, including **Check controls** on Home. Returning Home keeps an active drive running.
+- **RaspyJack on a DIY Pi.** Compatible launchers can keep the display and buttons open while Quartermaster runs, preserving the screen orientation and button map. Standalone launches still use the HAT directly.
+- **Account settings.** Replacing a saved account file refreshes the cached settings even when the file timestamp has not changed.
 - **MeshCore in Brazil.** A wardrive can receive the 923.125 MHz public channel, as verified on one Cap LoRa-1262. The cap's published range ends at 923 MHz, so this channel remains receive-only and reception may vary by unit. See [LoRa mesh: Meshtastic and MeshCore](docs/guide/aircraft-and-lora.md#lora-mesh-meshtastic-and-meshcore).
+- On Gh0stOS, an active wardrive or radio screen keeps the foreground app awake so screen sleep does not pause collection. The hold ends when the activity ends or Quartermaster exits.
+- Added a USB-only or built-in Bluetooth radio choice for wardriving and Recon. Auto keeps the existing choice, and attached nodes continue to scan independently.
 
 ## 1.5.2
 

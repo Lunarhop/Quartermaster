@@ -251,7 +251,8 @@ def test_the_listener_hands_lorawan_operators_on_and_keeps_them_out_of_the_mesh_
     cap = FakeCap()
     heard = []
     plan = [sx1262.lorawan("US")]
-    listener = mesh.Listener(tmp_path, Gps(FIX), cap.radio, plan, clock=lambda: NOW, dwell=0.05)
+    # Keep the dwell interval open while checking that replanning retains the current channel.
+    listener = mesh.Listener(tmp_path, Gps(FIX), cap.radio, plan, clock=lambda: NOW, dwell=30)
     listener.lorawan_sink = heard.append
     listener.start(NOW)
     cap.the_radio.hear(frame(lorawan.UNCONF_UP, TTN), rssi=-90)

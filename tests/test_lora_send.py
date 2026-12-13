@@ -1002,7 +1002,7 @@ def test_a_meshcore_message_carries_the_gps_time_and_its_repeat_is_known_again(t
     world.stop()
     waiting = Sending(tmp_path / "b", plan=US[1:], fix=NO_FIX)
     assert waiting.sender.why_not(waiting.listener, "meshcore") == "time"
-    with pytest.raises(meshsend.SendError, match="time from the GPS"):
+    with pytest.raises(meshsend.SendError, match="GPS time or an internet-synchronized clock"):
         waiting.sender.send(waiting.listener, "meshcore", "too early")
     waiting.stop()
     assert waiting.radio.transmitted == [] and waiting.feed.said() == []

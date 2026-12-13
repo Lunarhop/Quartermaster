@@ -229,7 +229,7 @@ def test_the_first_page_shows_all_three_sites_with_their_main_number(device, tmp
                                      ("Esc", "Back")]
         assert not [line for line in lines if "LIVE" in line], "only a site that is not live says so here"
     else:
-        assert "STATS" in lines and "↔ · OK open · K3 actions" in lines and lines.count("live") == 3
+        assert "STATS" in lines and "↔ · OK open · Hold K3" in lines and lines.count("live") == 3
         for words in ("48,211", "Wi-Fi", "39,174", "found", "41,077", "networks"):
             assert words in lines, words
         if device == "st7789-240":
@@ -304,7 +304,7 @@ def test_the_page_of_a_site_shows_every_number_it_gave(device, tmp_path, drawn, 
         rows = {"wigle": ["World rank", "#1,520 ▲12", "Month rank", "#88 ▲3", "Month vs last"],
                 "wdgwars": ["Gang", "Night Owls [OWL]"], "wardrift": ["Class", "Ranger", "Faction", "Technocracy"]}
         assert all(row in lines for row in rows[service])
-        assert "↔ site · ↕ · K3 actions" in lines
+        assert "↔ site · ↕ · Hold K3" in lines
 
 
 def test_the_list_of_a_site_scrolls_on_a_hat_and_stops_at_both_ends(device, tmp_path, drawn):
@@ -390,7 +390,7 @@ def test_a_key_the_site_refuses_shows_no_numbers_and_ok_opens_keys(device, tmp_p
         assert screen.hints(app) == [("Z/C", "Page"), ("OK", "Keys"), ("R", "Refresh"), ("Esc", "Back")]
     else:
         assert "Key refused" in lines and "WiGLE did not accept the name and token." in text
-        assert ("↔ site · OK keys · K3 actions" if device == "st7789-240" else "↔ · OK keys · K3 actions") in lines, \
+        assert ("↔ site · OK keys · Hold K3" if device == "st7789-240" else "↔ · OK keys · Hold K3") in lines, \
             "K3 still offers Refresh"
     press(app, "ENTER")
     assert isinstance(app.screen, screens.Keys) and app.screen.index == 1
@@ -669,6 +669,19 @@ def test_growth_with_no_room_for_its_time_is_cut_to_the_number_alone(tmp_path, d
     assert held.data["services"]["wigle"]["owner"] == key
     lines = said(app, drawn)
     assert "▲ 123,456" in lines and "▲ 123,456 in" not in lines and "▲ 123,456 in 3 days" not in lines
+
+
+def test_account_replacement_on_the_same_clock_tick_refreshes_the_cached_settings(tmp_path):
+    import os
+
+    app = linked(tmp_path)
+    path = tmp_path / "accounts.json"
+    before = app.accounts()
+    info = path.stat()
+    accounts.save(dict(before, wigle_token="replacement"), path)
+    os.utime(path, ns=(info.st_atime_ns, info.st_mtime_ns))
+    assert path.stat().st_mtime_ns == info.st_mtime_ns
+    assert app.accounts()["wigle_token"] == "replacement"
 
 
 def test_a_new_key_typed_within_a_minute_says_the_site_is_asked_within_a_minute(device, tmp_path, drawn):
@@ -1106,15 +1119,15 @@ def test_each_box_of_the_wardrift_sign_in_says_what_ok_does(device, tmp_path, dr
     press(app, "ENTER")
     assert app.screen.title == "Wardrift username" and app.screen.hints(app)[0] == ("OK", "Next")
     lines = said(app, drawn)
-    assert device == "cardputer" or ("OK next · K3 keyboard" in lines and "OK save · K3 keyboard" not in lines)
+    assert device == "cardputer" or ("OK next · Hold K3" in lines and "OK save · Hold K3" not in lines)
     app.screen.value = "blackbeard"
     app.screen.handle(Key("ENTER"), app)
     assert app.screen.title == "Wardrift password" and app.screen.hints(app)[0] == ("OK", "Sign in")
     lines = said(app, drawn)
-    assert device == "cardputer" or ("OK sign in · K3 keyboard" in lines and "OK save · K3 keyboard" not in lines)
+    assert device == "cardputer" or ("OK sign in · Hold K3" in lines and "OK save · Hold K3" not in lines)
     assert screens.TextInput("Node name", None).hints(app)[0] == ("OK", "Save"), "every other box saves"
     app.push(screens.TextInput("Node name", None))
-    assert device == "cardputer" or "OK save · K3 keyboard" in said(app, drawn)
+    assert device == "cardputer" or "OK save · Hold K3" in said(app, drawn)
 
 
 def test_refresh_during_a_sign_in_says_that_it_is_signing_in(tmp_path, monkeypatch):
@@ -1377,9 +1390,9 @@ def test_on_a_hat_a_page_starts_at_its_top_again_when_numbers_turn_into_words_or
     press(app, *["DOWN"] * 60)
     lines = said(app, drawn)
     if device == "st7789-240":
-        assert screen.top == 0 and "↔ site · K3 actions" in lines, "the longest words a site can say fit here"
+        assert screen.top == 0 and "↔ site · Hold K3" in lines, "the longest words a site can say fit here"
     else:
-        assert screen.top > 0 and "↔ site · ↕ · K3 actions" in lines, "the footer says that the words scroll"
+        assert screen.top > 0 and "↔ site · ↕ · Hold K3" in lines, "the footer says that the words scroll"
     app.sites.reply["wigle"] = stats.Answer(stats.OK, "", dict(NUMBERS["wigle"]))
     app.clock.move(61)
     act(app, "Refresh")
@@ -1452,9 +1465,9 @@ def test_the_footer_of_a_hat_names_k3_only_when_k3_has_something_to_offer(device
         finish()
     answered(app)
     answered(app)
-    assert any(line.endswith("K3 actions") for line in said(app, drawn))
+    assert any(line.endswith("Hold K3") for line in said(app, drawn))
     screen.page = 0
-    assert "↔ · OK open · K3 actions" in said(app, drawn)
+    assert "↔ · OK open · Hold K3" in said(app, drawn)
     screen.page = 3
     app.clock.move(3600)
     app.sites.reply["wardrift"] = stats.Answer(stats.SIGN_IN, stats.ENDED)
@@ -1462,7 +1475,7 @@ def test_the_footer_of_a_hat_names_k3_only_when_k3_has_something_to_offer(device
     answered(app)
     lines = said(app, drawn)
     assert [label for label, _ in app.square.options(app)] == ["Erase", "Pan details"]
-    assert ("↔ site · OK sign in · K3 actions" if device == "st7789-240" else "↔ · OK sign in · K3 actions") in lines
+    assert ("↔ site · OK sign in · Hold K3" if device == "st7789-240" else "↔ · OK sign in · Hold K3") in lines
 
 
 def test_the_marks_of_the_pages_are_round_on_the_large_hat_and_square_on_the_small_one(device, tmp_path, monkeypatch):

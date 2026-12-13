@@ -47,7 +47,7 @@ Plug in your radios and a GPS, press one key, and drive. Quartermaster finds you
 
 Quartermaster runs on the M5Stack CardputerZero and on a Raspberry Pi with a Waveshare LCD HAT, a small screen with a joystick and three buttons. Find your device in the table below, or see the [experimental R36MAX port](#on-an-r36max-with-rocknix) for ROCKNIX.
 
-Each platform has its own release, so version numbers can differ. This page is for Quartermaster 1.5.2. The **About** screen shows which version you have, and the [changelog](CHANGELOG.md) says what each version brought. About is the last line of **Settings**. In versions before 1.4.0 it is a tile on the menu.
+Each platform has its own release, so version numbers can differ. This page is for Quartermaster 1.5.3. The **About** screen shows which version you have, and the [changelog](CHANGELOG.md) says what each version brought. About is the last line of **Settings**. In versions before 1.4.0 it is a tile on the menu.
 
 <table>
   <tr>
@@ -84,13 +84,13 @@ Each platform has its own release, so version numbers can differ. This page is f
   <tr><th colspan="3">What to download</th></tr>
   <tr>
     <td>Nothing with the AppStore. The one command fetches <code>quartermaster.deb</code> by itself.</td>
-    <td><code>quartermaster.rpi-imager-manifest</code>. Imager then downloads the image for this HAT, <code>quartermaster-pi-1.5.2-waveshare-1.44inch-lcd-hat.img.xz</code>.</td>
-    <td><code>quartermaster.rpi-imager-manifest</code>. Imager then downloads the image for this HAT, <code>quartermaster-pi-1.5.2-waveshare-1.3inch-lcd-hat.img.xz</code>.</td>
+    <td><code>quartermaster.rpi-imager-manifest</code>. Imager then downloads the image for this HAT, <code>quartermaster-pi-1.5.3-waveshare-1.44inch-lcd-hat.img.xz</code>.</td>
+    <td><code>quartermaster.rpi-imager-manifest</code>. Imager then downloads the image for this HAT, <code>quartermaster-pi-1.5.3-waveshare-1.3inch-lcd-hat.img.xz</code>.</td>
   </tr>
   <tr><th colspan="3">Where it comes from</th></tr>
   <tr>
     <td>The AppStore, or <a href="https://github.com/valleytechsolutions/Quartermaster/releases/latest">the GitHub release with the <b>Latest</b> badge</a>. Its tag starts with <code>v</code>. The package is <code>quartermaster</code>.</td>
-    <td colspan="2">The <a href="https://github.com/valleytechsolutions/Quartermaster/releases/tag/pi-v1.5.2">Raspberry Pi release pi-v1.5.2</a>. The names of Pi releases end in "for Raspberry Pi", and they never have the <b>Latest</b> badge. The package is <code>quartermaster-pi</code>.</td>
+    <td colspan="2">The <a href="https://github.com/valleytechsolutions/Quartermaster/releases/tag/pi-v1.5.3">Raspberry Pi release pi-v1.5.3</a>. The names of Pi releases end in "for Raspberry Pi", and they never have the <b>Latest</b> badge. The package is <code>quartermaster-pi</code>.</td>
   </tr>
   <tr><th colspan="3">How to update</th></tr>
   <tr>
@@ -135,7 +135,7 @@ New to Quartermaster? The [user guide](docs/guide/README.md) explains everything
 
 - [Install and update](docs/guide/install.md) · [First start and the GPS](docs/guide/first-start.md) · [The wardrive screen and keys](docs/guide/wardrive.md) · [Settings](docs/guide/settings.md)
 - [Wi-Fi adapters](docs/guide/wifi-adapters.md) · [Power and USB hubs](docs/guide/power.md) · [Getting the most networks](docs/guide/more-networks.md) · [Deep scan](docs/guide/deep-scan.md)
-- [Drive Alerts and Recon](docs/guide/alerts.md) · [Nodes](docs/guide/nodes.md) · [Biscuit node](docs/guide/biscuit.md) · [JCMK node](docs/guide/jcmk.md) · [Aircraft and LoRa mesh](docs/guide/aircraft-and-lora.md) · [Uploads](docs/guide/uploads.md) · [Stats](docs/guide/stats.md)
+- [Drive Alerts and Recon](docs/guide/alerts.md) · [Nodes](docs/guide/nodes.md) · [Biscuit node](docs/guide/biscuit.md) · [JCMK node](docs/guide/jcmk.md) · [Aircraft and LoRa mesh](docs/guide/aircraft-and-lora.md) · [LoRa messaging and SDR checks in 1.5.3](docs/guide/radio-1.5.3.md) · [Uploads](docs/guide/uploads.md) · [Stats](docs/guide/stats.md)
 - [Files and logs](docs/guide/files.md) · [Troubleshooting](docs/guide/troubleshooting.md) · [License and credits](docs/guide/license.md)
 
 The user guide is written for the CardputerZero. Where the DIY version works differently, a page ends with a part called **On a DIY Raspberry Pi**. To build and install the DIY version, follow the [DIY guide](docs/diy.md).
@@ -178,17 +178,17 @@ Restart the Cardputer once after the first install, then open **Quartermaster** 
 
 **Settings > Check for updates** tells you when a newer version is out. It only asks the AppStore and GitHub, and never downloads anything.
 
-The AppStore and the one command can give you an older version than 1.5.2. Then some things on this page are not on your Cardputer yet, such as the **Stats** tile, the themes, the **Node** tile, **Power guard**, **Stop, don't save**, the aircraft viewer and the **Radio** tile. The **About** screen shows which version you have.
+The AppStore and the one command can give you an older version than 1.5.3. Then some things on this page are not on your Cardputer yet, such as the **Stats** tile, the themes, the **Node** tile, **Power guard**, **Stop, don't save**, the aircraft viewer and the **Radio** tile. The **About** screen shows which version you have.
 
 ### On a DIY Raspberry Pi
 
-The DIY version is not in the AppStore, and the one command above is not for it. It comes from the Raspberry Pi releases on GitHub. Their tags start with `pi-v`, their names end in "for Raspberry Pi", and they never have the **Latest** badge. Quartermaster 1.5.2 for the Pi is in the release called [Quartermaster 1.5.2 DIY for Raspberry Pi](https://github.com/valleytechsolutions/Quartermaster/releases/tag/pi-v1.5.2). A new Pi release is marked **Pre-release** until it has been tested.
+The DIY version is not in the AppStore, and the one command above is not for it. It comes from the Raspberry Pi releases on GitHub. Their tags start with `pi-v`, their names end in "for Raspberry Pi", and they never have the **Latest** badge. Quartermaster 1.5.3 for the Pi is in the release called [Quartermaster 1.5.3 DIY for Raspberry Pi](https://github.com/valleytechsolutions/Quartermaster/releases/tag/pi-v1.5.3). A new Pi release is marked **Pre-release** until it has been tested.
 
 It runs on a Raspberry Pi with one of the two Waveshare LCD HATs that Raspyjack uses. The easiest way is a ready SD card image for your HAT. The Pi then starts straight into Quartermaster, and you do not need to type any commands.
 
 1. Install the newest [Raspberry Pi Imager](https://www.raspberrypi.com/software/) on your computer.
-2. Download [quartermaster.rpi-imager-manifest](https://github.com/valleytechsolutions/Quartermaster/releases/download/pi-v1.5.2/quartermaster.rpi-imager-manifest) and open it. Imager starts with the Quartermaster images in its list.
-3. Choose your Pi model, then **Quartermaster 1.5.2**, then the image for your HAT: **Quartermaster 1.5.2 for the Waveshare 1.44inch LCD HAT (128×128)** or **Quartermaster 1.5.2 for the Waveshare 1.3inch LCD HAT (240×240)**.
+2. Download [quartermaster.rpi-imager-manifest](https://github.com/valleytechsolutions/Quartermaster/releases/download/pi-v1.5.3/quartermaster.rpi-imager-manifest) and open it. Imager starts with the Quartermaster images in its list.
+3. Choose your Pi model, then **Quartermaster 1.5.3**, then the image for your HAT: **Quartermaster 1.5.3 for the Waveshare 1.44inch LCD HAT (128×128)** or **Quartermaster 1.5.3 for the Waveshare 1.3inch LCD HAT (240×240)**.
 4. Choose your microSD card, 8 GB or more. Go through Imager's set-up pages. Give it your Wi-Fi network, and choose your capital city on **Localisation**. A Zero W, Zero 2 W or 3B can only join a 2.4 GHz network. Then write the card.
 5. With the Pi off, put the HAT on the 40-pin header and plug in the GPS. On a Zero, plug the GPS into the port marked **USB** and the power into **PWR IN**.
 6. Put the card in the Pi and switch it on. The first start takes a few minutes, and the Pi may restart once. Then the Quartermaster menu shows on the HAT.
@@ -201,8 +201,8 @@ The [DIY guide](docs/diy.md#easiest-way-flash-a-ready-image) has every step in m
 
 | Your HAT | Its image file |
 | --- | --- |
-| Waveshare 1.44inch LCD HAT (128×128) | `quartermaster-pi-1.5.2-waveshare-1.44inch-lcd-hat.img.xz` |
-| Waveshare 1.3inch LCD HAT (240×240) | `quartermaster-pi-1.5.2-waveshare-1.3inch-lcd-hat.img.xz` |
+| Waveshare 1.44inch LCD HAT (128×128) | `quartermaster-pi-1.5.3-waveshare-1.44inch-lcd-hat.img.xz` |
+| Waveshare 1.3inch LCD HAT (240×240) | `quartermaster-pi-1.5.3-waveshare-1.3inch-lcd-hat.img.xz` |
 
 A card written from one of these files has no Wi-Fi network and no Wi-Fi country, because Imager shows no set-up pages for a file you choose yourself. **Flashing an image file yourself** under [Good to know](docs/diy.md#good-to-know) in the DIY guide shows how to add them.
 
@@ -220,7 +220,7 @@ To remove the DIY version: `sudo apt remove quartermaster-pi`. Your logs and set
 
 The experimental port was tested on the **RK3326 aarch64 EE-clone build** `ROCKNIX-RK3326.aarch64-20261201-b.img.gz` from ROCKNIX release **20261202**, with **Linux 7.1.2** and **Python 3.14**. Start with a ROCKNIX microSD card that already boots on your R36MAX. Our test unit needed board-specific boot and display configuration. [ROCKNIX 20261202 release](https://releases.rocknix.org/?release_id=465731174) · [ROCKNIX R36MAX setup](https://rocknix.org/devices/unbranded/EE-clones/#installation)
 
-1. Download `quartermaster-r36max.zip` under **Assets** on the [R36MAX 1.5.2 release](https://github.com/valleytechsolutions/Quartermaster/releases/tag/r36max-v1.5.2). The release includes `SHA256SUMS` for verifying the ZIP.
+1. Download `quartermaster-r36max.zip` under **Assets** on the [R36MAX 1.5.3 release](https://github.com/valleytechsolutions/Quartermaster/releases/tag/r36max-v1.5.3). The release includes `SHA256SUMS` for verifying the ZIP.
 2. Extract `quartermaster-r36max.zip`. Copy `Quartermaster.sh` and the `quartermaster-r36max` folder side by side into the ROCKNIX Ports directory, usually `/storage/roms/ports/`.
 3. Open **Ports → Quartermaster**. If it is missing, refresh the game lists in EmulationStation.
 
@@ -263,7 +263,8 @@ Both versions do all of this, except LoRa mesh and a GPS on the Cap LoRa-1262 or
 - **Recon.** A separate mode that watches for ALPR and Flock cameras, body cameras, doorbell and security cameras, Meta glasses, trackers such as AirTag, Samsung SmartTag, Google Find Hub tags and Tile, Remote ID drones and more. It grades the evidence, warns you, tells you if a device seems to follow you, and has a fox hunt to walk it down: pick a device and every radio listens for it alone, with a heat scale from Very cold to Holy moly! and beeps that come faster as you close in.
 - **One job at a time.** Recon and a wardrive never run together, so every radio does one job well. Drive Alerts use no radio of their own.
 - **Four themes.** Dark, the classic black and gold, and Light, BWM and WDGWars. See [Themes](#themes).
-- **The battery in view.** The level is at the top of every screen, with a notice at 20 % and at 10 %. At 5 % a running wardrive is saved in full and keeps recording. When the battery is almost empty, a running wardrive is saved and Quartermaster closes, so the Cardputer can switch off safely. A DIY Pi has no battery of its own, so it does this only when its power supply reports a battery.
+- **System alerts.** A banner warns you if storage runs low, becomes read-only or fails to save data. It also tells you when a GPS fix is lost or restored. Choose which warnings play a sound in **Settings > System alerts**. See [Recording warnings](docs/guide/wardrive.md#recording-warnings).
+- **The battery in view.** The level is at the top of every screen, with a notice at 20 % and at 10 %. At 5 % or less off the charger, the CardputerZero sounds a loud alarm, shows a warning and immediately saves and stops the wardrive. A DIY Pi with a battery gauge keeps recording and saves more often. At 3 %, Quartermaster closes to let the system switch off safely. See [Battery](docs/guide/first-start.md#battery).
 
 <table>
   <tr>
@@ -446,8 +447,8 @@ The DIY version has its own layout for the small square screens. In each pair be
   </tr>
   <tr>
     <td></td>
-    <td align="center"><b>K3</b> opens the actions of the screen</td>
-    <td align="center"><b>K3</b> in a text box opens a keyboard</td>
+    <td align="center">Tap <b>K3</b> for Home. Hold it for actions</td>
+    <td align="center">Hold <b>K3</b> in a text box for the keyboard</td>
     <td align="center">A Drive Alert for a Flock camera</td>
   </tr>
   <tr>
@@ -500,11 +501,11 @@ Each site gives you a key on its own website. Uploads never need your password. 
 
 **Where the keys are.** **Keys** is in **Settings**, the line above **About**. From the menu, press **S**, move up twice and press **OK**. On a DIY Pi, open **Settings**, move the joystick up twice and press **OK**. In versions before 1.4.17, Keys is a tile on the menu, with the key **K**.
 
-**From your phone or PC (easiest).** Open **Settings > Keys** and press **OK** on the first row. On a DIY Pi, that row is **Phone / PC setup**. Scan the QR code, or open the address on the screen in a browser, and enter the PIN. On a DIY Pi, the screen shows the QR code and the PIN. To see the address, press **K3** and choose **Address and PIN**. Paste your keys and press **Save keys**. The page also lets you download logs and paste a list of networks to leave out. It only exists while that screen is open, on your own network, and it never shows a saved key in full, only its last four characters.
+**From your phone or PC (easiest).** Open **Settings > Keys** and press **OK** on the first row. On a DIY Pi, that row is **Phone / PC setup**. Scan the QR code, or open the address on the screen in a browser, and enter the PIN. On a DIY Pi, the screen shows the QR code and the PIN. To see the address, hold **K3** and choose **Address and PIN**. Paste your keys and press **Save keys**. The page also lets you download logs and paste a list of networks to leave out. It only exists while that screen is open, on your own network, and it never shows a saved key in full, only its last four characters.
 
 **On the Cardputer.** Open **Settings > Keys**, pick a key, press **OK** and type it. Press **T** to test it. A symbol is typed with **Sym** and the key it is printed on, or picked from the list that **Tab** opens.
 
-**On a DIY Pi.** Open **Settings > Keys**, move to a key and press **OK**. Press **K3** for the keyboard on the screen, or type on a USB keyboard. In the list of keys, **K3** on a key also offers **Test** and **Remove**.
+**On a DIY Pi.** Open **Settings > Keys**, move to a key and press **OK**. Hold **K3** for the keyboard on the screen, or type on a USB keyboard. In the list of keys, **K3** on a key also offers **Test** and **Remove**.
 
 Use any one site, or all three. Keys are stored on the device in a file that only the account running Quartermaster can read.
 
@@ -762,7 +763,7 @@ Each aircraft is kept once, with its closest and its furthest position. When the
 
 ### Aircraft viewer
 
-Press **A** on the menu for **Radio** and open **Aircraft**. The viewer also opens from the Hardware screen: press **A** while the RTL-SDR card says it is ready or running. On a DIY Pi, press **K3** on that card and choose **Aircraft**. The viewer lists every aircraft the stick hears, with or without a wardrive.
+Press **A** on the menu for **Radio** and open **Aircraft**. The viewer also opens from the Hardware screen: press **A** while the RTL-SDR card says it is ready or running. On a DIY Pi, hold **K3** on that card and choose **Aircraft**. The viewer lists every aircraft the stick hears, with or without a wardrive.
 
 - Each row: callsign (or the ICAO code), height, speed, distance and direction from you, and when it was last heard. The nearest is first. **Tab** puts the latest first.
 - **OK** shows all an aircraft sent. What it did not send says "Unknown". **OK** again shows its route: the positions heard, on a map with north up, you as the cross and two range rings.
@@ -896,14 +897,14 @@ Every screen shows its own keys along the bottom.
 | The joystick | Up, down, left, right |
 | Press the joystick, or **K1** | **OK**: open or confirm |
 | **K2** | Back, like **Esc** |
-| **K3** | Opens the actions of the screen. In a text box, it opens the keyboard on the screen. |
+| **K3** | Tap for Home. Hold for actions or for the on-screen keyboard in a text box. |
 
-- **A letter key on the CardputerZero** is an action in the **K3** list on a DIY Pi, under the name of what it does. **Space** and **Tab** are there too. For example, **A** on the wardrive screen is **Alerts**, and **Space** in Recon is **Start**. Move to an action and press **OK**. **K2** or **K3** closes the list.
-- **The menu** is a list on a DIY Pi, so it needs no letters. Move to an item and press **OK**. **K3** on the menu offers **Start wardrive**, or **Stop wardrive** while one runs.
+- **A letter key on the CardputerZero** is an action in the **K3** list on a DIY Pi, under the name of what it does. **Space** and **Tab** are there too. For example, **A** on the wardrive screen is **Alerts**, and **Space** in Recon is **Start**. Move to an action and press **OK**. **K2** closes the list.
+- **The menu** shows all eight items in two columns on a DIY Pi. Move to an item and press **OK**. **K3** on the menu offers **Start wardrive**, or **Stop wardrive** while one runs.
 - **While an alert shows,** the **K3** list also has **Dismiss alert**, which is **Del** on the CardputerZero. For a Drive Alert it also has **Quiet 10 min**, which is **Q**.
-- **Pan details.** Some screens, such as Recon, the upload sites and the alert list, show a part of the CardputerZero screen at its real size. Press **K3** and choose **Pan details**, then move the joystick to look across the whole screen. **K2** ends it. On the other screens, **Pan details** shows what only the CardputerZero layout has, such as the band counts of a wardrive.
-- **Typing.** In a text box, press **K3** for the keyboard on the screen. Move to a character and press **OK** to type it. **⌫** erases a character and **✓** saves. **K3** or **K2** closes the keyboard.
-- **A USB keyboard** works too, with the same keys as on the CardputerZero. **Tab** and the keys for up and down work differently, to match the HAT. Its **Tab** does what **K3** does. Up and down, on the arrow keys or on **F** and **X**, do what the joystick does. So in a question, such as "Stop the wardrive?", they show more of the text, and only left and right change the choice. Plug the keyboard in before you switch the Pi on, because Quartermaster looks for a keyboard only when it starts.
+- **Pan details.** Some screens, such as Recon, the upload sites and the alert list, show a part of the CardputerZero screen at its real size. Hold **K3** and choose **Pan details**, then move the joystick to look across the whole screen. **K2** ends it. On the other screens, **Pan details** shows what only the CardputerZero layout has, such as the band counts of a wardrive.
+- **Typing.** In a text box, hold **K3** for the keyboard on the screen. Move to a character and press **OK** to type it. **⌫** erases a character and **✓** saves. **K2** closes the keyboard.
+- **A USB keyboard** works too, with the same keys as on the CardputerZero. **Tab** and the keys for up and down work differently, to match the HAT. Its **Tab** does the same as holding **K3**. Up and down, on the arrow keys or on **F** and **X**, do what the joystick does. So in a question, such as "Stop the wardrive?", they show more of the text, and only left and right change the choice. Plug the keyboard in before you switch the Pi on, because Quartermaster looks for a keyboard only when it starts.
 
 The line at the bottom of each DIY screen shows its controls too. [Where the CardputerZero keys are](docs/diy.md#where-the-cardputerzero-keys-are) in the DIY guide shows where to find each CardputerZero key on the HAT, and [the keys on a Pi](docs/guide/wardrive.md#on-a-diy-raspberry-pi) in the user guide has more.
 
@@ -922,6 +923,7 @@ Your nodes, flashing a node and the two node modes are not in Settings. They are
 | | USB hub power | Auto, Hub has power | Auto |
 | | Weakest signal kept | Everything, -90, -85, -80, -70 dBm | Everything |
 | | Bluetooth scan | On, Off | On |
+| | Bluetooth radio | Auto, USB only, Built-in only | Auto |
 | | Random BLE addresses | Log, Skip | Log |
 | | Bluetooth check | 0.5 s, 1 s, 2 s, 5 s | 1 s |
 | | Aircraft (ADS-B) | Auto, On, Off | Auto |
@@ -957,6 +959,8 @@ Your nodes, flashing a node and the two node modes are not in Settings. They are
 | | Only when signal is above | Any, -85 dBm, -75 dBm | Any |
 | | My alerts | Up to 8 names, patterns or addresses that always alert | |
 | | No alerts for | Up to 32 devices silenced from an alert with **N**. Still logged | |
+| System alerts | Storage sounds | Sound when storage runs low, becomes read-only or a log write fails | On |
+| | GPS fix sounds | Sound after a sustained loss of a usable GPS fix and again when it returns | Off |
 | Recon | Show devices from | Weak hints, Medium evidence, Strong only | Weak hints |
 | | Alert from | Weak hints, Medium evidence, Strong only | Medium evidence |
 | | Alert sound | On, Off | On |
@@ -1018,7 +1022,7 @@ On a very long drive, Quartermaster keeps at most 25,000 devices in memory, or 3
 Every log starts with a header that names the app:
 
 ```
-WigleWifi-1.6,appRelease=Quartermaster 1.5.2,model=CardputerZero,release=...,device=Quartermaster,display=320x170,board=M5Stack CardputerZero,brand=Valleytech Solutions,star=Sol,body=3,subBody=0
+WigleWifi-1.6,appRelease=Quartermaster 1.5.3,model=CardputerZero,release=...,device=Quartermaster,display=320x170,board=M5Stack CardputerZero,brand=Valleytech Solutions,star=Sol,body=3,subBody=0
 ```
 
 On a DIY Pi, `model` and `board` name the Pi, such as Raspberry Pi Zero 2 W Rev 1.0, and `display` is `128x128` or `240x240`.
@@ -1037,7 +1041,7 @@ Recon works on both versions. On a DIY Pi it shows the CardputerZero layout, and
 
 Recon listens on every radio for devices that look like surveillance or tracking equipment. Each match is graded as a weak hint, medium evidence or a strong signature, and the details screen shows exactly what was matched. Press **H** on a device, or **OK** and **OK** again, to fox hunt it: Recon stops and every radio that can hear the device listens for it alone. See [Fox hunt](docs/guide/alerts.md#fox-hunt). On a DIY Pi, **OK** twice opens the signal finder, as before.
 
-On other screens, a Recon alert shows as a card at the bottom, where Drive Alerts show theirs, or at the top with **Alert position**. **Del** hides it. On a DIY Pi, press **K3** and choose **Dismiss alert**. A device that stays nearby alerts once, and again only after it has been gone for 15 minutes, or when it starts to follow you.
+On other screens, a Recon alert shows as a card at the bottom, where Drive Alerts show theirs, or at the top with **Alert position**. **Del** hides it. On a DIY Pi, hold **K3** and choose **Dismiss alert**. A device that stays nearby alerts once, and again only after it has been gone for 15 minutes, or when it starts to follow you.
 
 A match is broadcast evidence. It is not proof that a device is recording, who owns it, or what it is for. Many products share radio parts, so weak hints are common.
 

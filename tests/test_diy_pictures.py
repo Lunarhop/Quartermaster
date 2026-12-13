@@ -85,6 +85,24 @@ def test_softer_letter_edges_pass_but_another_color_or_word_does_not():
     assert changed(drawn("49 KB", gfx.GOLD), drawn("48 KB", gfx.GOLD))
 
 
+def test_hat_tile_edges_use_whole_pixels_on_both_panels():
+    """Pillow 9 truncates fractional box edges where Pillow 11 rounds them."""
+    from PIL import ImageDraw
+    from quartermaster.ui import icons
+
+    class Corners(ImageDraw.ImageDraw):
+        def rounded_rectangle(self, box, radius=0, **kwargs):
+            assert all(isinstance(coord, int) for coord in box)
+            return super().rounded_rectangle(box, radius=radius, **kwargs)
+
+    for size in (11, 20):
+        for symbol in ("hat-chip", "hat-folder"):
+            mask = Image.new("L", (size * 4, size * 4), 0)
+            icons.ICONS[symbol](Corners(mask), size * 4)
+            left, top, right, bottom = mask.getbbox()
+            assert 0 < left < right < mask.width and 0 < top < bottom < mask.height
+
+
 def test_the_diy_pictures_are_never_written_without_raqm(tmp_path, monkeypatch):
     monkeypatch.setattr(render_screens.tones, "find_player", render_screens.tones.find_player)
     monkeypatch.setattr(render_screens.features, "check", lambda name: False)

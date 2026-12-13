@@ -826,7 +826,9 @@ def test_the_biscuit_node_tab_opens_from_the_menu_and_names_the_node(device, tmp
         assert "Node" in drawn
         press(app, "N")
     else:
-        press(app, *["DOWN"] * 7)
+        press(app, "RIGHT", "UP")
+        assert app.screen.index == 7
+        app.toast_until = 0  # The idle subtitle appears after the setup reminder clears.
         text = screen_text(app, drawn)
         assert "Node" in text and node_screen.IDLE in text
         press(app, "ENTER")

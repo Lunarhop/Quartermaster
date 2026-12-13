@@ -212,8 +212,10 @@ def test_uploader_handles_bad_keys_busy_sites_and_refusals(site, tmp_path):
     assert up.run_pass() is False
     assert [r["path"] for r in site.requests[count:]] == ["/api/v2/upload-csv"]
     # Saving the keys again unblocks WiGLE, and "send again" reopens the refused file.
-    accounts.save(KEYS, tmp_path / "accounts.json")
-    up._stamp = None
+    path = tmp_path / "accounts.json"
+    previous_time = path.stat().st_mtime_ns
+    accounts.save(KEYS, path)
+    os.utime(path, ns=(previous_time, previous_time))
     up.ledger.reopen(log.name)
     assert up.run_pass() is False
     assert up.marks(log.name) == {"wigle": "done", "wdgwars": "done", "wardrift": "done"}
@@ -457,6 +459,24 @@ def test_the_ledger_is_written_as_before_and_only_when_something_changed(tmp_pat
     os.utime(path, ns=(1, 1))
     ledger.reopen()
     assert path.stat().st_mtime_ns == 1 and uploads.Ledger(path).data == ledger.data
+
+
+def test_a_key_saved_during_an_account_read_is_retried_on_the_next_pass(tmp_path, monkeypatch):
+    path = tmp_path / "accounts.json"
+    accounts.save(KEYS, path)
+    up = uploads.Uploader(tmp_path, {}, accounts_path=path)
+    load = accounts.load
+
+    def changed_after_read(where):
+        old = load(where)
+        accounts.save(dict(KEYS, wigle_token="replacement-test-token"), where)
+        return old
+    with monkeypatch.context() as patch:
+        patch.setattr(accounts, "load", changed_after_read)
+        up._accounts()
+    up.blocked["wigle"] = "Rejected key"  # the in-flight request used the old account
+    up._accounts()
+    assert "wigle" not in up.blocked
 
 
 def test_an_upload_list_that_cannot_be_saved_is_noted_and_holds_the_uploads_until_it_can(tmp_path, monkeypatch):

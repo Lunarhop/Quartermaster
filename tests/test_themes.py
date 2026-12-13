@@ -220,8 +220,15 @@ def test_the_square_screens_of_the_hats_follow_the_theme(size, tmp_path, monkeyp
     assert gfx.BWM[gfx.GOLD] in {picture.getpixel((x, y)) for x in range(size) for y in range(app.square.top)}
     press(app, "ENTER")
     assert app.wardriving
-    colors = {app.compose().getpixel((x, y)) for x in range(size) for y in range(size)}
+    # Sample one frame so the whole palette comes from the same instant.
+    picture = app.compose()
+    colors = {picture.getpixel((x, y)) for x in range(size) for y in range(size)}
     assert gfx.BWM[gfx.GOLD] in colors and gfx.GOLD not in colors and gfx.BG not in colors
+    app.drive.write_fault = "readonly"
+    app.step(0)
+    picture = app.compose()
+    colors = {picture.getpixel((x, y)) for x in range(size) for y in range(app.square.top, app.square.bottom)}
+    assert gfx.BWM[gfx.ALARM_FILL] in colors and gfx.BWM[gfx.RED] in colors
 
 
 def test_the_boot_animation_is_the_same_picture_in_every_theme(tmp_path, monkeypatch):

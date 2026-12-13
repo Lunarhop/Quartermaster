@@ -199,3 +199,45 @@ def test_a_boosted_tone_that_ends_badly_late_does_not_give_up_pw_play(tmp_path, 
 def test_the_recon_beep_is_as_loud_as_the_other_alert_tones():
     beep = np.abs(tones.render("beep", "high", cardputer=True)).max()
     assert beep >= 0.85 * 0.95 * 32767 and beep <= 0.95 * 32767
+
+
+@pytest.mark.parametrize("interrupt_preview", [False, True])
+def test_a_write_error_interrupts_alerts_and_previews_but_yields_to_battery(tmp_path, monkeypatch, interrupt_preview):
+    from tests.fakes import Clock
+    from tests.test_drive_watch import Child
+    monkeypatch.setattr(tones, "find_player", lambda: "aplay")
+    player = tones.Player(tmp_path, Child, Clock())
+    player._thread = object()
+    assert player.play("ping", priority=99, preview=interrupt_preview)
+    assert player.step() == ("preview" if interrupt_preview else "ping")
+    first = player._child
+    assert player.play("write_error", priority=tones.WRITE_PRIORITY) and player.step() == "write_error"
+    assert first.ended
+    error = player._child
+    assert player.play("chirp", preview=True) and player.step() is None and not error.ended
+    assert player.play("battery", priority=tones.BATTERY_PRIORITY) and player.step() == "battery" and error.ended
+    # A different write accident can be waiting while the battery warning is still playing.
+    assert player.play("write_error", kind="other write", priority=tones.WRITE_PRIORITY)
+    assert player.step() is None and not player._child.ended
+
+
+def test_device_notices_queue_before_ordinary_alerts_and_after_previews(tmp_path, monkeypatch):
+    from tests.fakes import Clock
+    from tests.test_drive_watch import Child
+    monkeypatch.setattr(tones, "find_player", lambda: "aplay")
+    player = tones.Player(tmp_path, Child, Clock())
+    player._thread = object()
+    assert player.play("ping", priority=99)
+    assert player.play("gps_lost", priority=tones.NOTICE_PRIORITY)
+    assert player.play("chirp", preview=True) and player.step() == "preview"
+    assert player.step() is None and not player._child.ended
+    player._child.code = 0
+    assert player.step() == "gps_lost"
+    player._child.code = 0
+    assert player.step() == "ping"
+
+
+def test_device_notices_have_distinct_short_sounds():
+    samples = [tones.render(tone, "high") for tone in ("space", "write_error", "gps_lost", "gps_restored")]
+    assert all(0 < len(sound) <= tones.RATE for sound in samples)
+    assert len({sound.tobytes() for sound in samples}) == len(samples)

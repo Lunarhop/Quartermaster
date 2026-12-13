@@ -147,7 +147,7 @@ Logos are read only while Stats is open, and only over a secure connection. A pi
 - **K3** offers **Refresh**, which is **R** on the CardputerZero. On the Wardrift page it also offers **Sign out**, which is **D**, or **Erase** after Wardrift ended the sign-in. **Pan details** shows the CardputerZero page at its real size. The bottom line of a page names **K3** whenever it has something to offer there.
 - **K2** goes back to the menu.
 
-**Linking a site.** On the page of a site without a key, **OK** opens **Keys** on the right line. On the Wardrift page, **OK** opens the box for your username, then the box for your password. Press **K3** for the keyboard on the screen, or type on a USB keyboard. After a wrong password, your username is still in its box, so only the password is typed again. **Keys** itself is in **Settings**: open **Settings**, move the joystick up twice and press **OK**.
+**Linking a site.** On the page of a site without a key, **OK** opens **Keys** on the right line. On the Wardrift page, **OK** opens the box for your username, then the box for your password. Hold **K3** for the keyboard on the screen, or type on a USB keyboard. After a wrong password, your username is still in its box, so only the password is typed again. **Keys** itself is in **Settings**: open **Settings**, move the joystick up twice and press **OK**.
 
 **The marks** are small words on a Pi: live, reading, saved, no answer, no key, refused, sign in and signing in. On its first page, the 1.44inch HAT has no room for the two longest, no answer and signing in. There the line under the name of the site says it. The page of a site always shows the mark.
 
