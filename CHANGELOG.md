@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Protected warning sounds.** Quiet leaves battery, storage and GPS warnings available. A stopped or silenced ordinary sound cannot start after slow preparation, and temporary playback or cache failures retry within the sound's original deadline. Custom sounds and CardputerZero speaker tuning are preserved.
 - **System alerts.** A running wardrive warns about low space, read-only storage and log write failures on every screen. After the first GPS fix, it also reports a sustained loss and a stable return. Settings has separate sound switches for storage and GPS.
 - **CardputerZero low battery warning.** At 5 % or less off the charger, a loud alarm sounds and Quartermaster immediately saves and stops the wardrive. The warning shows whether a log was saved. Plug in or charge above 5 % to start another drive. The DIY images keep their existing battery behavior.
 - **Waveshare controls.** Both DIY displays now use a two-column Home menu. Press the joystick or K1 to select, K2 to go back and K3 to return Home. Hold K3 for actions, including **Check controls** on Home. Returning Home keeps an active drive running.

@@ -1,6 +1,7 @@
 """Device warnings survive Quiet, resource pressure and changes during sound preparation."""
 
 import errno
+import subprocess
 import threading
 
 import pytest
@@ -71,3 +72,53 @@ def test_a_retry_does_not_bring_back_a_warning_after_it_has_expired(tmp_path, mo
     assert player.step() is None
     player.clock.advance(tones.EXPIRE_SECONDS + 1)
     assert player.step() is None and not player.queue.pending and not player.failed
+
+
+def test_a_preempted_player_is_reaped_outside_the_lock_before_the_battery_sound(tmp_path, monkeypatch):
+    player = player_for(tmp_path, monkeypatch)
+    reaped = []
+
+    class SlowChild(Child):
+        def wait(self, timeout):
+            assert player._lock.acquire(blocking=False)
+            player._lock.release()
+            if self.code is None:
+                raise subprocess.TimeoutExpired(self.argv, timeout)
+            reaped.append(self)
+
+        def kill(self):
+            self.code = -9
+
+    def popen(argv, **kwargs):
+        if player.played:
+            assert len(reaped) == 1
+        return SlowChild(argv)
+    monkeypatch.setattr(player, "popen", popen)
+    assert player.play("ping") and player.step() == "ping"
+    assert player.play("battery", priority=tones.BATTERY_PRIORITY)
+    assert player.step() == "battery" and player._retiring is None
+
+
+def test_stop_keeps_a_busy_worker_owned_until_it_finishes(tmp_path, monkeypatch):
+    player = player_for(tmp_path, monkeypatch)
+    player._thread = None
+    entered, release = threading.Event(), threading.Event()
+
+    def prepare(*args, **kwargs):
+        entered.set()
+        assert release.wait(3)
+        return tmp_path / "sound.wav"
+    monkeypatch.setattr(player, "path", prepare)
+    assert player.play("ping") and entered.wait(2)
+    worker = player._thread
+    try:
+        with monkeypatch.context() as patch:
+            patch.setattr(worker, "join", lambda timeout: None)  # simulate stop's bounded join timing out
+            player.stop()
+        assert player._thread is worker and not player.play("battery", priority=tones.BATTERY_PRIORITY)
+    finally:
+        release.set()
+        worker.join(3)
+    assert not worker.is_alive() and player._thread is None and player.played == 0
+    assert player.play("battery", priority=tones.BATTERY_PRIORITY)
+    player.stop()

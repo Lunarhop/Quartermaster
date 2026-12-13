@@ -102,6 +102,16 @@ See [Drive Alerts and Recon](alerts.md).
 | My alerts | A list (empty) | Up to 8 Wi-Fi or Bluetooth names, patterns or MAC addresses that always alert, each up to 32 characters. A plain name matches every name that starts with it, `*` and `?` match any text, and capitals do not matter. **A** adds, **D** removes. See [My alerts](alerts.md#my-alerts). |
 | No alerts for | A list (empty) | Up to 32 devices you silenced from an alert with **N**, such as your own glasses. They are still logged. **D** removes one. |
 
+## System alerts
+
+| Setting | Choices | What it does |
+| --- | --- | --- |
+| Storage sounds | **On**, Off | Sounds a warning for low free space, read-only storage or a log write failure. The on-screen warning appears with either choice. |
+| GPS fix sounds | On, **Off** | Sounds when an established GPS fix has been lost for 15 seconds, and when a usable fix has returned for 3 seconds. Initial GPS acquisition does not trigger a loss warning. |
+
+These choices are separate from Drive Alerts and can be changed during a wardrive. Quiet leaves system warnings available.
+On CardputerZero, the 5% battery alarm and save-and-stop protection remain active regardless of these choices.
+
 ## Recon
 
 | Setting | Choices | What it does |
