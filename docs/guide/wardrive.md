@@ -62,6 +62,8 @@ Settings in the Scanning, Deep scan, Logging and GPS sections cannot be changed 
 
 Recon and a wardrive never run together. If you start one while the other runs, Quartermaster asks first and stops the other.
 
+On Gh0st OS, an active wardrive keeps the foreground app awake so the automatic screen timeout does not pause scanning or GPS. The normal timeout resumes after the drive stops. The OS's app switch and manual lock still work.
+
 ## Plugging in and pulling out during a wardrive
 
 You can plug in or pull out a device while a wardrive runs. The wardrive keeps going, and a short notice says what changed:
