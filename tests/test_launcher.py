@@ -187,6 +187,31 @@ def test_idle_can_sleep_but_wardriving_keeps_the_hold_on_every_screen(tmp_path, 
         app.shutdown()
 
 
+def test_low_battery_finishes_the_recording_before_releasing_the_gh0st_hold(tmp_path, link, monkeypatch):
+    from tests.test_battery import discharge, rows_of_logs
+    from tests.test_ui import KEYS
+    awake, peer, _ = link
+    monkeypatch.setattr(launcher, "Awake", lambda: awake)
+    app = make_app(tmp_path, keys=KEYS)
+    try:
+        app.step(0)
+        assert packets(peer) == [b"awake\t0"]
+        press(app, "W", "ESC")
+        assert packets(peer) == [b"awake\t1"]
+        stop = app.drive.stop
+
+        def finish():
+            assert awake.sent is True and packets(peer) == []
+            stop()
+        monkeypatch.setattr(app.drive, "stop", finish)
+        discharge(app, 5)
+        assert not app.wardriving and app._battery_notice
+        assert len({row[0] for row in rows_of_logs(app)}) == 412
+        assert packets(peer) == [b"awake\t0"]
+    finally:
+        app.shutdown()
+
+
 @pytest.mark.parametrize("field,value", [
     ("recon", SimpleNamespace(state="running")),
     ("fox", SimpleNamespace(running=True)),

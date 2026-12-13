@@ -1,0 +1,73 @@
+"""Device warnings survive Quiet, resource pressure and changes during sound preparation."""
+
+import errno
+import threading
+
+import pytest
+
+from quartermaster.alerts import tones
+from tests.fakes import Clock
+from tests.test_drive_watch import Child
+
+
+def player_for(tmp_path, monkeypatch):
+    monkeypatch.setattr(tones, "find_player", lambda: "aplay")
+    player = tones.Player(tmp_path, Child, Clock())
+    player._thread = object()  # drive the worker synchronously
+    return player
+
+
+@pytest.mark.parametrize("tone", ["ping", "battery", "write_error", "space", "gps_lost", "gps_restored"])
+def test_quiet_during_preparation_preserves_only_device_warnings(tmp_path, monkeypatch, tone):
+    player = player_for(tmp_path, monkeypatch)
+
+    def prepare(*args, **kwargs):
+        player.hush()
+        return tmp_path / "sound.wav"
+    monkeypatch.setattr(player, "path", prepare)
+    assert player.play(tone)
+    result = player.step()
+    if tone in tones.DEVICE_TONES:
+        assert result == tone and player._child is not None
+    else:
+        assert result is None and player._child is None and player.played == 0
+
+
+def test_stop_during_preparation_never_starts_a_late_sound(tmp_path, monkeypatch):
+    player = player_for(tmp_path, monkeypatch)
+    player._thread = threading.current_thread()
+
+    def prepare(*args, **kwargs):
+        player.stop()
+        return tmp_path / "sound.wav"
+    monkeypatch.setattr(player, "path", prepare)
+    assert player.play("battery", priority=tones.BATTERY_PRIORITY)
+    assert player.step() is None and player.played == 0
+    assert player._child is None and not player.queue.pending
+
+
+@pytest.mark.parametrize("error", [errno.ENOSPC, errno.EDQUOT, errno.EAGAIN])
+def test_a_temporary_failure_retries_the_same_device_warning(tmp_path, monkeypatch, error):
+    player = player_for(tmp_path, monkeypatch)
+    path = player.path
+
+    def full(*args, **kwargs):
+        raise OSError(error, "temporarily unavailable")
+    monkeypatch.setattr(player, "path", full)
+    assert player.play("write_error", priority=tones.WRITE_PRIORITY)
+    assert player.step() is None and not player.failed
+    monkeypatch.setattr(player, "path", path)
+    player.clock.advance(tones.RETRY_SECONDS[0])
+    assert player.step() == "write_error"
+
+
+def test_a_retry_does_not_bring_back_a_warning_after_it_has_expired(tmp_path, monkeypatch):
+    player = player_for(tmp_path, monkeypatch)
+
+    def full(*args, **kwargs):
+        raise OSError(errno.ENOSPC, "full")
+    monkeypatch.setattr(player, "path", full)
+    assert player.play("write_error", priority=tones.WRITE_PRIORITY)
+    assert player.step() is None
+    player.clock.advance(tones.EXPIRE_SECONDS + 1)
+    assert player.step() is None and not player.queue.pending and not player.failed
