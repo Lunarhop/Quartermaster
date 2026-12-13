@@ -5,9 +5,12 @@ import threading
 from PIL import Image, ImageChops, ImageDraw
 import pytest
 
-from quartermaster import __version__, config, faults, wifi, wigle
-from quartermaster.engine import Wardrive
-from quartermaster.names import one_line
+from quartermaster import __version__
+from quartermaster.logbook import wigle
+from quartermaster.modes.engine import Wardrive
+from quartermaster.radio import wifi
+from quartermaster.system import config, faults
+from quartermaster.system.names import one_line
 from quartermaster.ui import gfx, keys, screens
 from tests.fakes import ADAPTERS, FIX, Fleet, Gps, NoBle, networks
 from tests.test_core import NOW

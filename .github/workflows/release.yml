@@ -34,7 +34,7 @@ jobs:
         with:
           python-version: '3.13'
       - name: Install test dependencies
-        run: python -m pip install pillow numpy pyserial pytest dbus-next
+        run: python -m pip install pillow==11.1.0 numpy==2.2.4 pyserial pytest cryptography dbus-next
       - name: The tag matches the app version
         run: |
           version=$(python -c "import json; print(json.load(open('app-builder.json'))['version'])")
@@ -68,6 +68,11 @@ jobs:
         run: |
           files=(build/cardputer/quartermaster.deb "build/cardputer/quartermaster_${VERSION}_all.deb" build/cardputer/SHA256SUMS)
           if ! names=$(gh release view "$TAG" --json assets --jq '.assets[].name'); then
+            if git fetch --no-tags origin "refs/tags/$TAG" 2>/dev/null; then
+              test "$(git rev-parse HEAD)" = "$(git rev-parse 'FETCH_HEAD^{commit}')" || {
+                echo "::error::$TAG already exists on another commit. A change needs a new version."
+                exit 1; }
+            fi
             gh release create "$TAG" --target "$(git rev-parse HEAD)" \
               --title "Quartermaster $VERSION for CardputerZero" --notes-file build/notes.md "${files[@]}"
             exit 0

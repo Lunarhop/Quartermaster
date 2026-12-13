@@ -20,7 +20,7 @@ These are typical estimates. Quartermaster uses the same numbers on the Hardware
 | RTL8811CU / 8821CU nano adapter | 350 mA | 500 mA |
 | RTL-SDR stick (aircraft) | 300 mA | 300 mA |
 | AR9271 or RTL8192EU 2.4 GHz adapter | 250 mA | 400 mA |
-| ESP32-C5 node | 150 mA | 350 mA |
+| ESP32 node | 150 mA | 350 mA |
 | USB GPS | 50 mA | 50 mA |
 
 In the summary line during a wardrive ("Adapters: ...", below), a listening adapter ([Deep scan](deep-scan.md)) counts at about 60 % of its typical draw, because it never transmits. The "USB power" estimate and Power guard count every adapter at its full typical draw.
@@ -32,6 +32,31 @@ A **powered USB hub** has its own power supply. Devices on it take nothing from 
 An **unpowered** hub only shares the Cardputer's own power. The hub itself counts as about 50 mA (100 mA at start-up). Quartermaster takes about 900 mA as the most an unpowered hub can pass on to the devices on it. When they add up to more, the Hardware screen says "Unpowered hub: about X of 900 mA" and "Use a powered USB hub for the adapters."
 
 Some powered hubs wrongly tell Linux they have no power of their own. If yours is plugged into its power supply, set **Settings > USB hub power** to **Hub has power**. Then the devices on it are no longer counted against the Cardputer's port.
+
+## A USB port on the top port
+
+The CardputerZero's own USB hub has a fourth port. Its two data pins, **D+** and **D-**, are on the top port, next to **5V** and **GND**. A **USB-EXPANSION** board plugs onto the top port and puts a USB socket on those four pins. It gives the CardputerZero one more USB socket, without a cable or an extra hub.
+
+![A USB-EXPANSION board on the top port of a CardputerZero, with a USB Wi-Fi adapter in its socket](../screens/top-usb-board.jpg)
+
+The pins are GPIO pins until they are switched to USB, so a board on them shows nothing at first. To use one:
+
+1. Push the board onto the top port, so that its **5V**, **GND**, **D-** and **D+** sit on the pins with the same names.
+2. Set **Settings > GPS > Top port USB** to **On**. Quartermaster switches the pins to USB and turns on the 5 V of the top port. The switch goes back to GPIO when the CardputerZero restarts, so Quartermaster switches it again each time it starts.
+3. Plug a device into the board's socket. It shows up like a device on any other USB port: a Wi-Fi adapter scans, a node joins **My nodes**, and the Hardware screen (**H**) lists it. A USB hub in the socket works too, for more than one device.
+
+What works there:
+
+- **Wi-Fi adapters and other fast (480 Mbit/s) devices work.** An ALFA tri-band adapter (MT7921U) on the board runs at full USB 2.0 speed and scans 2.4, 5 and 6 GHz like on any other port.
+- **Put a slow (12 Mbit/s) USB serial device on a regular USB port.** A USB GPS with a CP2104 chip was found on the board, but could not be opened there, and it left the hub stuck: nothing newly plugged in was found, on any port, until the CardputerZero was restarted. The same GPS works on a regular port. If devices stop showing up after you tried one on the board, take it off the board and restart the CardputerZero.
+
+What to know:
+
+- The port is part of the CardputerZero's hub, so a device on it shares the hub's power like the others. One adapter is fine. For more than one big adapter, use a powered hub, as above.
+- While **Top port USB** is **On**, the 5 V of the top port stays on. Without it, Quartermaster switches that 5 V off and on again while GPS **Auto** looks for a Cap or Grove GPS, and a USB board on the top port would lose its device each time.
+- **A Cap LoRa-1262 comes first.** The cap uses the same two pins, so only one of the two can be on the top port. You can leave **Top port USB** **On** and swap freely: at each start Quartermaster first looks for the cap, and makes the pins a USB port only when no cap answers. With a cap fitted the pins stay GPIO, and the LoRa radio and the GPS of the cap work as always. Turning the setting **On** with a cap fitted says "A LoRa cap is fitted. It uses these pins."
+- To check from a terminal, run `lsusb -t`: the board's device is on **Port 004** of the hub, with **480M** at the end of its line for a fast device.
+- **Top port USB** is only on the CardputerZero. A DIY Pi has USB sockets of its own.
 
 ## Signs that power runs short (brownout)
 
@@ -49,7 +74,7 @@ Open the Hardware screen with **H**.
 - "USB power: about X of Y mA": everything fits. "Peaks to Z mA; radios start one by one" means start-up peaks would be too much together, so Quartermaster starts them one after another.
 - "Too many adapters for USB power": the estimate is over what the port gives. Use a powered USB hub.
 - "Unpowered hub: about X of 900 mA": an unpowered hub is over its limit.
-- "Node on the crowded hub. Run the C5 node on its own battery. It works wirelessly.": see [wireless nodes](nodes.md#wireless-nodes).
+- "Node on the crowded hub. Run the node on its own battery. It works wirelessly.": see [wireless nodes](nodes.md#wireless-nodes).
 - During a wardrive, one line sums it up, for example "Adapters: 4 active, est. 2.1 A, hub: unpowered". The hub part says **powered**, **unpowered** or **none** (no hub plugged in). Below it: "Estimate. Listening adapters draw less."
 
 ## Power guard
@@ -70,7 +95,7 @@ Power guard never changes the country, never fakes power limits and never adds a
 
 A practical limit is **about 4 to 6 Wi-Fi adapters**. All USB devices share one USB 2.0 connection, and the Cardputer has a small processor that must read everything they hear. More adapters than that rarely find more networks.
 
-To scale further, add [nodes](nodes.md). Each ESP32-C5 node scans its own share of the channels. Wireless nodes run on their own battery, so they take no power from the Cardputer at all.
+To scale further, add [nodes](nodes.md). Each node scans its own share of the channels. Wireless nodes run on their own battery, so they take no power from the Cardputer at all.
 
 ## On a DIY Raspberry Pi
 

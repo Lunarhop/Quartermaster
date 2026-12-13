@@ -3,11 +3,15 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
-from quartermaster import __main__, hardware, lora, updates_check
+from quartermaster import __main__
+from quartermaster.lora import sx1262
+from quartermaster.online import updates_check
+from quartermaster.system import hardware
 from tools import build_deb
 
 
@@ -21,7 +25,7 @@ def test_pi_probe_uses_usb_gps_without_probing_the_hat(profile, monkeypatch, cap
     monkeypatch.setattr(hardware, "gps_candidates", ports)
     monkeypatch.setattr(hardware, "wifi_adapters", lambda: [])
     monkeypatch.setattr(hardware, "stalled_usb_adapters", lambda: [])
-    monkeypatch.setattr(lora, "Cap", lambda: pytest.fail("Pi probe tried to open the Cap"))
+    monkeypatch.setattr(sx1262, "Cap", lambda: pytest.fail("Pi probe tried to open the Cap"))
     assert __main__.main(["--display", profile, "--probe"]) == 0
     assert capsys.readouterr().out.splitlines() == ["display  " + profile, "gps   /dev/ttyACM0  USB GPS"]
 
@@ -29,8 +33,9 @@ def test_pi_probe_uses_usb_gps_without_probing_the_hat(profile, monkeypatch, cap
 @pytest.mark.parametrize("profile", ["st7735-128", "st7789-240"])
 def test_handheld_entry_opens_selected_hat_and_closes_it_on_exit(profile, monkeypatch, tmp_path):
     from unittest.mock import Mock
-    from quartermaster import config, engine
-    from quartermaster.gnss import GPS
+    from quartermaster.system import config
+    from quartermaster.modes import engine
+    from quartermaster.logbook.gnss import GPS
     from quartermaster.ui import app, hat
 
     panel, buttons = Mock(), Mock()
@@ -54,14 +59,19 @@ def test_handheld_entry_opens_selected_hat_and_closes_it_on_exit(profile, monkey
     monkeypatch.setattr(engine, "DEFAULT_ROOT", tmp_path)
     monkeypatch.setattr(config, "load", lambda: {"gps_source": "/dev/ttyS0"})
     monkeypatch.setattr(GPS, "run", lambda self, stopped: stopped.wait(5))
+    ports = [{"path": "/dev/ttyACM0", "label": "USB GPS"}]
+    find_ports = Mock(return_value=ports)
+    monkeypatch.setattr(hardware, "gps_candidates", find_ports)
     seen = []
 
-    def create(display, keyboard, gps, cfg, *, root, splash, hw, cap, updates):
+    def create(display, keyboard, gps, cfg, *, root, splash, hw, cap, updates, intro):
         assert display is panel and keyboard is buttons
         assert Path.cwd() == original_dir and opened_from[0].is_dir()
         assert gps.mode == "auto" and not gps.rails.paths and not cap.cardputer
-        assert gps.candidates is hw._gps_ports and gps.candidates.keywords == {"cardputer": False}
-        assert updates is updates_check.check_pi and not splash
+        assert gps.candidates is hw._gps_ports
+        assert gps.candidates() == ports
+        find_ports.assert_called_once_with(cardputer=False)
+        assert updates is updates_check.check_pi and not splash and intro is None
         instance = Mock(logs_dir=tmp_path)
         seen.append(instance)
         return instance
@@ -110,6 +120,9 @@ def test_pi_installer_contains_both_profiles_and_an_unprivileged_launcher(tmp_pa
     assert (stage / "etc/quartermaster/display").read_text().strip() == "st7735-128"
     assert (stage / "DEBIAN/conffiles").read_text().strip() == "/etc/quartermaster/display"
     assert (stage / "usr/lib/quartermaster/app/quartermaster/ui/hat.py").is_file()
+    for name in ("online/stats.py", "online/sitelogos.py", "ui/stats_screen.py", "assets/logos/wardrift.png"):
+        assert (stage / "usr/lib/quartermaster/app/quartermaster" / name).is_file(), name
+    assert not any(stage.rglob("__pycache__"))
     unit = (stage / "usr/lib/systemd/system/quartermaster@.service").read_text()
     assert "User=%i\n" in unit and "%I" not in unit and "ExecStart=/usr/bin/quartermaster\n" in unit
     doc = stage / "usr/share/doc/quartermaster-pi"
@@ -131,4 +144,60 @@ def test_pi_installer_contains_both_profiles_and_an_unprivileged_launcher(tmp_pa
     assert sorted(path.relative_to(shipped) for path in shipped.rglob("*") if path.is_file()) == pictures
     assert all((shipped / path).read_bytes() == (source / path).read_bytes() for path in pictures)
     assert not (stage / "usr/share/APPLaunch").exists()
+    assert (stage / "usr/lib/quartermaster/app/quartermaster/ui/hat_link.py").is_file()
     assert not (stage / "usr/lib/tmpfiles.d/quartermaster.conf").exists()
+
+
+@pytest.mark.parametrize("ending", ["\n", ""])
+def test_the_launcher_reads_the_display_setting_with_or_without_a_line_end(tmp_path, ending):
+    build_deb.pi_layout(tmp_path / "stage")
+    script = (tmp_path / "stage/usr/bin/quartermaster").read_text()
+    (tmp_path / "display").write_text("st7789-240" + ending)
+    python = tmp_path / "python3"
+    python.write_text('#!/bin/sh\necho "$@"\n')
+    python.chmod(0o755)
+    for path, ours in (("/etc/quartermaster/display", tmp_path / "display"), ("/usr/lib/quartermaster/app", tmp_path),
+                       ("/usr/bin/python3", python)):
+        assert path in script
+        script = script.replace(path, str(ours))
+    run = subprocess.run(["sh", "-c", script, "quartermaster", "--no-splash"], capture_output=True, text=True)
+    assert (run.returncode, run.stdout) == (0, "-m quartermaster --display st7789-240 --no-splash\n"), run
+
+
+def maintainer_script(tmp_path, name, app_dir, *args):
+    """Run a maintainer script of the package with the system commands it calls standing in, for the app folder
+    given. Returns the groups it gave a login user."""
+    tools = tmp_path / "tools"
+    tools.mkdir(exist_ok=True)
+    added = tmp_path / "usermod.log"
+    for command, body in (("getent", '[ "$1" = passwd ] && echo "kal:x:1000:1000::/home/kal:/bin/sh"\nexit 0'),
+                          ("usermod", 'echo "$2" >> "%s"' % added), ("addgroup", "exit 0"), ("systemctl", "exit 0"),
+                          ("udevadm", "exit 0"), ("systemd-tmpfiles", "exit 0")):
+        (tools / command).write_text("#!/bin/sh\n%s\n" % body)
+        (tools / command).chmod(0o755)
+    if not (tools / "python3").exists():
+        (tools / "python3").symlink_to(sys.executable)
+    script = (build_deb.HERE / "packaging" / name).read_text().replace("/usr/lib/quartermaster/app", str(app_dir))
+    env = dict(os.environ, PATH="%s:%s" % (tools, os.environ.get("PATH", "/usr/bin:/bin")))
+    env.pop("PYTHONDONTWRITEBYTECODE", None)
+    subprocess.run(["sh", "-c", script, name, *args], check=True, env=env)
+    groups = added.read_text().split() if added.exists() else []
+    added.unlink(missing_ok=True)
+    return groups
+
+
+def test_the_pi_package_gives_only_the_groups_it_uses_and_compiles_its_modules_once_installed(tmp_path):
+    app_dir = tmp_path / "app"
+    assert {"video", "i2c"} <= set(maintainer_script(tmp_path, "postinst", app_dir, "configure"))
+    package = app_dir / "quartermaster" / "ui"
+    package.mkdir(parents=True)
+    (package.parent / "__init__.py").write_text("")
+    (package / "square.py").write_text("SIZE = 128\n")
+    groups = maintainer_script(tmp_path, "postinst", app_dir, "configure")
+    assert {"input", "gpio", "spi", "dialout", "quartermaster-radio"} <= set(groups)
+    assert not {"video", "render", "i2c"} & set(groups)
+    assert list(package.glob("__pycache__/square.*.pyc")) and list(package.parent.glob("__pycache__/*.pyc"))
+    for action in ("upgrade", "remove"):
+        maintainer_script(tmp_path, "prerm", app_dir, action)
+        assert not list(app_dir.rglob("__pycache__")) and (package / "square.py").is_file()
+        maintainer_script(tmp_path, "postinst", app_dir, "configure")

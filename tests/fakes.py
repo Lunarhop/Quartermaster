@@ -14,7 +14,9 @@ import struct
 import subprocess
 import zlib
 
-from quartermaster.wifi import band_of, channel_of
+from quartermaster.modes import foxhunt
+from quartermaster.radio.wifi import band_of, channel_of
+from quartermaster.system import ownership
 
 FIX = {"valid": True, "latitude": 25.07805, "longitude": -77.34312, "satellites": 14, "hdop": 0.8, "age_seconds": 0.3,
        "source": "CP210x USB GPS (/dev/ttyUSB0)", "altMSL": 96.0, "status": "fix"}
@@ -141,8 +143,11 @@ class Fleet:
 
     found = None
 
-    def __init__(self, adapters, sink, interval):
-        self.adapters, self.sink = adapters, sink
+    def __init__(self, adapters, sink, interval, scanner=None):
+        self.adapters, self.sink, self.scanner = adapters, sink, scanner
+
+    def refresh(self, adapters):
+        self.adapters = adapters
 
     def start(self):
         if self.adapters:
@@ -178,7 +183,7 @@ class NoBle(Ble):
 
 
 class Silent:
-    def play(self, volume="high"):
+    def play(self, volume="high", tone="beep", kind="recon"):
         return False
 
 
@@ -763,7 +768,7 @@ class FakeFlasher:
         progress(self.size, self.size)
 
     def _fail(self, step):
-        from quartermaster.flasher import FlashError
+        from quartermaster.nodes.flasher import FlashError
         if self.at == step and self.error:
             raise FlashError(self.error)
 
@@ -1054,16 +1059,16 @@ class SkyHardware(Hardware):
 
 def adsb_frame(icao, me, df=17):
     """A DF17 (or DF18) frame with good parity."""
-    from quartermaster import modes
+    from quartermaster.aircraft import mode_s
     body = bytes([df << 3 | (5 if df == 17 else 0)]) + icao.to_bytes(3, "big") + me.to_bytes(7, "big")
-    return body + modes.syndrome(body + b"\0\0\0").to_bytes(3, "big")
+    return body + mode_s.syndrome(body + b"\0\0\0").to_bytes(3, "big")
 
 
 def reply_frame(df, icao, field):
     """A DF4/5 (short) or DF20/21 (long) reply whose parity carries the address."""
-    from quartermaster import modes
+    from quartermaster.aircraft import mode_s
     body = (df << 27 | field).to_bytes(4, "big") + (bytes(7) if df >= 20 else b"")
-    return body + (modes.syndrome(body + b"\0\0\0") ^ icao).to_bytes(3, "big")
+    return body + (mode_s.syndrome(body + b"\0\0\0") ^ icao).to_bytes(3, "big")
 
 
 def ident_me(callsign, tc=4, ca=3):
@@ -1076,11 +1081,11 @@ def ident_me(callsign, tc=4, ca=3):
 
 def cpr_encode(lat, lon, odd):
     """The 17 bit CPR latitude and longitude of a position, from the published encoding."""
-    from quartermaster import modes
+    from quartermaster.aircraft import mode_s
     dlat = 360.0 / (59 if odd else 60)
     yz = int(math.floor(131072 * ((lat % dlat) / dlat) + 0.5))
     rlat = dlat * (yz / 131072.0 + math.floor(lat / dlat))
-    dlon = 360.0 / max(modes.nl(rlat) - odd, 1)
+    dlon = 360.0 / max(mode_s.nl(rlat) - odd, 1)
     xz = int(math.floor(131072 * ((lon % dlon) / dlon) + 0.5))
     return yz % 131072, xz % 131072
 
@@ -1217,11 +1222,35 @@ class FakeRadio:
     def __init__(self, error=None):
         self.packets, self.opened, self.tuned, self.closed, self.error = [], [], [], 0, error
         self.profile = None
+        self.alive_error = None
+        # What it was told to send, as (frame, profile, dBm, packets still waiting, thread), and how a send ends.
+        self.transmitted, self.tx_result, self.tx_error = [], "sent", None
+
+    def transmit(self, frame, profile, dbm, wait=None):
+        import threading
+        from quartermaster.lora import sx1262
+        if profile != self.profile:
+            raise sx1262.TxRefused("profile")
+        if self.packets:
+            return "busy", 0.0
+        self.transmitted.append((bytes(frame), profile, dbm, len(self.packets), threading.current_thread().name))
+        if self.tx_error is not None:
+            raise self.tx_error
+        if self.tx_result == "stopped":
+            while not wait(0.002):
+                pass
+        return self.tx_result, 0.0 if self.tx_result == "busy" else 0.5
+
+    def alive(self):
+        from quartermaster.lora import sx1262
+        if self.alive_error:
+            raise sx1262.RadioError(self.alive_error)
+        return True
 
     def open(self, profile=None):
-        from quartermaster import lora
+        from quartermaster.lora import sx1262
         if self.error:
-            raise lora.RadioError(self.error)
+            raise sx1262.RadioError(self.error)
         self.opened.append(profile)
         self.profile = profile
         return self
@@ -1232,8 +1261,8 @@ class FakeRadio:
 
     def receive(self, timeout=0.25, wait=None):
         if self.error:
-            from quartermaster import lora
-            raise lora.RadioError(self.error)
+            from quartermaster.lora import sx1262
+            raise sx1262.RadioError(self.error)
         if self.packets:
             return self.packets.pop(0)
         (wait or (lambda seconds: None))(min(timeout, 0.002))
@@ -1253,6 +1282,7 @@ class FakeCap:
         self.state = state
         self.the_radio = radio or FakeRadio()
         self.started = []
+        self.looked_again = 0
 
     @property
     def found(self):
@@ -1260,6 +1290,10 @@ class FakeCap:
 
     def start(self, wanted=True):
         self.started.append(wanted)
+
+    def look_again(self):
+        self.looked_again += 1
+        return False
 
     def radio(self):
         return self.the_radio
@@ -1321,3 +1355,53 @@ def meshcore_advert(seed=0, name="Hilltop", role=2, lat=None, lon=None, hops=2, 
     when = struct.pack("<I", stamp)
     return bytes([0x11, hops]) + bytes(range(0xa0, 0xa0 + hops)) + key + when + private.sign(key + when + app) + \
         app, key.hex()
+
+
+class QuietFox:
+    """A fox hunt's sound that makes none."""
+
+    def __init__(self):
+        self.heard = []
+        self.volume = None
+
+    def start(self):
+        return False
+
+    def set(self, level, within, live):
+        self.heard.append((level, round(within, 2), live))
+
+    def set_volume(self, volume):
+        self.volume = volume
+
+    def stop(self):
+        pass
+
+
+class Fox(foxhunt.FoxHunt):
+    """A fox hunt whose radios are the test: it hears what `hear` says, at the time of its clock."""
+
+    RADIOS = [("Hacker Gadgets AC1200 monitor", "Monitor, channel 6", 9.6, ""), ("Built-in Wi-Fi", "Scans", 0.3, "")]
+
+    def __init__(self, cfg, device, gps, clock=None):
+        self.time = clock or Clock(1000.0)
+        super().__init__(cfg, device, gps, sound=QuietFox(), clock=self.time)
+        self.stopped = 0
+
+    def start(self):
+        ownership.claim("foxhunt")
+        self.state = "running"
+        self.started = self.time()
+
+    def stop(self):
+        if self.state != "idle":
+            self.stopped += 1
+        self.state = "idle"
+        ownership.release("foxhunt")
+
+    def radios(self):
+        return list(self.RADIOS)
+
+    def hear(self, rssi, seconds=0.1, source="Hacker Gadgets AC1200 monitor", count=1):
+        for _ in range(count):
+            self.time.advance(seconds)
+            self.tracker.add(rssi, source)

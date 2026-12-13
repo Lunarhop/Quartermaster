@@ -17,7 +17,7 @@ set -euo pipefail
 image='' work='' port=5555 wait_minutes=30 imager=no wanted_hat=''
 service_user=_quartermaster
 data=/var/lib/quartermaster/quartermaster
-log_folders=(logs recon aircraft)
+log_folders=(logs recon aircraft listen)
 user=pi password=pi name=quartermaster
 imager_user=kal-test imager_password=Imager-set-1 imager_name=qm-imager imager_country=US
 

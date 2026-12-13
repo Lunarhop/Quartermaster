@@ -18,9 +18,13 @@ import uuid
 
 import pytest
 
-from quartermaster import config, engine, lora, mesh, meshpackets, uploads, wigle
-from quartermaster.engine import Wardrive
-from quartermaster.power import Rails
+from quartermaster.logbook import wigle
+from quartermaster.lora import mesh, meshpackets, sx1262
+from quartermaster.modes import engine
+from quartermaster.modes.engine import Wardrive
+from quartermaster.online import uploads
+from quartermaster.system import config
+from quartermaster.system.power import Rails
 from tests.fakes import (ADAPTERS, FIX, NO_FIX, FakeCap, FakeRadio, Fleet, Gps, NoBle, meshcore_advert,
                          meshtastic_packet, nodeinfo, position)
 from tests.test_core import NOW
@@ -28,7 +32,7 @@ from tests.test_uploads import KEYS, Site, make_log, uploader
 
 NO_CRYPTO = importlib.util.find_spec("cryptography") is None
 needs_crypto = pytest.mark.skipif(NO_CRYPTO, reason="the cryptography package is not installed")
-US = lora.plan("US")
+US = sx1262.plan("US")
 
 
 @pytest.fixture
@@ -46,7 +50,7 @@ def folder(path):
 def test_the_country_gives_meshtastic_longfast_and_meshcore_public_where_the_cap_reaches():
     countries = ("US", "CA", "DE", "GB", "AU", "NZ", "KR", "BR")
     shown = {country: [(p.protocol, p.frequency_hz, p.bandwidth_hz, p.spreading_factor, p.coding_rate, p.sync_word,
-                        p.preamble_symbols) for p in lora.plan(country)] for country in countries}
+                        p.preamble_symbols) for p in sx1262.plan(country)] for country in countries}
     longfast = ("meshtastic", 250000, 11, 5, 0x2B, 16)
     assert shown["US"] == shown["CA"] == [("meshtastic", 906875000) + longfast[1:],
                                           ("meshcore", 910525000, 62500, 7, 5, 0x12, 32)]
@@ -56,11 +60,15 @@ def test_the_country_gives_meshtastic_longfast_and_meshcore_public_where_the_cap
     assert shown["NZ"] == [("meshtastic", 919875000) + longfast[1:], ("meshcore", 917375000, 62500, 7, 5, 0x12, 32)]
     assert shown["NZ"][0] == shown["AU"][0]
     assert shown["KR"] == [("meshtastic", 922875000) + longfast[1:]]
-    assert shown["BR"] == [("meshtastic", 903875000) + longfast[1:]]
+    assert shown["BR"] == [("meshtastic", 903875000) + longfast[1:],
+                           ("meshcore", 923125000, 62500, 8, 8, 0x12, 32)]
+    brazil_meshcore = sx1262.meshcore("BR_902")
+    assert brazil_meshcore.fits(sx1262.RECEIVE_BAND_MHZ) and not brazil_meshcore.fits()
+    assert sx1262.listen("BR", "meshcore") == [brazil_meshcore]
     for country in ("JP", "TW", "IN", "CN", "HK", "01", "XX"):
-        assert lora.plan(country) == [], country
-    assert lora.region_name("DE") == "EU 868" and lora.region_name("01") == ""
-    assert lora.region_name("AU") == "AU 915" and lora.region_name("NZ") == "NZ 915"
+        assert sx1262.plan(country) == [], country
+    assert sx1262.region_name("DE") == "EU 868" and sx1262.region_name("01") == ""
+    assert sx1262.region_name("AU") == "AU 915" and sx1262.region_name("NZ") == "NZ 915"
 
 
 class Chip:
@@ -74,11 +82,23 @@ class Chip:
         self.expander = {0x01: expander_id, 0x03: 0x40, 0x05: 0xC0, 0x07: 0x0F}
         self.registers, self.sent, self.irq, self.packet = {}, [], 0, b""
         self.released = self.spi_closed = self.bus_closed = 0
+        # What a send is seen to do: every transfer whole, the mode the radio is left in, which interrupts reach
+        # the DIO1 line, and what the radio does with a frame it is told to send.
+        self.frames, self.mode, self.dio_mask, self.busy = [], "standby", 0xFFFF, False
+        self.buffer, self.pa, self.power, self.packet_params = b"", None, None, None
+        self.transmitted, self.tx_result, self.tx_polls, self._due = [], "done", 0, None
         chip = self
 
         class Lines:
             def get_value(self, pin):
-                return "ACTIVE" if pin == lora.IRQ and chip.irq else "INACTIVE"
+                if pin == sx1262.BUSY:
+                    return "ACTIVE" if chip.busy else "INACTIVE"
+                if pin == sx1262.IRQ and chip._due is not None:
+                    polls, bits = chip._due
+                    chip._due = (polls - 1, bits) if polls > 0 else None
+                    if polls <= 0:
+                        chip.irq |= bits
+                return "ACTIVE" if pin == sx1262.IRQ and chip.irq & chip.dio_mask else "INACTIVE"
 
             def reconfigure_lines(self, config):
                 pass
@@ -131,16 +151,46 @@ class Chip:
         else:
             for name in ("gpiod", "spidev", "smbus", "smbus2"):
                 monkeypatch.setitem(sys.modules, name, None)
-        monkeypatch.setattr(lora.time, "sleep", lambda seconds: None)
+        monkeypatch.setattr(sx1262.time, "sleep", lambda seconds: None)
         self.rails = Rails([self.supply])
 
     def radio(self):
-        return lora.CapRadio(self.rails, self.supply, self.spi_path, self.mux)
+        return sx1262.CapRadio(self.rails, self.supply, self.spi_path, self.mux)
 
     def transfer(self, data):
+        if self.tx_result == "dead":
+            raise OSError(errno.EIO, "gone")
         self.sent.append(data[0])
+        self.frames.append(bytes(data))
         out = bytearray(len(data))
         opcode = data[0]
+        if opcode == 0x80:
+            self.mode, self._due = "standby", None
+        elif opcode == 0x82:
+            self.mode = "rx"
+        elif opcode == 0x08:
+            self.dio_mask = int.from_bytes(bytes(data[3:5]), "big")
+        elif opcode == 0x0E:
+            self.buffer = bytes(data[2:])
+        elif opcode == 0x95:
+            self.pa = bytes(data[1:])
+        elif opcode == 0x8E:
+            self.power = struct.unpack(">b", bytes(data[1:2]))[0]
+        elif opcode == 0x8C:
+            self.packet_params = bytes(data[1:])
+        elif opcode == 0x83:
+            self.mode = "tx"
+            self.transmitted.append(dict(frame=self.buffer, power=self.power, pa=self.pa, mask=self.dio_mask,
+                                         steps=int.from_bytes(bytes(data[1:]), "big"), size=self.packet_params[3],
+                                         quality=self.registers.get(0x0889), ocp=self.registers.get(0x08E7)))
+            if self.tx_result == "done":
+                self._due = (self.tx_polls, 0x0001)
+            elif self.tx_result == "timeout":
+                self._due = (self.tx_polls, 0x0200)
+            elif self.tx_result == "silent":
+                self.irq, self.dio_mask = self.irq | 0x0001, 0
+            elif self.tx_result == "dies":
+                self.tx_result = "dead"
         if opcode in (0x0D, 0x1D):
             address = int.from_bytes(bytes(data[1:3]), "big")
             if opcode == 0x0D:
@@ -185,7 +235,7 @@ def test_the_radio_is_powered_for_lora_and_the_gps_never_cuts_that_power(monkeyp
     assert chip.supply.read_text() == "0" and chip.mux.read_text() == "1"
     assert chip.expander == {0x01: 0xA2, 0x03: 0x40, 0x05: 0xC0, 0x07: 0x0F}
     assert chip.released == chip.spi_closed == chip.bus_closed == 1 and chip.sent[-1] == 0x80
-    with pytest.raises(lora.RadioError):
+    with pytest.raises(sx1262.RadioError):
         radio.receive(0)
 
 
@@ -205,10 +255,10 @@ def test_a_supply_the_gps_switched_on_stays_on_while_the_radio_uses_it(monkeypat
 
 
 def test_the_radio_never_sends_a_transmit_command():
-    radio = lora.CapRadio(Rails([]))
+    radio = sx1262.CapRadio(Rails([]))
     for opcode in (0x0E, 0x83, 0x8E, 0x95, 0xD1, 0xD2):
-        assert opcode not in lora.COMMANDS
-        with pytest.raises(lora.RadioError):
+        assert opcode not in sx1262.COMMANDS
+        with pytest.raises(sx1262.RadioError):
             radio._command(opcode)
 
 
@@ -216,17 +266,18 @@ def test_a_waiting_receive_ends_as_soon_as_the_wardrive_stops(monkeypatch, tmp_p
     chip = Chip(monkeypatch, tmp_path)
     radio = chip.radio().open(US[0])
     waits = []
-    assert radio.receive(5, lambda seconds: waits.append(seconds) or True) is None and waits == [lora.POLL]
+    assert radio.receive(5, lambda seconds: waits.append(seconds) or True) is None and waits == [sx1262.POLL]
     radio.close()
 
 
 @pytest.mark.parametrize("trouble, state", [
-    ("expander", lora.ABSENT), ("busy", lora.BUSY_ELSEWHERE), ("denied", lora.DENIED), ("modules", lora.MISSING)])
+    ("expander", sx1262.ABSENT), ("busy", sx1262.BUSY_ELSEWHERE), ("denied", sx1262.DENIED),
+    ("modules", sx1262.MISSING)])
 def test_a_cap_that_is_not_there_or_not_usable_is_left_as_it_was(monkeypatch, tmp_path, trouble, state):
     chip = Chip(monkeypatch, tmp_path, expander_id=0 if trouble == "expander" else 0xA2,
                 gpio_error={"busy": OSError(errno.EBUSY, "busy"), "denied": PermissionError(13, "no")}.get(trouble),
                 modules=trouble != "modules")
-    with pytest.raises(lora.RadioError) as raised:
+    with pytest.raises(sx1262.RadioError) as raised:
         chip.radio().open(US[0])
     assert str(raised.value) == state
     assert chip.supply.read_text() == "0" and chip.mux.read_text() == "1" and chip.sent == []
@@ -236,26 +287,26 @@ def test_a_cap_that_is_not_there_or_not_usable_is_left_as_it_was(monkeypatch, tm
 def test_without_spidev_nothing_is_touched_and_no_thread_is_started(tmp_path):
     supply = tmp_path / "supply"
     supply.write_text("0")
-    cap = lora.Cap(Rails([supply]), spi=tmp_path / "spidev0.1", supply=supply)
+    cap = sx1262.Cap(Rails([supply]), spi=tmp_path / "spidev0.1", supply=supply)
     cap.start()
-    assert cap.state == lora.ABSENT and cap._thread is None and supply.read_text() == "0"
-    off = lora.Cap(Rails([supply]), spi=tmp_path / "spidev0.1", supply=supply)
+    assert cap.state == sx1262.ABSENT and cap._thread is None and supply.read_text() == "0"
+    off = sx1262.Cap(Rails([supply]), spi=tmp_path / "spidev0.1", supply=supply)
     off.start(False)
-    assert off.state == lora.OFF and off._thread is None
+    assert off.state == sx1262.OFF and off._thread is None
 
 
 def test_the_cap_is_looked_for_once_with_a_real_answer(monkeypatch, tmp_path):
     chip = Chip(monkeypatch, tmp_path)
-    cap = lora.Cap(chip.rails, spi=chip.spi_path, supply=chip.supply, mux=chip.mux)
+    cap = sx1262.Cap(chip.rails, spi=chip.spi_path, supply=chip.supply, mux=chip.mux)
     cap.start()
     cap.wait(5)
     assert cap.found and chip.supply.read_text() == "0" and 0x11 in chip.sent
     quiet = Chip(monkeypatch, folder(tmp_path / "quiet"))
     quiet.transfer = lambda data: [0] * len(data)
-    absent = lora.Cap(quiet.rails, spi=quiet.spi_path, supply=quiet.supply, mux=quiet.mux)
+    absent = sx1262.Cap(quiet.rails, spi=quiet.spi_path, supply=quiet.supply, mux=quiet.mux)
     absent.start()
     absent.wait(5)
-    assert absent.state == lora.ABSENT and quiet.supply.read_text() == "0"
+    assert absent.state == sx1262.ABSENT and quiet.supply.read_text() == "0"
 
 
 def test_the_cap_is_only_called_found_once_the_look_has_let_the_radio_go(tmp_path):
@@ -267,10 +318,50 @@ def test_the_cap_is_only_called_found_once_the_look_has_let_the_radio_go(tmp_pat
             super().close()
 
     (tmp_path / "spidev0.1").write_text("")
-    cap = lora.Cap(Rails([]), spi=tmp_path / "spidev0.1", radio=lambda *args: Held())
+    cap = sx1262.Cap(Rails([]), spi=tmp_path / "spidev0.1", radio=lambda *args: Held())
     cap.start()
     cap.wait(5)
-    assert seen == [lora.CHECKING] and cap.found
+    assert seen == [sx1262.CHECKING] and cap.found
+
+
+def test_a_cap_plugged_in_after_the_start_is_found_by_looking_again(tmp_path, monkeypatch):
+    monkeypatch.setattr(sx1262, "LOOK_AGAIN_SECONDS", 0.0)
+    plugged = FakeRadio(error=sx1262.ABSENT)
+    (tmp_path / "spidev0.1").write_text("")
+    cap = sx1262.Cap(Rails([]), spi=tmp_path / "spidev0.1", radio=lambda *args: plugged)
+    cap.start()
+    cap.wait(5)
+    assert cap.state == sx1262.ABSENT
+    assert cap.look_again() is True
+    cap.wait(5)
+    assert cap.state == sx1262.ABSENT
+    plugged.error = None
+    assert cap.look_again() is True
+    cap.wait(5)
+    assert cap.found and cap.look_again() is False
+
+
+def test_the_cap_is_only_looked_for_again_when_it_was_not_found_and_not_too_often(tmp_path, monkeypatch):
+    (tmp_path / "spidev0.1").write_text("")
+    looks = []
+
+    def radio(*args):
+        looks.append(1)
+        return FakeRadio(error=sx1262.ABSENT)
+    cap = sx1262.Cap(Rails([]), spi=tmp_path / "spidev0.1", radio=radio)
+    cap.start()
+    cap.wait(5)
+    assert cap.look_again() is False and len(looks) == 1
+    monkeypatch.setattr(sx1262, "LOOK_AGAIN_SECONDS", 0.0)
+    for state in (sx1262.FOUND, sx1262.OFF, sx1262.DENIED, sx1262.MISSING, sx1262.BUSY_ELSEWHERE, sx1262.CHECKING):
+        cap.state = state
+        assert cap.look_again() is False
+    assert len(looks) == 1
+    gone = sx1262.Cap(Rails([]), spi=tmp_path / "missing", radio=radio)
+    gone.state = sx1262.ABSENT
+    assert gone.look_again() is False
+    diy = sx1262.Cap(Rails([]), spi=tmp_path / "spidev0.1", radio=radio, cardputer=False)
+    assert diy.look_again() is False and len(looks) == 1
 
 
 @needs_crypto
@@ -733,11 +824,11 @@ def test_the_two_meshes_take_turns_on_the_one_radio(tmp_path):
     wait_for(lambda: len(cap.the_radio.tuned) >= 3)
     listener.stop()
     assert cap.the_radio.tuned[:3] == [US[1], US[0], US[1]] and cap.the_radio.closed == 1
-    assert lora.DWELL_SECONDS == inspect.signature(mesh.Listener).parameters["dwell"].default == 30.0
+    assert sx1262.DWELL_SECONDS == inspect.signature(mesh.Listener).parameters["dwell"].default == 30.0
 
 
 def test_without_the_cap_a_wardrive_is_as_it_was(tmp_path):
-    for cap in (None, FakeCap(lora.ABSENT), FakeCap(lora.CHECKING)):
+    for cap in (None, FakeCap(sx1262.ABSENT), FakeCap(sx1262.CHECKING)):
         wardrive = drive(tmp_path, cap)
         wardrive.start()
         assert wardrive.mesh is None and wardrive.status()["mesh"] is None and wardrive.status()["lora"] is None
@@ -747,46 +838,134 @@ def test_without_the_cap_a_wardrive_is_as_it_was(tmp_path):
     assert drive(tmp_path, FakeCap(), country="JP")._mesh_wanted() is False
     with pytest.raises(RuntimeError):
         Wardrive(dict(config.DEFAULTS, ble=False, adsb=False), Gps(FIX), root=tmp_path, adapters=[], ble=NoBle(),
-                 fleet=Fleet, clock=lambda: NOW, cap=FakeCap(lora.ABSENT)).start()
+                 fleet=Fleet, clock=lambda: NOW, cap=FakeCap(sx1262.ABSENT)).start()
 
 
 def test_a_cap_found_just_after_the_start_is_listened_to(tmp_path, monkeypatch):
     monkeypatch.setattr(engine, "UPKEEP_SECONDS", 0.01)
-    cap = FakeCap(lora.CHECKING)
+    cap = FakeCap(sx1262.CHECKING)
     wardrive = drive(tmp_path, cap)
     wardrive.start()
     assert wardrive.mesh is None
-    cap.state = lora.FOUND
+    cap.state = sx1262.FOUND
     wait_for(lambda: wardrive.mesh is not None)
     wardrive.stop()
     assert cap.the_radio.closed == 1
 
 
+def test_a_cap_plugged_in_during_a_wardrive_with_a_usb_gps_is_listened_to(tmp_path, monkeypatch):
+    monkeypatch.setattr(engine, "UPKEEP_SECONDS", 0.01)
+    cap = FakeCap(sx1262.ABSENT)
+    wardrive = drive(tmp_path, cap)
+    wardrive.start()
+    assert wardrive.mesh is None
+    wait_for(lambda: cap.looked_again >= 2)
+    cap.state = sx1262.FOUND
+    wait_for(lambda: wardrive.mesh is not None)
+    looked = cap.looked_again
+    time.sleep(0.05)
+    assert cap.looked_again == looked
+    wardrive.stop()
+    for mode in (True, False):
+        other = FakeCap(sx1262.ABSENT, FakeRadio(error=sx1262.ABSENT))
+        held = drive(tmp_path / str(mode), other, lora=mode)
+        held.start()
+        time.sleep(0.05)
+        held.stop()
+        assert other.looked_again == 0
+
+
 def test_on_waits_for_the_look_for_the_cap_before_it_listens(tmp_path, monkeypatch):
     monkeypatch.setattr(engine, "UPKEEP_SECONDS", 0.01)
-    cap = FakeCap(lora.CHECKING)
+    cap = FakeCap(sx1262.CHECKING)
     wardrive = drive(tmp_path, cap, lora=True)
     assert wardrive._mesh_wanted() is False
     wardrive.start()
     assert wardrive.mesh is None and cap.the_radio.opened == []
-    cap.state = lora.FOUND
+    cap.state = sx1262.FOUND
     wait_for(lambda: wardrive.mesh is not None)
     wardrive.stop()
     alone = Wardrive(dict(config.DEFAULTS, ble=False, adsb=False, lora=True), Gps(FIX), root=tmp_path / "alone",
-                     adapters=[], ble=NoBle(), fleet=Fleet, clock=lambda: NOW, cap=FakeCap(lora.CHECKING))
+                     adapters=[], ble=NoBle(), fleet=Fleet, clock=lambda: NOW, cap=FakeCap(sx1262.CHECKING))
     alone.start()
     assert alone.state == "running" and alone.mesh is None
     alone.stop()
 
 
 def test_on_without_a_cap_says_why_and_tries_again(tmp_path):
-    cap = FakeCap(lora.ABSENT, FakeRadio(error=lora.ABSENT))
+    cap = FakeCap(sx1262.ABSENT, FakeRadio(error=sx1262.ABSENT))
     wardrive = drive(tmp_path, cap, lora=True)
     wardrive.start()
     wait_for(lambda: wardrive.status()["lora"]["state"] == mesh.FAILED)
-    assert wardrive.status()["lora"]["detail"] == lora.WORDS[lora.ABSENT]
+    assert wardrive.status()["lora"]["detail"] == sx1262.WORDS[sx1262.ABSENT]
     wardrive.stop()
     assert wardrive.mesh_path is None
+
+
+def test_a_cap_pulled_off_mid_drive_is_noticed_and_listened_to_again_once_it_is_back(tmp_path, monkeypatch):
+    monkeypatch.setattr(mesh, "REPLUG_SECONDS", 0.05)
+    monkeypatch.setattr(mesh, "ALIVE_SECONDS", 0.0)
+    radio, told = FakeRadio(), []
+    listener = mesh.Listener(tmp_path, Gps(FIX), lambda: radio, US, clock=lambda: NOW)
+    listener.presence = told.append
+    listener.start(NOW)
+    try:
+        wait_for(lambda: listener.state == mesh.LISTENING)
+        radio.alive_error = sx1262.ABSENT
+        wait_for(lambda: listener.state == mesh.REMOVED)
+        assert listener.status()["detail"] == mesh.WORDS[mesh.REMOVED] and listener.status()["reason"] == ""
+        radio.alive_error, radio.error = None, sx1262.ABSENT
+        time.sleep(0.2)
+        assert listener.state == mesh.REMOVED and told == [False]
+        radio.error = None
+        wait_for(lambda: listener.state == mesh.LISTENING)
+        assert told == [False, True] and len(radio.opened) >= 2 and radio.closed >= 1
+    finally:
+        listener.stop()
+
+
+def test_a_radio_that_never_answered_still_says_why_and_tries_again_later(tmp_path):
+    radio = FakeRadio(error=sx1262.BUSY_ELSEWHERE)
+    listener = mesh.Listener(tmp_path, Gps(FIX), lambda: radio, US, clock=lambda: NOW, retry=0.05)
+    listener.start(NOW)
+    try:
+        wait_for(lambda: listener.state == mesh.FAILED)
+        assert listener.status()["reason"] == sx1262.BUSY_ELSEWHERE
+        radio.error = None
+        wait_for(lambda: listener.state == mesh.LISTENING)
+    finally:
+        listener.stop()
+
+
+def test_a_cap_pulled_off_mid_wardrive_is_known_to_the_app_and_comes_back(tmp_path, monkeypatch):
+    monkeypatch.setattr(mesh, "REPLUG_SECONDS", 0.05)
+    monkeypatch.setattr(mesh, "ALIVE_SECONDS", 0.0)
+    cap = FakeCap()
+    wardrive = drive(tmp_path, cap)
+    wardrive.start()
+    try:
+        wait_for(lambda: wardrive.status()["lora"]["state"] == mesh.LISTENING)
+        cap.the_radio.alive_error = sx1262.ABSENT
+        wait_for(lambda: cap.state == sx1262.ABSENT)
+        assert wardrive.status()["lora"]["state"] == mesh.REMOVED
+        cap.the_radio.alive_error = None
+        wait_for(lambda: cap.state == sx1262.FOUND)
+        assert wardrive.status()["lora"]["state"] == mesh.LISTENING and cap.looked_again == 0
+    finally:
+        wardrive.stop()
+
+
+def test_the_radio_says_it_is_gone_when_the_cap_stops_answering(monkeypatch, tmp_path):
+    chip = Chip(monkeypatch, tmp_path)
+    radio = chip.radio().open(US[0])
+    try:
+        assert radio.alive() is True
+        chip.transfer = lambda data: [0] * len(data)
+        with pytest.raises(sx1262.RadioError) as raised:
+            radio.alive()
+        assert str(raised.value) == sx1262.ABSENT
+    finally:
+        radio.close()
 
 
 @needs_crypto

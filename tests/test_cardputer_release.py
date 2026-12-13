@@ -353,3 +353,31 @@ def test_new_and_older_cardputer_releases_get_the_same_banner(tmp_path):
     failed, output, state = banner_run(tmp_path / "older", "v9.9.8", {"v9.9.8": cardputer()})
     assert failed is None, output
     assert new == state["releases"]["v9.9.8"]["notes"].splitlines()[0] == BANNER
+
+
+@needs_tools
+def test_a_release_is_never_made_on_a_tag_that_points_at_another_commit(tmp_path):
+    origin, work = tmp_path / "origin.git", tmp_path / "work"
+    for args in (["init", "-q", "--bare", str(origin)], ["init", "-q", str(work)]):
+        subprocess.run(["git", *args], check=True)
+    git = ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"]
+    subprocess.run(git + ["commit", "-q", "--allow-empty", "-m", "tagged"], cwd=work, check=True)
+    subprocess.run(git + ["push", "-q", str(origin), "HEAD:refs/tags/v9.9.9"], cwd=work, check=True,
+                   capture_output=True)
+    subprocess.run(git + ["commit", "-q", "--allow-empty", "-m", "later"], cwd=work, check=True)
+    subprocess.run(git + ["remote", "add", "origin", str(origin)], cwd=work, check=True)
+    (work / "build").mkdir()
+    (work / "build" / "notes.md").write_text(BANNER + "\n\n" + OLD + "\n")
+    env, state = fake_gh(tmp_path, {}, "v9.9.8")
+    env.update(TAG="v9.9.9", VERSION="9.9.9")
+    result = bash(step("release.yml", "release", "Publish the Cardputer package"), work, env)
+    assert result.returncode != 0 and "v9.9.9 already exists on another commit" in result.stdout
+    assert not [call for call in json.loads(state.read_text())["calls"] if call[:2] != ["release", "view"]]
+
+
+def test_the_debian_13_checks_use_the_pillow_and_numpy_of_debian_13():
+    pins = {"pillow==11.1.0", "numpy==2.2.4"}
+    matrix = workflow("ci.yml")["jobs"]["test"]["strategy"]["matrix"]["include"]
+    assert set(next(entry for entry in matrix if entry["python"] == "3.13")["packages"].split()) == pins
+    assert pins <= set(step("release.yml", "release", "Install test dependencies").split())
+    assert pins <= set(step("release-pi.yml", "release", "Test the app and build the Pi package").split())

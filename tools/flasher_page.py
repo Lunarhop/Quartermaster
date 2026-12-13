@@ -16,7 +16,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from quartermaster import flasher  # noqa: E402
+from quartermaster.nodes import flasher
 
 OUT = ROOT / "docs" / "flasher"
 LOGO = ROOT / "assets" / "brand" / "quartermaster-logo.svg"
@@ -108,7 +108,7 @@ or in Chrome on Android.</p>
 <p class="wait warn">No button? Check the internet connection and load this page again.</p>
 <noscript><p class="warn">Flashing needs JavaScript. Turn it on and load this page again.</p></noscript>
 <p>For a new board, or one that runs something else. First install always clears the node's light, country and
-hub. Its name stays in Quartermaster. When it asks to erase the board, say yes, so nothing old is left behind.</p>
+hub. A hub also forgets its wireless nodes, so they have to be added again. Its name stays in Quartermaster. When it asks to erase the board, say yes, so nothing old is left behind.</p>
 </div>
 
 <div class="card">
@@ -165,7 +165,8 @@ cannot flash, open the page in Chrome or Edge.</p>
 
 <h2>Flash from Quartermaster instead</h2>
 <p>Quartermaster comes with this firmware too. Plug the board into the CardputerZero and open
-<strong>Settings &gt; Flash a node</strong>. It can also update the nodes you have added.</p>
+<strong>Node &gt; Flash a node</strong>. It can also update the nodes you have added. In versions before 1.4.10 it is
+<strong>Settings &gt; Flash a node</strong>.</p>
 
 <footer>
 <p>Quartermaster Node firmware $version for the ESP32-C5, C3, C6 and S3. Flashing by

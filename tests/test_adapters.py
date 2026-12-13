@@ -2,7 +2,7 @@ import importlib.util
 from pathlib import Path
 import re
 
-from quartermaster import hardware
+from quartermaster.system import hardware
 from quartermaster.ui import app as app_module, gfx, screens
 from tests.fakes import NO_FIX, Hardware
 from tests.test_ui import make_app, press, screen_text
@@ -118,8 +118,8 @@ def test_each_reason_an_adapter_does_not_start_is_told_apart(tmp_path):
     no_driver = why(item("0bda:c832"), where)
     assert (no_driver["why"], no_driver["needs"]) == (hardware.NO_DRIVER, "6.19")
     assert why(item("0bda:8912"), where)["needs"] == "7.2"
-    assert why(item("37ad:0103"), where)["needs"] == "7.0"
-    assert why(item("37ad:0103"), dict(where, release="6.19.2"))["needs"] == "7.0"
+    assert why(item("37ad:0103"), where)["needs"] == "7.1"
+    assert why(item("37ad:0103"), dict(where, release="6.19.2"))["needs"] == "7.1"
     assert why(item("0bda:c832"), dict(where, release="6.19.2"))["why"] != hardware.NO_DRIVER
     assert why(item("2c4e:0128"), where)["why"] == hardware.TOO_NEW
     unknown = why(item("1234:5678"), where)
@@ -145,9 +145,20 @@ def test_each_reason_an_adapter_does_not_start_is_told_apart(tmp_path):
     assert why(item("0e8d:7961"), where)["why"] == hardware.POWER
 
 
-def test_without_the_module_list_only_the_kernel_version_decides_there_is_no_driver(tmp_path):
+def test_each_realtek_usb_id_names_the_linux_that_brought_it(tmp_path):
+    where = system(tmp_path)
+    for usb_id, needs in (("2001:332c", "6.19"), ("2001:3323", "7.0"), ("28de:2432", "7.0"), ("056e:4024", "7.1"),
+                          ("2c7c:8206", "7.2"), ("0db0:da0e", "7.2"), ("0b05:1d84", "7.4"), ("37ad:0106", "7.4")):
+        assert why(item(usb_id), where)["needs"] == needs, usb_id
+    assert [hardware.USB_CHIPS[usb_id] for usb_id in ("0b05:1cb6", "35bc:0101", "3625:010a")] == [
+        "rtl8852bu", "rtl8852cu", "rtl8922au"]
+    assert why(item("0b05:1cb6"), where)["why"] == hardware.TOO_NEW
+
+
+def test_a_missing_driver_index_does_not_rule_out_a_realtek_backport(tmp_path):
     where = dict(system(tmp_path), modules=tmp_path / "nowhere")
-    assert why(item("0bda:c832"), where)["why"] == hardware.NO_DRIVER
+    result = why(item("0bda:c832"), where)
+    assert (result["why"], result["needs"]) == (hardware.UNKNOWN_DRIVER, "6.19")
     assert why(item("0bda:b832"), where)["why"] == hardware.FIRMWARE
     assert why(item("1234:5678"), where)["why"] == hardware.STALLED
 
@@ -170,6 +181,46 @@ def test_firmware_is_found_in_updates_or_the_standard_directory(tmp_path):
         assert hardware.has_firmware("ath9k_htc/" + name, tmp_path)
 
 
+def test_rtw89_backports_and_missing_product_ids_on_the_running_kernel(tmp_path):
+    where = system(tmp_path, aliases=[("0bda:c832", "rtw89_8852cu")], firmware=["rtw89/rtw8852c_fw.bin.zst"])
+    tx50u = item("37ad:0103")
+    result = why(tx50u, where)
+    assert (result["why"], result["needs"]) == (hardware.NO_USB_ID, "7.1")
+    index = where["modules"] / PI / "modules.alias"
+    replacement = index.with_suffix(".new")
+    replacement.write_bytes(index.read_bytes() + b"alias usb:v37ADp0103d*dc*dsc*dp*icFFiscFFipFFin* rtw89_8852cu_git\n")
+    replacement.replace(index)
+    assert hardware.usb_driver("37ad:0103", where["modules"], PI) == "rtw89_8852cu_git"
+    assert hardware.DRIVER_CHIPSETS["rtw89_8852cu_git"] == hardware.DRIVER_CHIPSETS["rtw89_8852cu"]
+    assert why(tx50u, where)["why"] == hardware.STALLED
+    index.unlink()
+    assert why(tx50u, where)["why"] == hardware.UNKNOWN_DRIVER
+    assert why(dict(tx50u, bound=["rtl8852cu"]), where)["why"] == hardware.STALLED
+
+
+def test_new_kernel_can_omit_a_realtek_usb_driver_and_a_vendor_driver_can_embed_firmware(tmp_path):
+    where = system(tmp_path)
+    release = "7.2.1"
+    (where["modules"] / PI).rename(where["modules"] / release)
+    where["release"] = release
+    for usb_id in ("0b05:1997", "37ad:0103", "0b05:1bcf"):
+        result = why(item(usb_id), where)
+        assert (result["why"], result["needs"]) == (hardware.NO_DRIVER, "")
+    assert why(item("0b05:1997", bound=["rtl8852au"]), where)["why"] == hardware.STALLED
+    assert why(item("0b05:1997", bound=["rtw89_8852au"]), where)["why"] == hardware.FIRMWARE
+    assert why(item("0b05:1bcf", bound=["rtw89_8922au_git"]), where)["why"] == hardware.FIRMWARE
+
+
+def test_builtin_realtek_driver_alias_is_recognized_without_a_loadable_module(tmp_path):
+    where = system(tmp_path)
+    root = where["modules"] / PI
+    (root / "modules.alias").unlink()
+    (root / "modules.builtin.modinfo").write_bytes(
+        b"rtw89_8852au.license=GPL\x00rtw89_8852au.alias=usb:v0B05p1997d*dc*dsc*dp*icFFiscFFipFFin*\x00")
+    assert hardware.usb_driver("0b05:1997", where["modules"], PI) == "rtw89_8852au"
+    assert hardware.usb_driver("37ad:0103", where["modules"], PI) is None
+
+
 def test_every_reason_fits_on_its_card():
     canvas = gfx.Canvas()
     room = gfx.W - 57
@@ -177,6 +228,8 @@ def test_every_reason_fits_on_its_card():
                dict(why=hardware.FIRMWARE, package=""), dict(why=hardware.NO_DRIVER, needs="7.0"),
                dict(why=hardware.STALLED), dict(why=hardware.NO_DRIVER), dict(why=hardware.NO_DRIVER, needs="6.19")]
     reasons += [dict(why=hardware.FIRMWARE, package=chip[3]) for chip in hardware.CHIPS.values() if chip[3]]
+    reasons += [dict(why=reason, chip="rtl8852cu", needs="6.19") for reason in
+                (hardware.NO_DRIVER, hardware.UNKNOWN_DRIVER, hardware.NO_USB_ID)]
     for reason in reasons:
         title, detail = hardware.stall_words(dict(reason, label="RTL8852CU adapter"))
         assert canvas.text_width(detail, gfx.font("ui", 8)) <= room, detail
@@ -193,12 +246,14 @@ def test_the_hardware_screen_says_why_an_adapter_does_not_start(tmp_path, drawn)
     press(app, "H")
     assert isinstance(app.screen, screens.Hardware)
     text = screen_text(app, drawn)
-    assert "RTL8852CU adapter" in text and "No driver for it here. It needs Linux 6.19." in text
+    assert "RTL8852CU adapter" in text and "No USB driver listed. Mainline since Linux 6.19." in text
     assert "Wi-Fi adapter in setup mode" in text and "Replug it." in text
 
 
 def test_the_reason_is_worked_out_once_each_time_an_adapter_is_plugged_in(monkeypatch):
     calls, plugged = [], [dict(item("0bda:c832"), plugged="7")]
+    index = [1]
+    monkeypatch.setattr(hardware, "module_index_state", lambda: tuple(index))
     monkeypatch.setattr(app_module.power, "battery", lambda: None)
     for name in ("wifi_adapters", "bluetooth_adapters", "gps_candidates", "rtl_sdr_dongles"):
         monkeypatch.setattr(hardware, name, lambda: [])
@@ -214,12 +269,18 @@ def test_the_reason_is_worked_out_once_each_time_an_adapter_is_plugged_in(monkey
         clock[0] += app_module.STALL_SECONDS
         watch.refresh()
     assert calls == ["7"] and watch.stalled[0]["why"] == "x"
+    index[0] += 1
+    watch.refresh()
+    assert calls == ["7", "7"]
+    plugged[0]["bound"] = ["rtw89_8852cu"]
+    watch.refresh()
+    assert calls == ["7", "7", "7"]
     plugged[0]["plugged"] = "8"
     watch.refresh()
-    assert calls == ["7"] and watch.stalled == []
+    assert calls == ["7", "7", "7"] and watch.stalled == []
     clock[0] += app_module.STALL_SECONDS
     watch.refresh()
-    assert calls == ["7", "8"]
+    assert calls == ["7", "7", "7", "8"]
     plugged.clear()
     watch.refresh()
     assert watch.stalled == [] and watch._why == {}

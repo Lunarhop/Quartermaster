@@ -41,12 +41,15 @@ Then open **Quartermaster** from the launcher.
 | Message | What it means |
 | --- | --- |
 | "X is ready. Open the AppStore and press 7 to update it." | The AppStore has a newer version. |
+| "X is ready. Open the Store, press R to refresh, then 7 to update." | The same on Gh0st OS. Its Store lists a new version only after a refresh. |
 | "X is on GitHub. It reaches the AppStore after review." | Only GitHub has it so far. Use the one command above, or wait. |
 | "You have the latest version (X)." | Nothing to do. |
 | "Could not check. Is Wi-Fi connected?" | The Cardputer is not online. |
 | "Could not check. Try again later." | A site did not answer properly. |
 
 Press **OK** on that screen to check again.
+
+When a newer Quartermaster is installed while the old one is still open, for example frozen in the background on Gh0st OS or running on a Pi while you install the new package, it saves your work and starts the new version by itself, and says "Updated from X to Y." During a wardrive, Recon, a flash or node mode it waits: it says "Quartermaster X is installed. It starts when you stop." and restarts once you stop.
 
 ## Removing Quartermaster
 
@@ -60,15 +63,15 @@ Your logs and settings stay where they are. See [Files and logs](files.md).
 
 The AppStore and the one command above are only for the CardputerZero. The command always fetches the CardputerZero package from the release with GitHub's **Latest** badge, so do not run it on a Pi.
 
-The DIY version comes from the Raspberry Pi releases on GitHub. Their tags start with `pi-v` and their names end in "for Raspberry Pi". They never have the **Latest** badge. A new Pi release is marked **Pre-release** until it has been tested. The release [Quartermaster 1.3.0 DIY for Raspberry Pi](https://github.com/valleytechsolutions/Quartermaster/releases/tag/pi-v1.3.0) has:
+The DIY version comes from the Raspberry Pi releases on GitHub. Their tags start with `pi-v` and their names end in "for Raspberry Pi". They never have the **Latest** badge. A new Pi release is marked **Pre-release** until it has been tested. The release [Quartermaster 1.5.3 DIY for Raspberry Pi](https://github.com/valleytechsolutions/Quartermaster/releases/tag/pi-v1.5.3) has:
 
-- a ready SD card image for each HAT: `quartermaster-pi-1.3.0-waveshare-1.44inch-lcd-hat.img.xz` and `quartermaster-pi-1.3.0-waveshare-1.3inch-lcd-hat.img.xz`,
+- a ready SD card image for each HAT: `quartermaster-pi-1.5.3-waveshare-1.44inch-lcd-hat.img.xz` and `quartermaster-pi-1.5.3-waveshare-1.3inch-lcd-hat.img.xz`,
 - `quartermaster.rpi-imager-manifest`, a small file that opens Raspberry Pi Imager with both images in its list,
-- the Pi package `quartermaster-pi_1.3.0_all.deb` and its checksums, for a card you already use.
+- the Pi package `quartermaster-pi_1.5.3_all.deb` and its checksums, for a card you already use.
 
 ### Flash a ready image (easiest)
 
-Flash the image for your HAT with Raspberry Pi Imager. In Imager's list, choose "Quartermaster 1.3.0 for the Waveshare 1.44inch LCD HAT (128×128)" or "Quartermaster 1.3.0 for the Waveshare 1.3inch LCD HAT (240×240)". The [DIY guide](../diy.md#easiest-way-flash-a-ready-image) has every step.
+Flash the image for your HAT with Raspberry Pi Imager. In Imager's list, choose "Quartermaster 1.5.3 for the Waveshare 1.44inch LCD HAT (128×128)" or "Quartermaster 1.5.3 for the Waveshare 1.3inch LCD HAT (240×240)". The [DIY guide](../diy.md#easiest-way-flash-a-ready-image) has every step.
 
 - The Pi starts Quartermaster by itself. The first start takes a few minutes, and the Pi may restart once. You do not need to restart it yourself.
 - The image logs in as user `pi` with password `pi`, and SSH is on. From a computer on the same network, type `ssh pi@quartermaster.local`. A user set in Raspberry Pi Imager replaces this login.
@@ -93,7 +96,7 @@ Press **OK** on that screen to check again.
 
 To update, install the new Pi package, or flash the newest image. **Updating** and **Flashing the newest image** under [Good to know](../diy.md#good-to-know) in the DIY guide show both ways. Flashing erases the card, and your settings and upload keys go with it. Before you flash, copy the `logs`, `recon` and `aircraft` folders to your computer, as the DIY guide shows.
 
-To see which version runs on your Pi, open **About**.
+To see which version runs on your Pi, open **About**. It is the last setting: open **Settings**, move the joystick up once to go round to it, and press **OK**.
 
 | Waveshare 1.44inch LCD HAT | Waveshare 1.3inch LCD HAT |
 | --- | --- |

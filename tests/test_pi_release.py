@@ -92,18 +92,23 @@ def test_the_notes_say_which_version_they_are_for_and_show_each_hat_with_its_ima
 
 @needs_git
 @pytest.mark.parametrize("tag, all_folders", [("pi-v1.2.8", False), ("pi-v1.2.9", True), ("pi-v1.2.10", True),
-                                              ("pi-v1.10.0", True), ("pi-v2.0.0", True), ("pi-v0.9.9", False)])
+                                              ("pi-v1.4.23", True), ("pi-v1.5.0", "listen"), ("pi-v1.10.0", "listen"),
+                                              ("pi-v2.0.0", "listen"), ("pi-v0.9.9", False)])
 def test_the_notes_name_the_folders_that_the_image_of_their_version_lets_the_login_read(ref, tag, all_folders):
     text = pi_release_notes.notes("o/r", tag, ref)
     line = next(line for line in text.splitlines() if line.startswith("- Saved drives are in "))
-    if all_folders:
+    if all_folders == "listen":
+        assert line == ("- Saved drives are in `~/quartermaster/logs`, Recon and Drive Alert logs in"
+                        " `~/quartermaster/recon`, aircraft captures in `~/quartermaster/aircraft` and Listen recordings"
+                        " in `~/quartermaster/listen`.")
+    elif all_folders:
         assert line == ("- Saved drives are in `~/quartermaster/logs`, Recon and Drive Alert logs in"
                         " `~/quartermaster/recon` and aircraft captures in `~/quartermaster/aircraft`.")
     else:
         assert line == "- Saved drives are in `~/quartermaster/logs`."
-    assert "log_folders=(logs recon aircraft)" in (ROOT / "tools" / "build_image.sh").read_text()
+    assert "log_folders=(logs recon aircraft listen)" in (ROOT / "tools" / "build_image.sh").read_text()
     version = json.loads((ROOT / "app-builder.json").read_text())["version"]
-    assert tuple(int(part) for part in version.split(".")) >= pi_release_notes.ALL_FOLDERS_FROM
+    assert tuple(int(part) for part in version.split(".")) >= pi_release_notes.LISTEN_FROM
 
 
 def anchor(heading):

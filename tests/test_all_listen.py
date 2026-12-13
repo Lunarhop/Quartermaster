@@ -2,8 +2,9 @@ import random
 
 import pytest
 
-from quartermaster import config, deepscan, planner, powerguard, radio_helper
-from quartermaster.engine import Wardrive
+from quartermaster.modes.engine import Wardrive
+from quartermaster.radio import deepscan, helper_client, planner
+from quartermaster.system import config, hardware, powerguard
 from quartermaster.ui import gfx
 from tests.fakes import Fleet, Gps, NoBle, networks
 from tests.test_core import FIX, NOW
@@ -48,7 +49,7 @@ class MultiClient(FakeClient):
     def request(self, cmd, timeout=None, **args):
         self.requests.append((cmd, args))
         if cmd in self.fail:
-            raise radio_helper.HelperError("%s failed" % cmd)
+            raise helper_client.HelperError("%s failed" % cmd)
         if cmd == "adapters":
             return {"ok": True, "adapters": [
                 {"interface": a["interface"], "usb": a["external"], "connected": a.get("connected", False),
@@ -56,7 +57,7 @@ class MultiClient(FakeClient):
                 for a in self.adapters]}
         if cmd == "monitor_start":
             if args["iface"] in self.refuse_start:
-                raise radio_helper.HelperError("monitor mode failed")
+                raise helper_client.HelperError("monitor mode failed")
             vif = "qmmon%d" % self.next_vif
             self.next_vif += 1
             self.live[vif] = args["iface"]
@@ -487,6 +488,21 @@ def test_an_adapter_that_dropped_out_is_reset_three_times_further_apart_then_nee
     assert state["tries"] == 0 and not state["needs_power"] and not state["possible"]
 
 
+def test_the_needs_power_notice_never_cuts_a_word(tmp_path):
+    clock = Clock()
+    stalled_rig(tmp_path)
+    for label, words in ((hardware.USB_ADAPTERS["0e8d:7961"], "MT7921AU tri-band needs power"),
+                         ("MT7925 tri-band Wi-Fi 7", "MT7925 tri-band Wi-Fi 7 needs power")):
+        guard = guard_for(tmp_path, clock)
+        guard.start([ALFA, usb("wlan3", ["2.4", "5", "6"]), BUILTIN])
+        item = {"usb_id": "0e8d:7961", "label": label, "port": "1-1.3", "disc": False}
+        for _ in range(120):
+            guard.revive_stalled(lambda port: True, [item])
+            clock.tick(2.0)
+        assert guard.status()["revive"]["1-1.3"]["tries"] == powerguard.RESET_TRIES
+        assert guard.notice["text"] == words
+
+
 def test_the_wardrive_resets_through_the_helper_and_says_so_when_there_is_none(tmp_path):
     client = MultiClient([ALFA, AC1200, BUILTIN])
     drive = Wardrive({"deep_scan": True, "drive_alerts": False}, Gps(FIX), root=tmp_path,
@@ -650,7 +666,7 @@ def test_the_reset_ids_match_the_udev_rule_and_only_the_helper_gets_the_device_n
     rules = (PACKAGING / "70-quartermaster.rules").read_text()
     granted = set()
     for line in rules.splitlines():
-        if "GROUP=" in line:
+        if "GROUP=" in line and 'ATTR{idVendor}=="1a86", ATTR{idProduct}=="5512"' not in line:
             assert 'GROUP="quartermaster-usbreset"' in line and 'MODE="0664"' in line
             assert "RUN" not in line and "PROGRAM" not in line and "IMPORT" not in line
             vendor = line.split('ATTR{idVendor}=="')[1][:4]
@@ -662,7 +678,9 @@ def test_the_reset_ids_match_the_udev_rule_and_only_the_helper_gets_the_device_n
     assert service["DeviceAllow"] == ["char-usb_device rw"] and service["PrivateDevices"] == ["yes"]
     postinst = (PACKAGING / "postinst").read_text()
     assert "addgroup --system quartermaster-usbreset" in postinst
-    assert "quartermaster-usbreset" not in postinst.split("for grp in")[1].split("; do")[0]
+    granted = [line.split('"')[1] for line in postinst.splitlines() if line.lstrip().startswith('wanted="')]
+    assert len(granted) == 2 and not any("quartermaster-usbreset" in groups for groups in granted)
+    assert "for grp in $wanted; do" in postinst
 
 
 def test_the_hardware_and_wardrive_screens_show_every_listener_and_the_usb_line(tmp_path, drawn):
@@ -777,7 +795,7 @@ def test_an_adapter_plugged_in_mid_drive_listens_only_on_the_channels_its_phy_al
             if cmd == "hop_plan" and client.live.get(args["vif"]) == "wlan5":
                 bad = [step[0] for step in args["plan"] if step[0] not in narrow]
                 if bad:
-                    raise radio_helper.HelperError("frequency %d not allowed" % bad[0])
+                    raise helper_client.HelperError("frequency %d not allowed" % bad[0])
             return reply
         client.request = request
         client.adapters = adapters + [late]

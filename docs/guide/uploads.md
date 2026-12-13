@@ -12,7 +12,7 @@ Quartermaster can send your logs to three sites by itself: **WiGLE**, **WDGWars*
 
 ## Getting your keys
 
-Each site gives you a key on its own website. Quartermaster never asks for your password.
+Each site gives you a key on its own website. Uploads never need your password. Only [Stats](stats.md) asks for one, once, to sign in to your Wardrift account. The password is never saved.
 
 | Site | Where to find the key |
 | --- | --- |
@@ -20,10 +20,22 @@ Each site gives you a key on its own website. Quartermaster never asks for your 
 | [WDGWars](https://wdgwars.pl) | Profile, then **Generate API key**. |
 | [Wardrift](https://wardrift.net) | Dashboard, then **API Keys**. Create a key for a wardriving device. |
 
+## Where Keys is
+
+**Keys** is in **Settings**, the line above **About**. From the menu, press **S**, then move up twice with **F**. The list goes round to its end, so the second step lands on **Keys**. Press **OK**. The line shows how many of the 3 sites have a key, such as "2 of 3 set".
+
+<p align="center">
+  <img src="../screens/settings-keys.png" width="320" alt="The end of Settings: Check for updates, then Keys with 2 of 3 set, then About">
+</p>
+
+Two screens have a shortcut. **K** opens Keys from the summary of a wardrive and from the upload sites of Logs.
+
+In versions before 1.4.17, Keys is a tile on the menu, with the key **K**. Its place on the menu now belongs to [Stats](stats.md).
+
 ## Entering keys from your phone or computer (easiest)
 
 1. Join the Cardputer to Wi-Fi in the CardputerZero settings. Your phone or computer must be on the **same** Wi-Fi.
-2. On the menu, press **K**, then **OK** on the first row, "Set up from a phone or PC".
+2. Open **Settings > Keys**, then press **OK** on the first row, "Set up from a phone or PC".
 3. Scan the QR code with your phone. The link in the code already holds the PIN, so the page fills it in by itself.
 4. Or type the address on the screen into a browser. Then enter the 6-digit PIN shown on the Cardputer.
 5. Paste your keys and press **Save keys**. The Cardputer says "Keys saved from the setup page".
@@ -33,13 +45,14 @@ The page only exists while that screen is open. It closes when you leave the scr
 The page also lets you:
 
 - download your Wi-Fi and Bluetooth logs (tap a log),
-- paste a list of networks to leave out of your logs (the same list as **Settings > Ignored networks**).
+- paste a list of networks to leave out of your logs (the same list as **Settings > Ignored networks**),
+- add your own MP3 or WAV alert sounds, or delete them (see [Your own sounds](alerts.md#your-own-sounds)).
 
 The page uses plain HTTP on your local network, protected by the PIN. Only open it on a network you trust.
 
 ## Entering keys on the Cardputer
 
-On the menu press **K**, pick a key and press **OK**, then type it. In a text box, **Sym** and a key type the symbol printed on that key, and **Tab** opens a list of every symbol.
+Open **Settings > Keys**, pick a key and press **OK**, then type it. In a text box, **Sym** and a key type the symbol printed on that key, and **Tab** opens a list of every symbol.
 
 | Key on the Keys screen | What it does |
 | --- | --- |
@@ -53,25 +66,40 @@ Keys are stored on the Cardputer in a file only your user can read.
 
 ## When logs are sent
 
-With **Settings > Send logs** on **Automatic** (the default), finished logs are sent whenever the Cardputer is online. A wardrive's log is sent once you stop the wardrive, never while it is still being written. With **Only when asked**, press **U** on the Logs screen or **OK** on the Uploads screen.
+With **Settings > Send logs** on **Automatic** (the default), finished logs are sent whenever the Cardputer is online. A wardrive's log is sent once you stop the wardrive, never while it is still being written. On a very long drive the log is split into parts of 8 MB, and a finished part may be sent while you still drive. With **Only when asked**, press **U** on the Logs screen or on the summary of a wardrive.
 
 If a site cannot be reached, Quartermaster tries again later, waiting longer each time (1, 2, 5, 10 and 15 minutes).
 
-## The Uploads screen
+## Joining your home Wi-Fi
 
-Press **U** on the menu. The top line says how things stand, for example "Every log has been sent", "2 uploads waiting" or "Add a key to start uploading". Each site shows:
+Logs upload over whatever network the built-in Wi-Fi has joined. To join one, open **Settings > Home Wi-Fi**. The list shows the networks heard, strongest first, then the saved ones that are out of range, then **Add a hidden network**.
+
+- **OK** on a network asks for its password and joins it. **Peek** in the text box shows what you typed. A saved network joins with its saved password.
+- **D** forgets a network that Quartermaster saved. Networks saved elsewhere, such as in the CardputerZero settings or Raspberry Pi Imager, are left alone.
+- Once it joins, Quartermaster offers to add the network to **Ignored networks**, so your home network is never logged or uploaded.
+- Uploads start as soon as it joins. Saved networks join by themselves later, as before.
+- Joining never runs during a wardrive, and only the built-in Wi-Fi is used. USB adapters keep scanning.
+- WPA2 and WPA3 personal networks and open networks can be joined. Enterprise networks cannot.
+
+## Uploads on the Logs screen
+
+Press **L** on the menu. The line over the list of logs says how the uploads stand, for example "Every log has been sent", "2 uploads waiting" or "Add a key to start uploading". On the right it says **Automatic** or **Manual**, as **Settings > Send logs** is set. **U** uploads now.
+
+Press **S** for **Sites**. Each site shows:
 
 - **NO KEY**, **KEY SAVED** or **KEY REFUSED**,
 - how many files were sent, are waiting, or were refused,
 - the last thing that happened.
 
-| Key | What it does |
+| Key on Sites | What it does |
 | --- | --- |
 | **OK** | Upload now |
 | **T** | Test your keys |
 | **K** | Go to Keys |
 
 Open a log on the Logs screen to see what each site did with it, and press **U** to send it again.
+
+Up to 1.4.23, Uploads was a screen of its own, with the tile **Uploads** and the key **U** on the menu. Everything it showed is now on the Logs screen and its Sites.
 
 ## Common upload messages
 
@@ -88,13 +116,15 @@ Open a log on the Logs screen to see what each site did with it, and press **U**
 
 ## On a DIY Raspberry Pi
 
-**Wi-Fi.** The Pi uses the Wi-Fi network you entered in Raspberry Pi Imager. To join another network, [log in to the Pi](../diy.md#log-in) and run `sudo nmtui`. A Zero W, Zero 2 W or 3B can only join a 2.4 GHz network.
+**Wi-Fi.** The Pi uses the Wi-Fi network you entered in Raspberry Pi Imager. To join another network, open **Settings > Home Wi-Fi** (see [Joining your home Wi-Fi](#joining-your-home-wi-fi)). On a Pi set up by hand without the ready image, [log in to the Pi](../diy.md#log-in) and run `sudo nmtui` instead. A Zero W, Zero 2 W or 3B can only join a 2.4 GHz network.
 
-**Entering keys from your phone or computer.** Open **Keys** and press **OK** on **Phone / PC setup**. The screen shows the QR code with the PIN under it. To see the address to type into a browser, press **K3** and choose **Address and PIN**. While the Pi is not on a network, the screen says "Connect the Pi and phone to the same network." **K2** closes the screen, and the page closes with it. While the address and PIN show, the first **K2** goes back to the QR code, so press **K2** twice.
+**Where Keys is.** Open **Settings**, move the joystick up twice to **Keys** and press **OK**. On the **Sites** screen of Logs, **K3** offers **Keys** too.
 
-**Entering keys on the Pi.** Move to a key and press **OK**. Then press **K3** for the keyboard on the screen, or type on a USB keyboard. What you type shows as dots. See [Typing in a text box on a Pi](wardrive.md#typing-in-a-text-box-on-a-pi). On a key, **K3** offers **Test** and **Remove**. The list does not show which keys are saved. To see that, press **K3** and choose **Pan details**.
+**Entering keys from your phone or computer.** Open **Settings > Keys** and press **OK** on **Phone / PC setup**. The screen shows the QR code with the PIN under it. To see the address to type into a browser, hold **K3** and choose **Address and PIN**. While the Pi is not on a network, the screen says "Connect the Pi and phone to the same network." **K2** closes the screen, and the page closes with it. While the address and PIN show, the first **K2** goes back to the QR code, so press **K2** twice.
 
-**The Uploads screen** shows the CardputerZero layout. **OK** uploads now, and **K3** offers **Test keys** and **Keys**.
+**Entering keys on the Pi.** Move to a key and press **OK**. Then hold **K3** for the keyboard on the screen, or type on a USB keyboard. What you type shows as dots. See [Typing in a text box on a Pi](wardrive.md#typing-in-a-text-box-on-a-pi). On a key, **K3** offers **Test** and **Remove**. Under the list you see whether that key is saved, and what its last test said.
+
+**Uploads on the Logs screen.** On Logs, **K3** offers **Upload now** and **Sites**. The Sites screen shows the CardputerZero layout. **OK** uploads now, and **K3** offers **Test keys** and **Keys**.
 
 **Where the keys are kept.** A ready SD card image keeps them in another folder. See [Files and logs](files.md#on-a-diy-raspberry-pi).
 

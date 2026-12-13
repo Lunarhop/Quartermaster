@@ -21,6 +21,9 @@ An adapter that is plugged in but has not started after 10 seconds gets a line w
 | Message | What to do |
 | --- | --- |
 | Wi-Fi adapter in setup mode. It shows as a driver disc. Replug it. | Unplug it and plug it in again. See ["Driver CD" adapters](wifi-adapters.md#driver-cd-adapters). |
+| No USB driver listed. | The running kernel's module list has no driver for this Realtek USB family. Check the OS image and running kernel in the [adapter guide](wifi-adapters.md#checking-a-realtek-usb-adapter). |
+| Driver lacks this USB ID. | This Realtek family has a driver, but the installed driver does not list this product ID. Compare the ID from `lsusb` with the guide. |
+| Driver index unavailable. | Quartermaster could not read the installed module list for the running kernel. Check `uname -r` and `/lib/modules/<that release>/modules.alias`. |
 | No driver for it here. It needs Linux X. | This chip needs a newer Linux than the Cardputer has. Use another adapter for now. |
 | This system has no driver for it. | This chip has no driver in this Linux. See [Wi-Fi adapters](wifi-adapters.md). |
 | This model is too new for the driver here. | The chip is supported, but this model came out later than Linux 6.18. |
@@ -64,11 +67,11 @@ Deep scan lines (**MON** and **DEEP**) are explained in [Deep scan](deep-scan.md
 
 | Message | Meaning |
 | --- | --- |
-| New node found. Add it under Settings > Nodes. | Press **OK** on it in Settings > Nodes. |
+| New node found. Node > My nodes to add it. (On the Hardware screen: New node found, then Add it under Node > My nodes.) | Press **OK** on it in Node > My nodes. Right after flashing, **OK** on the flashing screen adds it. |
 | Ready. It scans in the next wardrive or Recon. | All is fine. |
 | Channels (ch 1 6 11 ...) and sweeps | It scans. |
 | Hub for N wireless nodes. It does not scan. | This node is the hub. |
-| Old firmware. Update it under Settings > Nodes. | Update it. |
+| Old firmware. Update it under Node > My nodes. | Update it. |
 | Being updated | Wait. |
 | Not plugged in | Plug it in, or remove it from the list. |
 | Other node messages | See [Node messages](nodes.md#node-messages). |
@@ -87,9 +90,16 @@ Deep scan lines (**MON** and **DEEP**) are explained in [Deep scan](deep-scan.md
 
 | Message | Meaning |
 | --- | --- |
-| Scans Bluetooth LE and classic | All is fine. |
+| Bluetooth scanning is enabled | Linux sees the controller and the wardrive Bluetooth setting is on. |
 | Bluetooth scan is off in Settings | Turn **Settings > Bluetooth scan** on. |
-| No Bluetooth adapter found. Bluetooth devices cannot be logged. | The built-in Bluetooth is not available. Restart the Cardputer. |
+| No Bluetooth adapter found. Bluetooth devices cannot be logged. | Check whether Linux lists a controller under `/sys/class/bluetooth/`. A USB Wi-Fi adapter adds Bluetooth only if it also exposes a Bluetooth controller. |
+
+While a wardrive or Recon is running, use the controller name from Hardware in place of `hci0` below. BlueZ reports `b true` for both properties when that controller is powered and discovery is active. Repeat for each controller.
+
+```sh
+busctl --system get-property org.bluez /org/bluez/hci0 org.bluez.Adapter1 Powered
+busctl --system get-property org.bluez /org/bluez/hci0 org.bluez.Adapter1 Discovering
+```
 
 ### Aircraft and LoRa
 
@@ -117,11 +127,41 @@ See the message tables in [Aircraft and LoRa mesh](aircraft-and-lora.md).
 | LoRa uses the X band. Set your country in Settings. | Choose your country. |
 | No speaker found: alerts show on screen only | Alerts still show. |
 | Bluetooth is switched off: run sudo rfkill unblock bluetooth | Run that command in a terminal. |
-| Bluetooth adapter is not ready: run sudo rfkill unblock bluetooth | Run that command in a terminal. |
+| Bluetooth adapter is not ready: run sudo rfkill unblock bluetooth | Run that command in a terminal. If it stays, restart the Cardputer. |
 | No Bluetooth permission: reboot once after installing | Restart the Cardputer once. |
 | Bluetooth service (bluetoothd) is not running | Restart the Cardputer. |
 | Cannot write the log: ... | Storage is full or broken. Free some space. |
+| LOW STORAGE | Stop and save before the log volume fills. Back up older logs before freeing space. |
+| READ-ONLY STORAGE, STORAGE FULL or LOG WRITE FAILED | Stop and check the summary. Copy readable files to another device before troubleshooting the storage. Some rows may be missing. See [Recording warnings](wardrive.md#recording-warnings). |
 | Some files of this wardrive could not be removed | A wardrive was thrown away, but storage kept some of its files. They can come back as a log at the next start. Delete it on the Logs screen. |
+
+## Stats messages
+
+| Message | What it means |
+| --- | --- |
+| No internet connection | The Cardputer is offline. Join Wi-Fi in the CardputerZero settings, then press **R**. The page keeps the numbers it read last. |
+| No answer in time | The site was too slow. Quartermaster asks again after a minute. |
+| The clock is not set yet | The Cardputer's clock is not set yet. Quartermaster asks again after a minute. |
+| WiGLE did not accept the name and token | Check your WiGLE API name and token under **Settings > Keys**. |
+| WDGWars did not accept the key | Check your WDGWars API key under **Settings > Keys**. WiGLE can say the same: check its API name and token. |
+| WiGLE asks to wait a while | WiGLE allows each account only a few questions a day. Quartermaster asks again in 15 minutes. WDGWars and Wardrift can say the same. |
+| WiGLE is busy (503) | The site has a problem of its own. Quartermaster asks again in 5 minutes. WDGWars and Wardrift can say the same. |
+| Wardrift did not accept that username and password | Check both, then press **OK** on the Wardrift page and sign in again. |
+| Wardrift ended the sign-in. Sign in again | Press **OK** on the Wardrift page and sign in again. |
+| Wardrift turned the question away | Wardrift did not answer the question this time. Quartermaster asks again in 5 minutes. |
+| Wardrift turned the sign-in away. Try again later | Wardrift did not take the sign-in this time. It is not about your name or password. Wait a few minutes, then press **OK** on the Wardrift page again. |
+| WiGLE answered 404 | The site answered with an error of its own, here number 404. Quartermaster asks again later. WDGWars and Wardrift can say the same. |
+| WiGLE sent an answer this version cannot read | The site changed what it sends. Look for a newer version with **Settings > Check for updates**. WDGWars and Wardrift can say the same. |
+| Just asked. Try again in a minute | **R** asks each site at most once a minute. After a site asked to wait, it says how long is left, such as "Try again in 14 min" or, at the end, "Try again in a minute". After a try without internet, **R** asks again after 5 seconds, and until then it says "Just asked. Try again in a moment". |
+| It is asked again in 15 min. | The site asked to be left alone for a while and nothing is saved from it yet. Leave Stats open, or come back later. |
+| Waiting to ask | You changed a key less than a minute after the site was last asked. Leave Stats open: the site is asked with the new key by itself within a minute. |
+| Already signing in | A sign-in to Wardrift is on its way. Wait a few seconds. |
+| Secure connection failed | The secure connection to the site could not be made. Check the date and time of the Cardputer, and the Wi-Fi you are on. An upload says "Secure connection failed. Will try again" for the same reason. |
+| Connection problem: the site closed the connection | The site, or the network on the way, ended the connection. Quartermaster asks again after a minute. "The answer could not be read" means the same for an answer that came only in part or made no sense. |
+| Storage problem. Wardrift is back after a restart | A sign-out or an erase could not be written to storage, which is full or broken. Free some space, then press **D** on the Wardrift page again. |
+| Add a key under Settings > Keys first | No site is linked yet. See [Stats](stats.md#link-your-sites). |
+
+A site's logo that stays a lettered badge is not a fault. The WiGLE and WDGWars logos are read the first time that site sends your stats, and tried again after an hour when that did not work. A site you have no key for keeps its badge, and so does a site that is busy or does not accept your key. See [Stats](stats.md#the-logos).
 
 ## Common problems
 
@@ -141,7 +181,7 @@ See the message tables in [Aircraft and LoRa mesh](aircraft-and-lora.md).
 
 **The phone setup page says "Not on a network".** Join Wi-Fi in the CardputerZero settings first. The screen updates by itself.
 
-**Uploads do not go out.** Check the Uploads screen (**U**). See [Uploads](uploads.md#common-upload-messages).
+**Uploads do not go out.** Check the line over the Logs screen (**L**), then its upload sites (**S**). See [Uploads](uploads.md#common-upload-messages).
 
 **The AppStore shows "not found" right after a release.** This has been seen when a new version had just come out. Wait a few minutes and try again.
 
@@ -177,13 +217,15 @@ See also [Troubleshooting](../diy.md#troubleshooting) in the DIY guide.
 | USB power: about X of Y mA. Estimate. Within what the Pi's USB ports give. | All fits. |
 | Connect the Pi and phone to the same network. | The phone setup screen says this while the Pi is not on a network. See [Uploads](uploads.md#on-a-diy-raspberry-pi). |
 
+**Stats messages** are the same on a Pi. To join a network, [log in to the Pi](../diy.md#log-in) and run `sudo nmtui`. To ask a site again, hold **K3** and choose **Refresh**.
+
 **Messages that ask you to restart, update or reinstall.** On a Pi, do this:
 
 | Where a message says | What to do on a Pi |
 | --- | --- |
 | Restart the Pi once | Restart the Pi with `sudo reboot`. |
 | Update Quartermaster | Install the newest Pi package, as **Updating** under [Good to know](../diy.md#good-to-know) in the DIY guide shows. Run only step 3 of the manual install, then restart the Pi. |
-| Reinstall Quartermaster | Run the commands of step 3 of the [manual install](../diy.md#assemble-and-install-manually), but type the last one with `--reinstall`: `sha256sum --check SHA256SUMS && sudo apt install --reinstall ./quartermaster-pi_1.3.0_all.deb`. Without it, apt does nothing when this version is already installed. Then restart the Pi. |
+| Reinstall Quartermaster | Run the commands of step 3 of the [manual install](../diy.md#assemble-and-install-manually), but type the last one with `--reinstall`: `sha256sum --check SHA256SUMS && sudo apt install --reinstall ./quartermaster-pi_1.5.3_all.deb`. Without it, apt does nothing when this version is already installed. Then restart the Pi. |
 | Radio helper not found. Reinstall the Pi package from GitHub. | Switch the radio helper on with `sudo systemctl enable --now quartermaster-radio.socket`. If the message stays, reinstall the Pi package as the line above shows. |
 
 **Quartermaster closed.** After **Quit** on the menu, Quartermaster stays closed until the Pi starts again. Restart the Pi to open it. If Quartermaster stops because of an error, it opens again by itself after a few seconds.

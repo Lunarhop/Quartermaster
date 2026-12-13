@@ -4,7 +4,9 @@ import re
 
 import pytest
 
-from quartermaster import adsb, flasher, nodes, radio_helper
+from quartermaster.aircraft import adsb
+from quartermaster.nodes import esp32, flasher
+from quartermaster.radio import helper_client
 from quartermaster.ui import hat, screens
 from tests.test_pi_words import HARDWARE, LISTS, PAGES, PHONE, UPLOADS
 from tools import imager_os_list
@@ -14,30 +16,37 @@ GUIDE = ROOT / "docs" / "guide"
 VERSION = json.loads((ROOT / "app-builder.json").read_text(encoding="utf-8"))["version"]
 DIY = "## On a DIY Raspberry Pi"
 DIY_PAGES = ("install", "first-start", "wardrive", "settings", "files", "uploads", "alerts", "aircraft-and-lora",
-             "power", "troubleshooting", "wifi-adapters", "deep-scan", "more-networks", "nodes", "biscuit")
+             "power", "troubleshooting", "wifi-adapters", "deep-scan", "more-networks", "nodes", "biscuit", "stats")
 LINK = re.compile(r"\]\(([^)\s]+)\)|<img src=\"([^\"]+)\"")
 PICTURE = re.compile(r"<img src=\"\.\./screens/diy/(128|240)/([a-z-]+)\.png\" width=\"(\d+)\" alt=\"[^\"]+\">")
 SCREEN_WORDS = {
     "quartermaster/ui/square.py": ("Phone / PC setup", "Address and PIN", "Pan details", "Dismiss alert",
                                    "Quiet 10 min", "Connect the Pi and phone to the same network.",
-                                   "Stop the wardrive to change this.", "Raspberry Pi DIY"),
-    "quartermaster/ui/screens.py": ("Plug in a USB GPS or connect a receiver through gpsd.", "Check adapter",
-                                    "GPS searching", "No fix yet", "Start wardrive", "Stop wardrive",
-                                    "New wardrive", "Upload again", "Test keys", "Radio for aircraft (RTL-SDR)",
-                                    "K3: Aircraft", "Open Keys on the menu to add your upload keys.",
-                                    "Automatic uploads are off. Open Uploads to send it.",
-                                    "GPS fix lost. Logging pauses until it is back."),
-    "quartermaster/radio_helper.py": ("Radio helper not found. Reinstall the Pi package from GitHub.",
-                                      "Restart the Pi once so the new permission applies."),
-    "quartermaster/adsb.py": ("No permission yet. Restart the Pi once.", "Restart the Pi once to use it"),
+                                   "Raspberry Pi DIY"),
+    "quartermaster/ui/screens": ("Plug in a USB GPS or connect a receiver through gpsd.", "Check adapter",
+                                 "GPS searching", "No fix yet", "Start wardrive", "Stop wardrive",
+                                 "New wardrive", "Upload again", "Test keys", "Radio for aircraft (RTL-SDR)",
+                                 "K3: Aircraft", "Add your upload keys under Settings > Keys.",
+                                 "Automatic uploads are off. Hold K3 and choose Upload now.",
+                                 "GPS fix lost. Logging pauses until it is back."),
+    "quartermaster/radio/helper_client.py": ("Radio helper not found. Reinstall the Pi package from GitHub.",
+                                             "Restart the Pi once so the new permission applies."),
+    "quartermaster/aircraft/adsb.py": ("No permission yet. Restart the Pi once.", "Restart the Pi once to use it"),
     "quartermaster/ui/sky_screens.py": ("Save capture", "End capture", "Captures"),
     "quartermaster/ui/recon_screens.py": ("Reset peak", "All on", "Watch list", "Mute", "Play", "Defaults",
                                           "No alerts"),
-    "quartermaster/ui/app.py": ("Open Keys to add upload keys",),
-    "quartermaster/powerguard.py": ("The Pi reports under-voltage", "Estimate. Within what the Pi's USB ports give."),
-    "quartermaster/updates_check.py": ("X is ready. Install the Pi package from GitHub.",
-                                       "Your Pi version (X) is up to date.",
-                                       "Could not find a Raspberry Pi release with an installer."),
+    "quartermaster/ui/app.py": ("Add your upload keys under Settings > Keys",),
+    "quartermaster/ui/stats_screen.py": ("Refresh", "Sign out", "Press OK to sign in", "Just asked. Try again in",
+                                         "Add a key under Settings > Keys first"),
+    "quartermaster/online/stats.py": ("Wardrift ended the sign-in. Sign in again", "Signed in to Wardrift as",
+                                      "Wardrift did not accept that username and password",
+                                      "Wardrift turned the question away", "sent an answer this version cannot read",
+                                      "asks to wait a while", "did not accept the key"),
+    "quartermaster/system/powerguard.py": ("The Pi reports under-voltage",
+                                           "Estimate. Within what the Pi's USB ports give."),
+    "quartermaster/online/updates_check.py": ("X is ready. Install the Pi package from GitHub.",
+                                              "Your Pi version (X) is up to date.",
+                                              "Could not find a Raspberry Pi release with an installer."),
 }
 
 
@@ -46,6 +55,9 @@ def pages():
 
 
 def read(path):
+    """A file, or every module of a package, as one text."""
+    if path.is_dir():
+        return "\n".join(read(module) for module in sorted(path.glob("*.py")))
     return path.read_text(encoding="utf-8")
 
 
@@ -147,6 +159,13 @@ def test_the_pi_words_in_the_guide_are_the_words_on_the_screen():
             assert phrase.replace("X", "%s") in code, phrase
 
 
+def test_the_pi_settings_lock_words_in_the_guide_are_the_words_on_the_screen():
+    guide = "\n".join(read(page) for page in pages())
+    assert "Stop %s to change this." in read(ROOT / "quartermaster/ui/square.py")
+    for holder in ("the wardrive", "Recon"):
+        assert "Stop %s to change this." % holder in guide
+
+
 def test_a_page_that_quotes_a_message_a_pi_words_differently_gives_the_pi_words_in_its_diy_part():
     pairs = UPLOADS + PHONE + PAGES + HARDWARE + LISTS
     for page in pages():
@@ -161,7 +180,7 @@ def test_a_page_that_quotes_a_message_a_pi_words_differently_gives_the_pi_words_
 
 
 def test_the_messages_that_ask_a_pi_to_restart_update_or_reinstall_are_ones_a_pi_shows():
-    shown = [*radio_helper.PI_WORDS.values(), *adsb.PI_WORDS.values(), nodes.NEWER, nodes.NO_SERIAL, flasher.NEWER,
+    shown = [*helper_client.PI_WORDS.values(), *adsb.PI_WORDS.values(), esp32.NEWER, esp32.NO_SERIAL, flasher.NEWER,
              flasher.NO_SERIAL, flasher.DAMAGED]
     trouble = diy_part(read(GUIDE / "troubleshooting.md"))
     table = trouble.split("**Messages that ask you to restart, update or reinstall.**", 1)[1].split("\n\n**", 1)[0]
@@ -179,12 +198,12 @@ def test_the_messages_that_ask_a_pi_to_restart_update_or_reinstall_are_ones_a_pi
 def test_the_pi_keys_in_the_guide_match_the_buttons_of_the_hat():
     assert hat.BUTTONS[21] == hat.BUTTONS[13] == "ENTER"
     assert hat.BUTTONS[20] == "ESC"
-    assert hat.BUTTONS[16] == "TAB"
+    assert hat.BUTTONS[16] == "HAT_HOME" and hat.ACTION_HOLD == 0.6
     keys = read(GUIDE / "wardrive.md")
     assert "| **OK** (Enter) | Press the joystick, or press **K1** |" in keys
     assert "| **Esc** | **K2** |" in keys
     usb = diy_part(keys).split("A USB keyboard works on the Pi too", 1)[1].split("\n", 1)[0]
-    for words in ("**Tab** and the keys for up and down work differently", "**Tab** does what **K3** does.",
+    for words in ("**Tab** and the keys for up and down work differently", "**Tab** does the same as holding **K3**.",
                   "on the arrow keys or on **F** and **X**", "on the menu they move one item at a time",
                   "only left and right change the choice",
                   "Plug the keyboard in before you switch the Pi on"):
@@ -195,7 +214,7 @@ def test_the_pi_keys_in_the_guide_match_the_buttons_of_the_hat():
 def test_the_index_says_a_pi_has_nearly_the_same_settings():
     cardputer, pi = screens.Settings(), screens.Settings(diy=True)
     missing = {key for key, _, _, _ in cardputer.items if key} - {key for key, _, _, _ in pi.items if key}
-    assert missing == {"lora", "gps_power"}
+    assert missing == {"lora", "gps_power", "top_port", "top_usb"}
     assert "same screens and nearly the same settings" in read(GUIDE / "README.md")
     settings = diy_part(read(GUIDE / "settings.md"))
     for key, label, _, _ in cardputer.items:

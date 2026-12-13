@@ -1,0 +1,62 @@
+name: Build and smoke-test R36MAX Ports ZIP
+description: Bundle Quartermaster and its Python dependencies for ROCKNIX ARM64.
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+      with:
+        python-version: '3.14.7'
+        architecture: arm64
+    - name: Install wheel build and smoke test dependencies
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y build-essential pkg-config libdbus-1-dev libglib2.0-dev \
+          libsdl2-2.0-0 libusb-1.0-0 unzip
+    - name: Build the Ports ZIP
+      shell: bash
+      run: |
+        python -m pip download --only-binary=:all: --no-deps --dest build/r36max-wheels \
+          Pillow==13.0.0 pyserial==3.5 PySDL2==0.9.17 PyUSB==1.3.1
+        python -m pip wheel --no-deps --wheel-dir build/r36max-wheels dbus-python==1.5.1
+        python tools/build_r36max.py --wheels build/r36max-wheels
+    - name: Smoke test the unpacked ZIP
+      env:
+        SDL_VIDEODRIVER: dummy
+      shell: bash
+      run: |
+        version=$(python -c 'from quartermaster import __version__; print(__version__)')
+        unpack="$RUNNER_TEMP/quartermaster-ports"
+        unzip -q build/quartermaster-r36max.zip -d "$unpack"
+        cd "$unpack/quartermaster-r36max"
+        XDG_STATE_HOME="$unpack/state" sh ../Quartermaster.sh -Pports --version
+        grep -Fx "$version" "$unpack/state/quartermaster-r36max/launch.log"
+        PYTHONPATH="$PWD/vendor" python -B - <<'PY'
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+
+        import dbus
+        from usb.backend import libusb1
+
+        from quartermaster.logbook.gnss import GPS
+        from quartermaster.lora import sx1262
+        from quartermaster.system import config
+        from quartermaster.ui import screens
+        from quartermaster.ui.app import App
+        from quartermaster.ui.r36max import HandheldIO
+
+        assert dbus.SystemBus and libusb1.get_backend()
+        with TemporaryDirectory() as state:
+            root = Path(state)
+            settings = root / "config.json"
+            io = HandheldIO()
+            try:
+                app = App(io, io, GPS(), config.load(settings), root=root, updates=None,
+                          cap=sx1262.Cap(cardputer=False), config_path=settings, accounts_path=root / "accounts.json")
+                assert isinstance(app.screen, screens.Splash)
+                io.show(app.compose())
+                app.pop()
+                io.show(app.compose())
+            finally:
+                io.close()
+        PY

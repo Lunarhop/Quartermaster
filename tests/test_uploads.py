@@ -1,13 +1,20 @@
 import base64
 import gzip
 import http.server
+import io
 import json
+import os
 import threading
 import time
+import zlib
 
 import pytest
 
-from quartermaster import accounts, adsb, uploads, wigle
+from quartermaster.aircraft import adsb
+from quartermaster.logbook import wigle
+from quartermaster.lora import mesh
+from quartermaster.online import accounts, uploads
+from quartermaster.system import faults
 from tests.test_core import FIX, NOW
 
 KEYS = {"wigle_name": "AIDabcdef0123456789", "wigle_token": "0123456789abcdef", "wdgwars_key": "f" * 64,
@@ -205,8 +212,10 @@ def test_uploader_handles_bad_keys_busy_sites_and_refusals(site, tmp_path):
     assert up.run_pass() is False
     assert [r["path"] for r in site.requests[count:]] == ["/api/v2/upload-csv"]
     # Saving the keys again unblocks WiGLE, and "send again" reopens the refused file.
-    accounts.save(KEYS, tmp_path / "accounts.json")
-    up._stamp = None
+    path = tmp_path / "accounts.json"
+    previous_time = path.stat().st_mtime_ns
+    accounts.save(KEYS, path)
+    os.utime(path, ns=(previous_time, previous_time))
     up.ledger.reopen(log.name)
     assert up.run_pass() is False
     assert up.marks(log.name) == {"wigle": "done", "wdgwars": "done", "wardrift": "done"}
@@ -358,3 +367,150 @@ def test_the_3_day_note_goes_by_when_the_aircraft_were_heard_not_when_the_file_w
     site.replies[("POST", "/v1/ingest/signals")] = (200, {"item_count": 1})
     assert uploads.upload("wardrift", path, KEYS, site.endpoints).detail == \
         "Wardrift has it (1 aircraft). Over 3 days old, so it earns no points"
+
+
+@pytest.mark.parametrize("kind", ["aircraft", "mesh"])
+def test_a_damaged_aircraft_or_mesh_file_is_refused_and_the_logs_after_it_still_go(site, tmp_path, kind):
+    logs = tmp_path / "logs"
+    if kind == "aircraft":
+        damaged = make_aircraft(logs, NOW, "quartermaster_20261118-100000.aircraft.json.gz", 40)
+    else:
+        logs.mkdir()
+        damaged = logs / "quartermaster_20261118-100000.mesh.json.gz"
+        damaged.write_bytes(gzip.compress(json.dumps({"now": NOW, "nodes": [{"id": n} for n in range(50)]}).encode()))
+    good, load = damaged.read_bytes(), adsb.load if kind == "aircraft" else mesh.load
+    for offset in range(10, len(good) - 8):
+        damaged.write_bytes(good[:offset] + bytes([good[offset] ^ 0xFF]) + good[offset + 1:])
+        try:
+            load(damaged)
+        except zlib.error:
+            break
+        except (OSError, EOFError, ValueError):
+            pass
+    with pytest.raises(zlib.error):
+        load(damaged)
+    log = make_log(logs)
+    site.accept_everything()
+    up = uploader(tmp_path, site)
+    assert up.logs() == [damaged, log] and up.run_pass() is False
+    assert up.marks(log.name) == {"wigle": "done", "wdgwars": "done", "wardrift": "done"}
+    assert up.marks(damaged.name)["wardrift"] == "rejected"
+    assert up.ledger.entry(damaged.name, "wardrift")["detail"] == "The %s file cannot be read" % kind
+
+
+def test_with_only_when_asked_no_next_try_is_promised(tmp_path, monkeypatch):
+    from quartermaster.ui import gfx, screens
+    monkeypatch.setattr(uploads, "BACKOFF", (0.3,) * 5)
+    monkeypatch.setattr(uploads, "IDLE_CHECK", 0.1)
+    make_log(tmp_path / "logs")
+    accounts.save(KEYS, tmp_path / "accounts.json")
+    calls, cfg = [], {"auto_upload": False}
+
+    def offline(service, path, saved, endpoints, **extra):
+        calls.append(service)
+        return uploads.Outcome(uploads.RETRY, "No internet connection")
+
+    def until(test):
+        deadline = time.monotonic() + 5
+        while not test() and time.monotonic() < deadline:
+            time.sleep(0.01)
+        return test()
+    up = uploads.Uploader(tmp_path, cfg, accounts_path=tmp_path / "accounts.json", sender=offline)
+    up.start()
+    try:
+        up.kick(manual=True)
+        assert until(lambda: len(calls) == 3)
+        time.sleep(0.6)
+        status = up.status()
+        assert len(calls) == 3 and status["next_try"] is None
+        assert screens.Uploads.headline(status, time.time()) == ("3 uploads waiting. Press OK to send", gfx.AMBER)
+        cfg["auto_upload"] = True
+        up.kick()
+        assert until(lambda: up.status()["next_try"] is not None) and len(calls) >= 6
+        cfg["auto_upload"] = False
+        assert up.status()["next_try"] is None
+    finally:
+        up.stop()
+
+
+def test_the_ledger_is_written_as_before_and_only_when_something_changed(tmp_path):
+    path = tmp_path / "uploads.json"
+    ledger = uploads.Ledger(path)
+    for i in range(50):
+        state = uploads.REJECTED if i % 3 == 0 else uploads.DONE
+        ledger.record("quartermaster_20261118-%06d.wigle.csv" % i, "wigle" if i % 2 else "wdgwars",
+                      uploads.Outcome(state, 'WiGLE \u00e9 "x" \\ %d \u2713' % i, "T-%d" % i), NOW + i)
+
+    def written():
+        expected = io.StringIO()
+        json.dump(ledger.data, expected, indent=1, sort_keys=True)
+        return path.read_text(encoding="utf-8") == expected.getvalue()
+    assert written() and "\\u00e9" in path.read_text(encoding="utf-8")
+    os.utime(path, ns=(1, 1))
+    ledger.reopen("quartermaster_20261118-000001.wigle.csv")
+    ledger.reopen("quartermaster_20261118-999999.wigle.csv")
+    assert path.stat().st_mtime_ns == 1
+    ledger.reopen("quartermaster_20261118-000000.wigle.csv")
+    assert path.stat().st_mtime_ns != 1 and written()
+    assert json.loads(path.read_text(encoding="utf-8"))["quartermaster_20261118-000000.wigle.csv"] == {}
+    ledger.reopen()
+    assert written() and not any(entry.get("state") == uploads.REJECTED for services in ledger.data.values()
+                                 for entry in services.values())
+    os.utime(path, ns=(1, 1))
+    ledger.reopen()
+    assert path.stat().st_mtime_ns == 1 and uploads.Ledger(path).data == ledger.data
+
+
+def test_a_key_saved_during_an_account_read_is_retried_on_the_next_pass(tmp_path, monkeypatch):
+    path = tmp_path / "accounts.json"
+    accounts.save(KEYS, path)
+    up = uploads.Uploader(tmp_path, {}, accounts_path=path)
+    load = accounts.load
+
+    def changed_after_read(where):
+        old = load(where)
+        accounts.save(dict(KEYS, wigle_token="replacement-test-token"), where)
+        return old
+    with monkeypatch.context() as patch:
+        patch.setattr(accounts, "load", changed_after_read)
+        up._accounts()
+    up.blocked["wigle"] = "Rejected key"  # the in-flight request used the old account
+    up._accounts()
+    assert "wigle" not in up.blocked
+
+
+def test_an_upload_list_that_cannot_be_saved_is_noted_and_holds_the_uploads_until_it_can(tmp_path, monkeypatch):
+    import errno
+    logs = tmp_path / "logs"
+    logs.mkdir()
+    w = wigle.WigleWriter(logs / "quartermaster_20261118-110640.wigle.csv")
+    w.write("WIFI", {"mac": "AA:BB:CC:DD:EE:01", "name": "n"}, -60, FIX, NOW)
+    w.close()
+    w = wigle.WigleWriter(logs / "quartermaster_20261118-120640.wigle.csv")
+    w.write("WIFI", {"mac": "AA:BB:CC:DD:EE:02", "name": "m"}, -60, FIX, NOW)
+    w.close()
+    acc = tmp_path / "accounts.json"
+    accounts.save({"wdgwars_key": "f" * 64}, acc)
+    monkeypatch.setattr(faults, "path", tmp_path / "errors.log")
+    real = os.replace
+    full = [True]
+
+    def replace(src, dst):
+        if full[0] and str(dst).endswith("uploads.json"):
+            raise OSError(errno.ENOSPC, "No space left on device")
+        return real(src, dst)
+    monkeypatch.setattr(uploads.os, "replace", replace)
+    sends = []
+
+    def sender(service, path, *args, **kwargs):
+        sends.append(path.name)
+        return uploads.Outcome(uploads.DONE, "ok")
+    up = uploads.Uploader(tmp_path, {}, accounts_path=acc, sender=sender)
+    assert up.run_pass() is True and len(sends) == 1
+    assert not (tmp_path / "uploads.json").exists() and not (tmp_path / ".uploads.json").exists()
+    assert "Saving the upload list" in (tmp_path / "errors.log").read_text()
+    assert up.run_pass() is True and len(sends) == 1
+    full[0] = False
+    assert up.run_pass() is False and len(sends) == 2
+    again = uploads.Uploader(tmp_path, {}, accounts_path=acc, sender=sender)
+    assert again.run_pass() is False and len(sends) == 2

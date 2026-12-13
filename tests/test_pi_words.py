@@ -7,9 +7,12 @@ import re
 
 import pytest
 
-from quartermaster import adsb, deepscan, powerguard, radio_helper, setup_server, skyview
-from quartermaster.engine import Wardrive
-from quartermaster.ui import recon_screens, screens, sky_screens
+from quartermaster.aircraft import adsb, skyview
+from quartermaster.modes.engine import Wardrive
+from quartermaster.online import setup_server
+from quartermaster.radio import deepscan, helper_client
+from quartermaster.system import powerguard
+from quartermaster.ui import node_screen, recon_screens, screens, sky_screens
 from tests.fakes import ADAPTERS, Display, Fleet, Hardware, NoBle, SkyHardware
 from tests.test_core import NOW
 from tests.test_setup import Browser
@@ -19,18 +22,18 @@ from tools import render_screens
 
 NAMES = re.compile(r"cardputer|app ?store", re.I)
 LACKS = re.compile(r"\b[Pp]ress [A-Z0-9]\b|\bSPACE\b|\b[A-Z]: [a-z]|\b(?:Del|Q) (?:hide|quiet)\b")
-UPLOADS = [("Press K to add your upload keys", "Open Keys to add upload keys"),
-           ("Press K to add your upload keys.", "Open Keys on the menu to add your upload keys."),
-           ("Automatic uploads are off. Press U to send it.", "Automatic uploads are off. Open Uploads to send it."),
-           ("Press K to add your key", "Open Keys to add your key"),
-           ("Add a key first: press K", "Open Keys to add an upload key"),
+UPLOADS = [("Press K to add your upload keys.", "Add your upload keys under Settings > Keys."),
+           ("Automatic uploads are off. Press U to send it.",
+            "Automatic uploads are off. Hold K3 and choose Upload now."),
+           ("Press K to add your key", "Hold K3 and choose Keys"),
+           ("Add a key first: press K", "Add a key first: hold K3, then Keys"),
            ("Or pick a key below and type it on the Cardputer.",
             "Or pick a key below and type it with the on-screen keyboard."),
-           ("Press T to check that the key works.", "Press K3 and choose Test to check that the key works.")]
-PHONE = [("Join Wi-Fi in the CardputerZero settings first. This screen updates by itself. You can also type keys on "
-          "the Cardputer.",
-          "Join a network first. Log in to the Pi and run sudo nmtui. This screen updates by itself. You can also "
-          "type keys with the on-screen keyboard."),
+           ("Press T to check that the key works.", "Hold K3 and choose Test to check that the key works.")]
+PHONE = [("Join Wi-Fi first in Settings > Home Wi-Fi. This screen updates by itself. You can also type keys on the "
+          "Cardputer.",
+          "Join a network first in Settings > Home Wi-Fi. This screen updates by itself. You can also type keys with "
+          "the on-screen keyboard."),
          ("Use the same Wi-Fi as the Cardputer. The page closes when you leave this screen.",
           "Use the same network as the Pi. The page closes when you leave this screen.")]
 PAGES = [("It is on the Cardputer screen right now.", "It is on the Pi's screen right now."),
@@ -38,7 +41,7 @@ PAGES = [("It is on the Cardputer screen right now.", "It is on the Pi's screen 
           "Could not reach the Pi. Is the setup screen still open?"),
          ("Too many wrong PINs. Close the setup screen on the Cardputer and open it again for a new PIN.",
           "Too many wrong PINs. Close the setup screen on the Pi and open it again for a new PIN.")]
-HELPER = [("Radio helper not installed. Update Quartermaster from the AppStore.",
+HELPER = [("Radio helper not installed. Update Quartermaster in the AppStore.",
            "Radio helper not found. Reinstall the Pi package from GitHub."),
           ("Restart the Cardputer once so the new permission applies.",
            "Restart the Pi once so the new permission applies.")]
@@ -47,17 +50,17 @@ STICK = [("No permission yet. Restart the Cardputer once.", "No permission yet. 
 HARDWARE = HELPER + STICK + [("Estimate. Within what the Cardputer's port gives.",
                               "Estimate. Within what the Pi's USB ports give.")]
 LISTS = [("SPACE  ·  START RECON", "K3  ·  START RECON"),
-         ("Press A to list all 12 devices heard.", "Press K3 and choose All to list all 12 devices heard."),
+         ("Press A to list all 12 devices heard.", "Hold K3 and choose All to list all 12 devices heard."),
          ("Press A to add a Wi-Fi name or MAC address, such as your home network or phone hotspot. It still shows on "
           "screen but is never logged or uploaded.",
-          "To add a Wi-Fi name or MAC address, such as your home network or phone hotspot, press K3 and choose Add. "
+          "To add a Wi-Fi name or MAC address, such as your home network or phone hotspot, hold K3 and choose Add. "
           "It still shows on screen but is never logged or uploaded."),
          ("Press A to add a Wi-Fi or Bluetooth name or address. veh matches every name that starts with veh, and * or "
           "? match any text. A match always alerts.",
-          "To add a Wi-Fi or Bluetooth name or address, press K3 and choose Add. veh matches every name that starts "
+          "To add a Wi-Fi or Bluetooth name or address, hold K3 and choose Add. veh matches every name that starts "
           "with veh, and * or ? match any text. A match always alerts."),
          ("Open an alert from the wardrive alert list and press N to stop alerts for that device. It is still logged.",
-          "To stop alerts for a device, open its alert from the wardrive alert list, press K3 and choose No alerts. "
+          "To stop alerts for a device, open its alert from the wardrive alert list, hold K3 and choose No alerts. "
           "It is still logged.")]
 
 
@@ -142,7 +145,8 @@ def test_the_summary_uploads_and_keys_say_how_to_add_a_key_in_the_words_of_the_d
     app.stop_wardrive()
     assert isinstance(app.screen, screens.Summary)
     look(app)
-    app.open("Uploads")
+    app.open("Logs")
+    act(app, "Sites")
     look(app)
     act(app, "Test keys")
     app.open("Keys")
@@ -216,17 +220,23 @@ def test_every_setting_and_what_the_radio_helper_needs_are_said_in_the_words_of_
                                                                                          monkeypatch):
     app = make_app(tmp_path, deep_scan=True, direct_scan=True, radio_tuning=True)
     for state in ("missing", "no_group", "error"):
-        monkeypatch.setattr(radio_helper, "state", lambda cfg, diy=False, state=state: (
-            state, radio_helper.words(state, "no", diy=diy)))
+        monkeypatch.setattr(helper_client, "state", lambda cfg, diy=False, state=state: (
+            state, helper_client.words(state, "no", diy=diy)))
         app.open("Settings")
         for index, (key, _, _, _) in enumerate(app.screen.items):
             if key is not None:
                 app.screen.index = index
                 look(app)
-    for key in ("ignore", "recon_categories", "drive_alert_types", "drive_watch", "drive_alert_skip", "nodes",
-                "flash_node", "check_updates"):
+    for key in ("ignore", "recon_categories", "drive_alert_types", "drive_watch", "drive_alert_skip",
+                "check_updates"):
         app.open("Settings")
         app.screen.index = next(i for i, item in enumerate(app.screen.items) if item[0] == key)
+        press(app, "ENTER")
+        look(app)
+    for index in range(len(node_screen.ENTRIES)):
+        app.open("Node")
+        app.screen.index = index
+        look(app)
         press(app, "ENTER")
         look(app)
     said(device, drawn, HELPER)
@@ -238,16 +248,16 @@ def test_the_radio_helper_state_comes_in_the_words_of_the_device(tmp_path):
 
     def broken(path):
         raise OSError(5, "Input/output error")
-    no_access = lambda path: radio_helper.Client(path, connect=refused)
-    failing = lambda path: radio_helper.Client(path, connect=broken)
+    no_access = lambda path: helper_client.Client(path, connect=refused)
+    failing = lambda path: helper_client.Client(path, connect=broken)
     none = str(tmp_path / "none.sock")
     cardputer, pi = zip(*HELPER)
     for diy, (missing, no_group) in ((False, cardputer), (True, pi)):
-        assert radio_helper.state({"deep_scan": True}, path=none, diy=diy) == ("missing", missing)
-        assert radio_helper.state({"direct_scan": True}, client=no_access, diy=diy) == ("no_group", no_group)
-        assert radio_helper.state({"radio_tuning": True}, client=failing, diy=diy) == (
+        assert helper_client.state({"deep_scan": True}, path=none, diy=diy) == ("missing", missing)
+        assert helper_client.state({"direct_scan": True}, client=no_access, diy=diy) == ("no_group", no_group)
+        assert helper_client.state({"radio_tuning": True}, client=failing, diy=diy) == (
             "error", "Radio helper failed: [Errno 5] Input/output error")
-        assert radio_helper.state({}, diy=diy) == ("off", "Deep scan is off in Settings.")
+        assert helper_client.state({}, diy=diy) == ("off", "Deep scan is off in Settings.")
 
 
 def test_recon_and_the_alert_lists_name_the_keys_of_the_device(device, tmp_path, drawn):

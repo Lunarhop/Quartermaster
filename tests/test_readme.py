@@ -6,7 +6,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from quartermaster import config, drive_watch, lora
+from quartermaster.alerts import drive_watch
+from quartermaster.lora import sx1262
+from quartermaster.system import config
 from quartermaster.ui import hat, keys, screens
 from quartermaster.ui.square import SquareUI
 from tools import build_deb, imager_os_list, pi_release_notes
@@ -32,18 +34,20 @@ SCREEN_WORDS = (
     ("Quiet 10 min", "quartermaster/ui/square.py", None),
     ("Address and PIN", "quartermaster/ui/square.py", None),
     ("Phone / PC setup", "quartermaster/ui/square.py", None),
-    ("Start wardrive", "quartermaster/ui/screens.py", None),
-    ("Stop wardrive", "quartermaster/ui/screens.py", None),
-    ("Alerts", "quartermaster/ui/screens.py", "A"),
-    ("Test", "quartermaster/ui/screens.py", "T"),
-    ("Remove", "quartermaster/ui/screens.py", "D"),
-    ("Aircraft", "quartermaster/ui/screens.py", "A"),
+    ("Start wardrive", "quartermaster/ui/screens", None),
+    ("Stop wardrive", "quartermaster/ui/screens", None),
+    ("Alerts", "quartermaster/ui/screens", "A"),
+    ("Test", "quartermaster/ui/screens", "T"),
+    ("Remove", "quartermaster/ui/screens", "D"),
+    ("Aircraft", "quartermaster/ui/screens", "A"),
     ("Start", "quartermaster/ui/recon_screens.py", "Space"),
     ("Save capture", "quartermaster/ui/sky_screens.py", None),
     ("Sort", "quartermaster/ui/sky_screens.py", "Tab"),
     ("Captures", "quartermaster/ui/sky_screens.py", "L"),
     ("Stop + save", "quartermaster/ui/app.py", None),
     ("Stop, don't save", "quartermaster/ui/app.py", None),
+    ("Refresh", "quartermaster/ui/stats_screen.py", "R"),
+    ("Sign out", "quartermaster/ui/stats_screen.py", "D"),
 )
 OPENINGS = (
     ("## What it does", "CardputerZero"),
@@ -63,6 +67,9 @@ OPENINGS = (
 
 
 def read(path):
+    """A file, or every module of a package, as one text."""
+    if path.is_dir():
+        return "\n".join(read(module) for module in sorted(path.glob("*.py")))
     return path.read_text(encoding="utf-8")
 
 
@@ -154,7 +161,7 @@ def test_the_readme_says_which_quartermaster_to_get_before_anything_else():
         for sentence in sentences(cell):
             if "LoRa" in sentence or "Grove" in sentence:
                 assert "CardputerZero" in sentence, sentence
-    assert '"for the CardputerZero"' in read(ROOT / "quartermaster/ui/screens.py")
+    assert '"for the CardputerZero"' in read(ROOT / "quartermaster/ui/screens/about.py")
     assert '"Raspberry Pi DIY"' in read(ROOT / "quartermaster/ui/square.py")
     assert "](docs/diy.md#how-the-diy-version-differs-from-the-cardputerzero)" in which
 
@@ -165,7 +172,7 @@ def test_the_readme_says_which_version_it_is_for_and_that_the_two_versions_can_d
     assert "version numbers can differ" in which and "This page is for Quartermaster %s." % VERSION in which
     assert "**About**" in which and "](CHANGELOG.md)" in which
     assert "\n## %s\n" % VERSION in read(ROOT / "CHANGELOG.md")
-    assert '"Version %s" % __version__' in read(ROOT / "quartermaster/ui/screens.py")
+    assert '"Version %s" % __version__' in read(ROOT / "quartermaster/ui/screens/about.py")
     assert '"Quartermaster " + __version__' in read(ROOT / "quartermaster/ui/square.py")
     cardputer = section(section(text, "## Install"), "### On a CardputerZero")
     older = [part for part in cardputer.split("\n\n") if "older version than %s" % VERSION in part]
@@ -229,7 +236,7 @@ def test_the_readme_says_a_card_written_from_an_image_file_has_no_wi_fi_yet():
 def test_the_readme_names_the_button_that_saves_the_keys_on_the_setup_page():
     upload_keys = section(read(README), "## Upload keys")
     assert "press **Save keys**" in upload_keys and "press Save." not in upload_keys
-    assert ">Save keys</button>" in read(ROOT / "quartermaster" / "setup_server.py")
+    assert ">Save keys</button>" in read(ROOT / "quartermaster" / "online" / "setup_server.py")
 
 
 def test_the_build_steps_install_the_python_packages_from_the_system():
@@ -330,7 +337,7 @@ def test_each_row_of_diy_pictures_in_the_readme_is_headed_by_its_own_hat():
 def test_the_diy_controls_in_the_readme_match_the_buttons_of_the_hat():
     assert hat.BUTTONS[PRESS] == hat.BUTTONS[K1] == "ENTER"
     assert hat.BUTTONS[K2] == "ESC"
-    assert hat.BUTTONS[K3] == keys.CODES[USB_TAB] == "TAB"
+    assert hat.BUTTONS[K3] == "HAT_HOME" and keys.CODES[USB_TAB] == "TAB"
     controls = section(read(README), "## Controls")
     assert controls.index("### CardputerZero keys") < controls.index("### DIY Raspberry Pi controls")
     diy = section(controls, "### DIY Raspberry Pi controls")
@@ -342,6 +349,7 @@ def test_the_diy_controls_in_the_readme_match_the_buttons_of_the_hat():
     assert "**OK**" in does("**K1**") and "**OK**" in does("Press the joystick")
     assert "**Esc**" in does("**K2**")
     assert "actions" in does("**K3**") and "keyboard" in does("**K3**")
+    assert "Home" in does("**K3**") and "Hold" in does("**K3**")
     for char in ("⌫", "✓"):
         assert char in SquareUI.characters() and "**%s**" % char in diy, char
     for words in ("**Pan details**", "USB keyboard", "**Tab**", "](docs/diy.md#where-the-cardputerzero-keys-are)"):
@@ -399,7 +407,7 @@ def test_what_the_readme_says_a_pi_lacks_is_what_the_pi_leaves_out():
     assert {"lora", "gps_power"} <= cardputer and not {"lora", "gps_power"} & set(pi)
     assert "/dev/ttyS0" not in [value for value, _ in pi["gps_source"]]
     assert screens.supported_alerts(SimpleNamespace(square=object()), ["flock", "lorawan"]) == ["flock"]
-    assert lora.Cap(cardputer=False).state == lora.ABSENT
+    assert sx1262.Cap(cardputer=False).state == sx1262.ABSENT
 
 
 @pytest.mark.parametrize("heading, version", OPENINGS)

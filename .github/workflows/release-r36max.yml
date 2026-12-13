@@ -1,0 +1,95 @@
+name: R36MAX ROCKNIX release
+
+on:
+  push:
+    tags: ['r36max-v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'R36MAX release tag, for example r36max-v1.5.2'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm
+    outputs:
+      commit: ${{ steps.version.outputs.commit }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Check the R36MAX release tag
+        id: version
+        run: |
+          version=$(python3 -c 'from quartermaster import __version__; print(__version__)')
+          manifest=$(jq -er '.version | strings' app-builder.json)
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ || "$manifest" != "$version" || "$TAG" != "r36max-v$version" ]]; then
+            echo "::error::Expected r36max-v$version and matching app and package versions."
+            exit 1
+          fi
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/build-r36max
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: quartermaster-r36max
+          path: build/quartermaster-r36max.zip
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Publish the R36MAX prerelease
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          COMMIT: ${{ needs.build.outputs.commit }}
+        run: |
+          tag_exists=$(gh api "repos/$GH_REPO/git/matching-refs/tags/$TAG" |
+            jq -r --arg ref "refs/tags/$TAG" 'any(.[]; .ref == $ref)')
+          tag_option=(--target "$COMMIT")
+          if [[ "$tag_exists" == true ]]; then
+            tagged=$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)
+            if [[ "$tagged" != "$COMMIT" ]]; then
+              echo "::error::$TAG already points to another commit. Use a new app version."
+              exit 1
+            fi
+            tag_option=(--verify-tag)
+            if release=$(gh release view "$TAG" --json isDraft,isPrerelease,assets); then
+              jq -e '.isPrerelease and (.isDraft | not) and
+                ([.assets[].name] | sort == ["SHA256SUMS", "quartermaster-r36max.zip"])' <<< "$release" ||
+                { echo "::error::Check the existing R36MAX release and its assets."; exit 1; }
+              echo "$TAG already has its R36MAX ZIP and checksum."
+              exit 0
+            fi
+          fi
+
+          gh run download "$GITHUB_RUN_ID" --name quartermaster-r36max --dir release
+          cd release
+          sha256sum quartermaster-r36max.zip > SHA256SUMS
+          cat > notes.md <<EOF
+          Experimental Quartermaster port for the R36MAX running ROCKNIX.
+
+          Start with a ROCKNIX microSD card that already boots on your handheld. Extract \`quartermaster-r36max.zip\`
+          and copy \`Quartermaster.sh\` and the \`quartermaster-r36max\` folder into \`/storage/roms/ports/\`.
+          Launch **Ports → Quartermaster**. Refresh the game lists if Quartermaster is missing.
+
+          [Installation guide](${GITHUB_SERVER_URL}/${GH_REPO}/blob/${TAG}/README.md#on-an-r36max-with-rocknix) · [Changelog](${GITHUB_SERVER_URL}/${GH_REPO}/blob/${TAG}/CHANGELOG.md)
+          EOF
+          gh release create "$TAG" "${tag_option[@]}" --prerelease --latest=false \
+            --title "Quartermaster ${TAG#r36max-v} for R36MAX (ROCKNIX)" --notes-file notes.md \
+            quartermaster-r36max.zip SHA256SUMS

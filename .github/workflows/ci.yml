@@ -21,7 +21,7 @@ jobs:
             packages: pillow==9.4.0 numpy==1.24.2
           - name: Debian 13 (Python 3.13)
             python: '3.13'
-            packages: pillow numpy
+            packages: pillow==11.1.0 numpy==2.2.4
     name: ${{ matrix.name }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -29,7 +29,7 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - name: Install test dependencies
-        run: python -m pip install ${{ matrix.packages }} pyserial pyyaml pytest pyflakes dbus-next
+        run: python -m pip install ${{ matrix.packages }} pyserial pyyaml pytest pyflakes cryptography dbus-next
       - name: Lint
         run: python -m pyflakes quartermaster tests tools
       - name: Load the CardputerZero AppStore install policy
@@ -59,4 +59,16 @@ jobs:
         with:
           name: quartermaster-pi
           path: build/quartermaster-pi_*.deb
+          if-no-files-found: error
+
+  r36max:
+    name: R36MAX Ports ZIP (Python 3.14, ARM64)
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: ./.github/actions/build-r36max
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: quartermaster-r36max
+          path: build/quartermaster-r36max.zip
           if-no-files-found: error

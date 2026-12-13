@@ -1,7 +1,7 @@
 import pytest
 
-from quartermaster import planner
-from quartermaster.nodes import command
+from quartermaster.nodes.esp32 import command
+from quartermaster.radio import planner
 
 BOTH = ("wifi24", "wifi5", "ble")
 

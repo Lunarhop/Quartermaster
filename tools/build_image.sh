@@ -17,7 +17,7 @@ base_url=${QM_BASE_URL:-https://downloads.raspberrypi.com/raspios_lite_armhf_lat
 hat='' deb='' base='' out=$here/build/images grow_mb=1536
 service_id=59999
 service_user=_quartermaster
-groups_wanted=(video input render dialout gpio spi i2c bluetooth netdev plugdev audio quartermaster-radio)
+groups_wanted=(input dialout gpio spi bluetooth netdev plugdev audio quartermaster-radio)
 units=(quartermaster-radio.socket quartermaster-boot-config.service "quartermaster@$service_user.service"
        quartermaster-first-login.service quartermaster-ssh-keys.service quartermaster-logs.path)
 login_user=pi login_password=pi login_id=1000 host_name=quartermaster
@@ -29,7 +29,7 @@ kept=(NetworkManager.service bluetooth.service systemd-timesyncd.service rpi-res
       regenerate_ssh_host_keys.service cloud-init-local.service cloud-init-main.service cloud-init-network.service
       cloud-config.service cloud-final.service)
 data=/var/lib/quartermaster/quartermaster
-log_folders=(logs recon aircraft)
+log_folders=(logs recon aircraft listen)
 
 die() { echo "build_image: $*" >&2; exit 1; }
 log() { echo "==> $*"; }
@@ -298,6 +298,8 @@ install -D -m 644 "$here/packaging/image/quartermaster-boot-config.service" \
     "$mnt/etc/systemd/system/quartermaster-boot-config.service"
 install -D -m 644 "$here/packaging/image/50-quartermaster-wifi-scan.rules" \
     "$mnt/etc/polkit-1/rules.d/50-quartermaster-wifi-scan.rules"
+install -D -m 644 "$here/packaging/image/51-quartermaster-wifi-join.rules" \
+    "$mnt/etc/polkit-1/rules.d/51-quartermaster-wifi-join.rules"
 in_chroot systemctl enable "${units[@]}"
 printf 'VERSION=%s\nHAT=%s\nBASE_IMAGE=%s\nBUILT=%s\n' "$version" "$hat" "$base_name" "$(date -u +%Y-%m-%d)" \
     > "$mnt/etc/quartermaster/image-release"
@@ -357,7 +359,7 @@ import importlib.util
 from spidev import SpiDev
 from luma.core.interface.serial import spi
 from luma.lcd.device import st7735, st7789
-from gpiozero import Button
+from gpiozero import Button, DigitalInputDevice
 print("ok" if importlib.util.find_spec("RPi.GPIO") else "RPi.GPIO is missing")' 2>&1 | tail -n 1)" ok
 check "$service_user uid and group" "$(in_chroot id -u "$service_user"):$(in_chroot id -gn "$service_user")" \
     "$service_id:$service_user"
@@ -367,6 +369,8 @@ check "the logs rule runs as $service_user" "$(grep '^User=' "$mnt/etc/systemd/s
     "User=$service_user"
 check "the Wi-Fi scan rule is for $service_user" "$(grep -o 'subject\.user == "[^"]*"' \
     "$mnt/etc/polkit-1/rules.d/50-quartermaster-wifi-scan.rules")" "subject.user == \"$service_user\""
+check "the Home Wi-Fi rule is for $service_user" "$(grep -o 'subject\.user == "[^"]*"' \
+    "$mnt/etc/polkit-1/rules.d/51-quartermaster-wifi-join.rules")" "subject.user == \"$service_user\""
 check "the boot file is read before the app starts" "$(grep '^Before=' \
     "$mnt/etc/systemd/system/quartermaster-boot-config.service")" "Before=quartermaster@$service_user.service"
 check "radio helper accepts $service_user" "$(in_chroot python3 -I -c '
@@ -391,7 +395,7 @@ check "NetworkManager has Wi-Fi switched on" "$(grep -s '^WirelessEnabled=' \
     "$mnt/var/lib/NetworkManager/NetworkManager.state" | grep -v '=true$' | tr '\n' ' ')" ""
 check "the image sets no Wi-Fi country" "$(grep -c 'cfg80211\.ieee80211_regdom=' "$mnt/boot/firmware/cmdline.txt")" 0
 member_of=" $(in_chroot id -nG "$service_user") "
-for group in video gpio spi dialout netdev bluetooth quartermaster-radio; do
+for group in input gpio spi dialout netdev bluetooth quartermaster-radio; do
     if in_chroot getent group "$group" >/dev/null; then
         check "$service_user in $group" "$([[ $member_of == *" $group "* ]] && echo yes || echo no)" yes
     fi

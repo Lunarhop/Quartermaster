@@ -8,7 +8,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from quartermaster import adsb, skyview, wigle
+from quartermaster.aircraft import adsb, skyview
+from quartermaster.logbook import wigle
 from tests.fakes import (FIX, NO_FIX, FakeRtlAdsb, Gps, adsb_frame, frames_for, plane, position_me, sky_json,
                          velocity_me)
 from tests.test_adsb import Clock, hear as heard_by, rtl_receiver, wait_until
@@ -20,7 +21,10 @@ STICK = [{"usb_id": "0bda:2838"}]
 
 
 @pytest.fixture
-def view(tmp_path):
+def view(tmp_path, monkeypatch):
+    # A real rtl_adsb or readsb on the machine running the tests must not count as one the viewer found.
+    monkeypatch.setattr(adsb, "RTL_ADSB_PATHS", ())
+    monkeypatch.setattr(adsb, "READSB_PATHS", ())
     made = []
 
     def make(gps=None, drive=None, sdr=True, tool=True, feeds=(), **kwargs):
@@ -97,7 +101,7 @@ def test_the_viewer_starts_rtl_adsb_once_and_lists_what_it_hears(view, tmp_path)
     assert (klm.name, klm.alt_baro, klm.squawk, klm.category) == ("KLM1023", 38000, "1200", "A3")
     assert round(klm.gs) == 459 and round(klm.track) == 270 and klm.rssi is None and klm.alt_geom is None
     assert round(klm.lat, 3) == 25.3 and round(klm.lon, 3) == -77.4 and len(klm.points) == 1
-    assert rows[0][1] == pytest.approx(skyview.kilometres(HERE, 25.1, -77.45), abs=0.05) and 0 <= rows[0][2] < 360
+    assert rows[0][1] == pytest.approx(skyview.kilometers(HERE, 25.1, -77.45), abs=0.05) and 0 <= rows[0][2] < 360
     assert rows[1][1] > rows[0][1] and rows[2][1] is None and rows[2][2] is None
     assert (bare.name, bare.flight, bare.gs, bare.lat, bare.squawk, bare.points) == ("C0FFEE", None, None, None,
                                                                                       "1200", [])
@@ -255,7 +259,7 @@ def test_an_aircraft_heard_again_after_a_long_silence_starts_afresh(view, later)
     later(60)
     hear(viewer, plane("4840d6", flight="KLM1023", alt_baro=None, gs=None, squawk=None))
     assert (seen.alt_baro, seen.squawk, round(seen.gs)) == (38000, "1200", 451)
-    later(skyview.modes.FORGET_SECONDS + 5)
+    later(skyview.mode_s.FORGET_SECONDS + 5)
     hear(viewer, plane("4840d6", flight="KLM99", alt_baro=None, gs=None, squawk=None))
     assert viewer.find("4840d6") is seen and seen.name == "KLM99" and seen.category == "A3"
     assert (seen.alt_baro, seen.alt_geom, seen.squawk, seen.gs, seen.track, seen.rate) == (None,) * 6
@@ -696,7 +700,9 @@ def test_a_viewer_that_fails_is_let_go_and_the_wardrive_hears_on(rtl, noted):
     rx.tap = broken
     heard_by(rx, plane("4840d6", 25.3, -77.4))
     rx._tick()
-    assert len(rx.sky) == 1 and rx.tap is None and "Aircraft viewer" in noted.read_text()
+    # The reader drops the broken viewer, then writes the note: on a slow board the note comes a moment later.
+    assert wait_until(lambda: noted.exists() and "Aircraft viewer" in noted.read_text())
+    assert len(rx.sky) == 1 and rx.tap is None
     heard_by(rx, plane("a1b2c3", 25.3, -77.4))
     rx._tick()
     assert len(rx.sky) == 2

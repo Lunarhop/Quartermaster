@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "quartermaster"
+description = "Wi-Fi, Bluetooth, aircraft and LoRa mesh wardriver for the M5Stack CardputerZero and DIY Raspberry Pi handhelds"
+readme = "README.md"
+license = { text = "GPL-3.0-only" }
+requires-python = ">=3.11"
+dependencies = ["Pillow>=9.4", "pyserial>=3.5"]
+dynamic = ["version"]
+
+[project.optional-dependencies]
+r36max = ["PySDL2>=0.9.17"]
+tones = ["numpy>=1.24"]
+test = ["pytest", "pyflakes", "pyyaml", "numpy>=1.24"]
+
+[project.scripts]
+quartermaster = "quartermaster.__main__:main"
+
+[project.urls]
+Homepage = "https://github.com/valleytechsolutions/Quartermaster"
+Changelog = "https://github.com/valleytechsolutions/Quartermaster/blob/main/CHANGELOG.md"
+
+[tool.setuptools.dynamic]
+version = { attr = "quartermaster.__version__" }
+
+[tool.setuptools.packages.find]
+include = ["quartermaster*"]
+
+[tool.setuptools.package-data]
+quartermaster = ["assets/**/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

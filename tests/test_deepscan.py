@@ -6,13 +6,17 @@ import time
 
 import pytest
 
-from quartermaster import config, deepscan, drive_watch, monitor, radio_helper, recon, wigle
-from quartermaster.drive_watch import DriveWatch, SsidConflicts
-from quartermaster.engine import Wardrive
-from quartermaster.wifi import parse_iw_scan
+from quartermaster.alerts import drive_watch, recon
+from quartermaster.alerts.drive_watch import DriveWatch, SsidConflicts
+from quartermaster.logbook import wigle
+from quartermaster.modes.engine import Wardrive
+from quartermaster.radio import deepscan, helper_client, monitor
+from quartermaster.radio.wifi import parse_iw_scan
+from quartermaster.system import config
 from tests.fakes import Clock, Fleet, Gps, NoBle, networks
 from tests.test_core import FIX, NOW
 from tests.test_radiod import radiod
+from tests.test_recon import remote_id_beacon, remote_id_nan
 
 FLOCK = "70:C9:4E:12:34:56"
 AP = "AC:84:C6:00:00:01"
@@ -150,6 +154,12 @@ PARITY = [
     ("EAP", 2437, beacon(ssid=b"eduroam", extra=rsn(akms=(1,))),
      "\tDS Parameter set: channel 6\n\tRSN:\t * Version: 1\n\t\t * Group cipher: CCMP\n"
      "\t\t * Pairwise ciphers: CCMP\n\t\t * Authentication suites: IEEE 802.1X\n"),
+    ("FT-EAP", 2437, beacon(ssid=b"Campus", extra=rsn(akms=(1, 3))),
+     "\tDS Parameter set: channel 6\n\tRSN:\t * Version: 1\n\t\t * Group cipher: CCMP\n"
+     "\t\t * Pairwise ciphers: CCMP\n\t\t * Authentication suites: IEEE 802.1X FT/IEEE 802.1X\n"),
+    ("FT-EAP only", 2437, beacon(ssid=b"Roam", extra=rsn(akms=(3,))),
+     "\tDS Parameter set: channel 6\n\tRSN:\t * Version: 1\n\t\t * Group cipher: CCMP\n"
+     "\t\t * Pairwise ciphers: CCMP\n\t\t * Authentication suites: FT/IEEE 802.1X\n"),
     ("FT-PSK", 2437, beacon(ssid=b"Fast", extra=rsn(akms=(2, 4))),
      "\tDS Parameter set: channel 6\n\tRSN:\t * Version: 1\n\t\t * Group cipher: CCMP\n"
      "\t\t * Pairwise ciphers: CCMP\n\t\t * Authentication suites: PSK FT/PSK\n"),
@@ -216,7 +226,16 @@ def test_a_beacon_becomes_the_same_network_iw_reports(name, freq, frame, extra):
     assert net["interface"] == "qmmon0" and net["last_seen_ms"] == 0
 
 
-def test_a_neighbour_channel_beacon_is_logged_on_its_own_channel():
+def test_fast_roaming_enterprise_suites_are_read_whole():
+    text = IW.format(bssid=AP.lower(), freq=2437, privacy=" Privacy", ssid="Vault", extra="\tRSN:\t * Version: 1\n"
+                     "\t\t * Group cipher: GCMP-256\n\t\t * Pairwise ciphers: GCMP-256\n"
+                     "\t\t * Authentication suites: IEEE 802.1X/SHA-256 FT/IEEE 802.1X/SHA-384\n")
+    net = parse_iw_scan(text)[0]
+    assert net["rsn"]["auth"] == ["IEEE 802.1X/SHA-256", "FT/IEEE 802.1X/SHA-384"]
+    assert net["capabilities"] == "[WPA2-EAP-GCMP-256][ESS]" and net["security"] == "EAP"
+
+
+def test_a_neighbor_channel_beacon_is_logged_on_its_own_channel():
     net = monitor.parse_beacon(beacon(channel=3), -60, 2412)
     assert (net["channel"], net["frequency"], net["band"]) == (3, 2422, "2.4")
     net = monitor.parse_beacon(beacon(channel=0), -60, 2412)
@@ -489,11 +508,92 @@ def test_an_evil_twin_from_the_same_maker_never_fires_and_from_another_does():
     assert not drive_watch.same_vendor("00:11:22:00:00:01", "00:11:23:00:00:01")
 
 
+def test_an_evil_twin_is_found_among_more_named_networks_than_one_sweep_used_to_keep():
+    import tracemalloc
+    twin = [{"bssid": "00:11:22:00:00:01", "ssid": "Harbor", "security": "OPEN"},
+            {"bssid": "AC:84:C6:00:00:02", "ssid": "Harbor", "security": "WPA2"}]
+    crowd = [{"bssid": "AC:84:C6:01:%02X:%02X" % (i >> 8, i & 255), "ssid": "Network %03d" % i, "security": "WPA2"}
+             for i in range(400)]
+    found = SsidConflicts()
+    out = []
+    for second in range(4):
+        out += found.observe(twin + crowd, float(second))
+    assert ("Harbor", "00:11:22:00:00:01", "AC:84:C6:00:00:02") in out
+    tracemalloc.start()
+    full = SsidConflicts()
+    full.observe([dict(net, bssid="AC:84:C6:02:%02X:%02X" % (i >> 8, i & 255)) for i, net in
+                  enumerate(crowd * 6)], 0.0)
+    held = tracemalloc.get_traced_memory()[0]
+    tracemalloc.stop()
+    assert len(full.aps) == SsidConflicts.LIMIT and held < 1.6 * 2 ** 20
+
+
+PADDING = ie(221, b"\x00\x50\xf2\x02" + bytes(240)) * 2
+
+
+def test_a_drone_s_remote_id_in_a_beacon_or_a_nan_frame_goes_on_whole_as_a_drone():
+    worker = monitor.Worker()
+    for at, oui in enumerate((b"\xfa\x0b\xbc", b"\x90\x3a\xe6")):
+        frame = remote_id_beacon(oui, "60601f00001%d" % at, PADDING)
+        assert monitor.FRAME_BYTES < len(frame) <= monitor.DRONE_BYTES == recon.MAX_WIFI_BYTES
+        events = [e[1] for e in worker.feed(on_air(frame), float(at)) if e[0] == "frame"]
+        assert [(e["rule"], e["address"], e["frame"]) for e in events] == [("drone", "60:60:1F:00:00:1%d" % at, frame)]
+        result = recon.classify_wifi(events[0]["address"], frame=events[0]["frame"])
+        assert result["category"] == "drone" and result["remote_id"]["id"] == "1581F5FKD229N00A"
+    events = [e[1] for e in worker.feed(on_air(remote_id_nan()), 5.0)]
+    assert [(e["rule"], e["address"]) for e in events] == [("drone", "60:60:1F:00:00:02")]
+    assert recon.classify_wifi(events[0]["address"], frame=events[0]["frame"])["category"] == "drone"
+    other = header(0xd0, "FF:FF:FF:FF:FF:FF", "60:60:1F:00:00:03", AP) + bytes((4, 9, 0x50, 0x6f, 0x9a, 0x12, 0))
+    assert worker.feed(on_air(other), 6.0) == []
+    plain = [e for e in worker.feed(on_air(beacon(extra=wps() + PADDING)), 7.0) if e[0] == "frame"]
+    assert plain == [] and monitor.parse_beacon(remote_id_beacon(b"\xfa\x0b\xbc"), -50, 2437) == \
+        monitor.read_beacon(remote_id_beacon(b"\xfa\x0b\xbc"), -50, 2437)[0]
+
+
+def test_drive_alerts_hear_a_drone_from_deep_scan_with_its_remote_id(tmp_path):
+    from types import SimpleNamespace
+    from quartermaster.ui import recon_screens
+    w, clock = watch(tmp_path, drive_alert_types=["drone"])
+    events = monitor.Worker().feed(on_air(remote_id_beacon(b"\x90\x3a\xe6")), 0.0)
+    w.offer_frames([e[1] for e in events if e[0] == "frame"])
+    assert len(w.urgent) == 1
+    w.drain()
+    w.offer_wifi([{"bssid": "60:60:1F:00:00:01", "ssid": "DJI-1A", "rssi": -60, "channel": 6, "frequency": 2437,
+                   "security": "WPA2", "band": "2.4"}])
+    w.drain()
+    shown = w.alert_list()
+    assert [(a["category"], a["confidence"], a["source"]) for a in shown] == [("drone", recon.STRONG, "monitor")]
+    assert shown[0]["remote_id"]["id"] == "1581F5FKD229N00A"
+    labels = [row[0] for row in recon_screens.DriveAlertDetail(shown[0]).rows(SimpleNamespace(gps=Gps(FIX)))]
+    assert labels.index("Drone ID") < labels.index("Aircraft") < len(labels) - 1
+    w.stop()
+    import json
+    rows = [json.loads(line) for line in w.log_path.read_text().splitlines()]
+    assert len(rows) == 1 and rows[0]["remote_id"]["has_location"]
+
+
+def test_recon_hears_a_drone_through_deep_scan_and_counts_it_as_no_flock(tmp_path):
+    from quartermaster.modes.recon_engine import Recon
+    from tests.fakes import NoBle, QuietFleet, Silent
+    client = FakeClient()
+    r = Recon({"deep_scan": True}, Gps(FIX), root=tmp_path, adapters=[ALFA, AC1200, BUILTIN], ble=NoBle(),
+              fleet=QuietFleet, clock=lambda: NOW, deep=deep_with(client), sound=Silent())
+    r.start()
+    try:
+        client.send(on_air(remote_id_beacon(b"\xfa\x0b\xbc", extra=PADDING)), on_air(remote_id_nan()))
+        drones = [("wifi", "60:60:1F:00:00:01"), ("wifi", "60:60:1F:00:00:02")]
+        assert wait(lambda: all(r.devices.get(key, {}).get("category") == "drone" for key in drones))
+        assert [r.devices[key]["remote_id"]["id"] for key in drones] == ["1581F5FKD229N00A"] * 2
+        assert len(r.alerts) == 2 and r.deep.counts["flock"] == 0
+    finally:
+        r.stop()
+
+
 class Player:
     def __init__(self):
         self.calls = []
 
-    def play(self, tone, volume="high", kind=None, priority=50, preview=False):
+    def play(self, tone, volume="high", kind=None, priority=50, preview=False, each=False):
         self.calls.append(tone)
         return True
 
@@ -508,7 +608,6 @@ def watch(tmp_path, **cfg):
     clock = Clock()
     w = DriveWatch(cfg, Gps(FIX), tmp_path, player=Player(), clock=clock, monotonic=clock, threads=False)
     w.start(NOW)
-    w.started -= drive_watch.START_SILENCE
     return w, clock
 
 
@@ -532,6 +631,27 @@ def test_a_beacon_clash_is_only_evidence_for_a_twin(tmp_path):
     assert len(alerts) == 1 and alerts[0]["category"] == "eviltwin"
     assert "channels 6 and 11" in alerts[0]["evidence"]
     w.stop()
+
+
+def test_the_reader_keeps_only_the_last_few_seconds_of_access_points():
+    worker = monitor.Worker()
+    now = 0.0
+    for i in range(6000):
+        now += 0.01
+        bssid = "AC:84:C6:%02X:%02X:%02X" % (i >> 16, (i >> 8) & 255, i & 255)
+        worker.feed(on_air(beacon(bssid=bssid, channel=6)), now)
+        worker.feed(on_air(beacon(bssid=bssid, channel=11), 2462), now)
+        worker.tick(now)
+    assert len(worker.parsed) <= 310 and len(worker.beacons) <= 610 and len(worker.clashed) <= 3110
+    later = now + monitor.CLASH_QUIET + 1
+    worker.tick(later)
+    assert worker.parsed == {} and worker.beacons == {} and worker.clashed == {}
+    old = "AC:84:C6:00:17:6F"
+    worker.feed(on_air(beacon(bssid=old, channel=6)), later)
+    clash = worker.feed(on_air(beacon(bssid=old, channel=11), 2462), later + 2.5)
+    assert clash and clash[0][0] == "clash"
+    worker.tick(later + 4)
+    assert worker.feed(on_air(beacon(bssid=old, channel=6)), later + 5) == []
 
 
 def frame_event(frame, address=FLOCK, rssi=-60, hopping=False, rule="probe"):
@@ -582,7 +702,7 @@ def test_offering_frames_never_raises_or_waits(tmp_path):
 
 
 def test_a_disconnect_flood_from_deep_scan_is_one_quiet_incident(tmp_path):
-    from quartermaster.engine import deauth_words
+    from quartermaster.modes.engine import deauth_words
     w, clock = watch(tmp_path, drive_alert_types=["deauth"])
     words = deauth_words({"sender": "00:11:22:33:44:55", "count": 14, "bcast": 6, "channel": 6, "any": False})
     assert words == "Disconnect burst: 14 frames in 3 s from 00:11:22:33:44:55; 6 to everyone, ch 6"
@@ -700,7 +820,7 @@ class FakeClient:
     def request(self, cmd, timeout=None, **args):
         self.requests.append((cmd, args))
         if cmd in self.fail:
-            raise radio_helper.HelperError("%s failed" % cmd)
+            raise helper_client.HelperError("%s failed" % cmd)
         if cmd == "adapters":
             return {"ok": True, "adapters": [
                 {"interface": "wlan0", "usb": False, "connected": True, "default_route": True, "monitor": True,
@@ -858,7 +978,7 @@ def test_deep_scan_is_off_by_default_and_its_settings_load_safely(tmp_path):
     cfg = config.load(tmp_path / "none.json")
     assert cfg["deep_scan"] is False and cfg["direct_scan"] is False and cfg["radio_tuning"] is False
     assert cfg["deep_scan_plan"] == "balanced" and cfg["deep_scan_adapter"] == "auto"
-    assert not radio_helper.wanted(cfg)
+    assert not helper_client.wanted(cfg)
     path = tmp_path / "config.json"
     config.save(dict(cfg, deep_scan=True, deep_scan_adapter="wlan2", radio_tuning=True), path)
     again = config.load(path)
@@ -872,10 +992,10 @@ def test_deep_scan_is_off_by_default_and_its_settings_load_safely(tmp_path):
 
 def test_the_settings_screen_shows_deep_scan_off_and_says_when_the_helper_is_missing(tmp_path, drawn, monkeypatch):
     from tests.test_ui import make_app, press, screen_text
-    real_state = radio_helper.state
-    monkeypatch.setattr(radio_helper, "SOCKET", str(tmp_path / "no-helper.sock"))
-    monkeypatch.setattr(radio_helper, "state",
-                        lambda cfg, diy=False: real_state(cfg, path=radio_helper.SOCKET, diy=diy))
+    real_state = helper_client.state
+    monkeypatch.setattr(helper_client, "SOCKET", str(tmp_path / "no-helper.sock"))
+    monkeypatch.setattr(helper_client, "state",
+                        lambda cfg, diy=False: real_state(cfg, path=helper_client.SOCKET, diy=diy))
     app = make_app(tmp_path)
     app.home()
     press(app, "S")
@@ -915,8 +1035,8 @@ def test_the_hardware_screen_names_the_monitor_and_the_6_ghz_keeper():
 
 
 def test_direct_scans_go_through_the_helper_and_fall_back_when_it_refuses(monkeypatch):
-    from quartermaster import wifi
-    from quartermaster.wifi import AdapterScanner
+    from quartermaster.radio import wifi
+    from quartermaster.radio.wifi import AdapterScanner
     monkeypatch.setattr(wifi.shutil, "which", lambda name: None)
     client = FakeClient()
     scanner = AdapterScanner(dict(AC1200, helper=client), runner=lambda *a, **k: None)
@@ -971,7 +1091,7 @@ def test_the_frame_reader_runs_as_its_own_process():
 
 
 def test_recon_hears_deep_scan_too(tmp_path):
-    from quartermaster.recon_engine import Recon
+    from quartermaster.modes.recon_engine import Recon
     from tests.fakes import NoBle, QuietFleet
     client = FakeClient()
     r = Recon({"deep_scan": True}, Gps(FIX), root=tmp_path, adapters=[ALFA, AC1200, BUILTIN], ble=NoBle(),

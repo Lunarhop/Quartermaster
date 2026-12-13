@@ -2,7 +2,7 @@ import signal
 
 import pytest
 
-from quartermaster import adsb, skyview
+from quartermaster.aircraft import adsb, skyview
 from quartermaster.ui import gfx, screens, sky_screens
 from tests.fakes import FIX, NO_FIX, Display, FakeRtlAdsb, SkyHardware, frames_for, plane
 from tests.test_adsb import wait_until
@@ -91,6 +91,23 @@ def test_the_hardware_screen_opens_the_viewer_only_when_the_stick_can_listen(tmp
         ready.view_rtl.close()
 
 
+def test_an_empty_aircraft_list_offers_only_the_keys_that_do_something(app, drawn):
+    open_viewer(app)
+    text = screen_text(app, drawn)
+    assert app.screen.hints(app) == [("S", "Save capture"), ("L", "Captures"), ("Esc", "Back")]
+    if app.square:
+        assert "K2 back · Hold K3" in text and "OK details" not in text
+        press(app, "TAB")
+        assert [label for label, _ in app.square.actions][:2] == ["Save capture", "Captures"]
+        press(app, "ESC")
+    else:
+        assert "Details" not in text and "Sort" not in text
+    sky_hears(app, plane("4840d6", FIX["latitude"] + 0.3, FIX["longitude"], flight="KLM1023"))
+    text = screen_text(app, drawn)
+    assert app.screen.hints(app)[0] == ("OK", "Details") and ("Tab", "Sort") in app.screen.hints(app)
+    assert "OK details · Hold K3" in text if app.square else "Details" in text
+
+
 def test_the_viewer_lists_aircraft_and_shows_one_with_its_route(app, drawn):
     open_viewer(app)
     assert len(app.view_rtl.started) == 1
@@ -157,8 +174,8 @@ def test_the_route_is_drawn_from_the_positions_heard_with_the_user_in_the_middle
     assert len(app.sky.track("4840d6")) >= 6
     press(app, "ENTER", "ENTER")
     picture = app.compose()
-    colours = {colour for _, colour in picture.getcolors(100000)}
-    assert gfx.GOLD in colours and gfx.GREEN in colours
+    colors = {color for _, color in picture.getcolors(100000)}
+    assert gfx.GOLD in colors and gfx.GREEN in colors
     text = screen_text(app, drawn)
     assert "Rings 10 / 20 km" in text and "no GPS" not in text
     if app.square:
@@ -180,8 +197,8 @@ def test_the_route_is_drawn_from_the_positions_heard_with_the_user_in_the_middle
         assert " km" not in text and "—" in text and "32,000 ft" in text
         press(app, "UP")
     text = screen_text(app, drawn)
-    assert ("no GPS" in text) if app.square else ("No GPS fix: the track is centred." in text)
-    assert gfx.GREEN not in {colour for _, colour in app.compose().getcolors(100000)} or not app.square
+    assert ("no GPS" in text) if app.square else ("No GPS fix: the track is centered." in text)
+    assert gfx.GREEN not in {color for _, color in app.compose().getcolors(100000)} or not app.square
 
 
 def test_one_aircraft_says_how_many_positions_were_heard_also_when_the_route_keeps_fewer(app, drawn):
@@ -276,7 +293,7 @@ def test_a_wardrive_whose_receiver_only_reports_its_status_still_opens_the_viewe
     made = []
 
     def wardrive(cfg, gps):
-        from quartermaster.engine import Wardrive
+        from quartermaster.modes.engine import Wardrive
         from tests.fakes import ADAPTERS, Fleet, NoBle
         made.append(Wardrive(cfg, gps, root=tmp_path, adapters=ADAPTERS, ble=NoBle(), fleet=Fleet,
                              clock=lambda: 1795000000, receiver=Listening, sdr=lambda: [{"usb_id": "0bda:2838"}]))

@@ -2,7 +2,10 @@ import csv
 
 import pytest
 
-from quartermaster import engine, hardware, lora, wigle
+from quartermaster.logbook import wigle
+from quartermaster.lora import sx1262
+from quartermaster.modes import engine
+from quartermaster.system import hardware
 
 
 def test_diy_gps_discovers_usb_and_keeps_user_selected_ports(tmp_path):
@@ -21,11 +24,11 @@ def test_diy_cap_never_probes_even_when_both_chip_selects_are_enabled(tmp_path):
     spi, supply = tmp_path / "spidev0.1", tmp_path / "supply"
     spi.touch()
     supply.write_text("0")
-    cap = lora.Cap(cardputer=False, spi=spi, supply=supply, radio=lambda *args: pytest.fail("Cap opened on DIY"))
+    cap = sx1262.Cap(cardputer=False, spi=spi, supply=supply, radio=lambda *args: pytest.fail("Cap opened on DIY"))
     for wanted in (True, False, True):
         cap.start(wanted)
-        assert cap.state == lora.ABSENT and cap._thread is None
-    with pytest.raises(lora.RadioError, match=lora.ABSENT):
+        assert cap.state == sx1262.ABSENT and cap._thread is None
+    with pytest.raises(sx1262.RadioError, match=sx1262.ABSENT):
         cap.radio()
     assert supply.read_text() == "0"
 
@@ -53,3 +56,8 @@ def test_diy_wardrive_records_its_actual_board_and_display(tmp_path, monkeypatch
     model.unlink()
     assert "model=Raspberry Pi" in wigle.pre_header(display_profile=profile)
     assert "model=CardputerZero" in wigle.pre_header() and "display=320x170" in wigle.pre_header()
+
+
+def test_r36max_log_reports_the_physical_panel():
+    header = wigle.pre_header(display_profile="r36max")
+    assert "model=R36MAX" in header and "board=R36MAX" in header and "display=720x720" in header

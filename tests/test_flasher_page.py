@@ -7,7 +7,7 @@ import sys
 
 import pytest
 
-from quartermaster import flasher
+from quartermaster.nodes import flasher
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
@@ -90,7 +90,7 @@ def test_write_keeps_files_that_are_not_ours(tmp_path):
 
 def test_the_page_says_first_install_always_clears_settings():
     page = " ".join(flasher_page.files()["index.html"].decode().split())
-    assert "First install always clears the node's light, country and hub. Its name stays in Quartermaster." in page
+    assert "First install always clears the node's light, country and hub. A hub also forgets its wireless nodes, so they have to be added again. Its name stays in Quartermaster." in page
     assert "It keeps the node's light, country and hub." in page and "name, light" not in page
     assert re.search(r"\.wait\{visibility:hidden;animation:late 0s \d+s forwards\}", page)
 

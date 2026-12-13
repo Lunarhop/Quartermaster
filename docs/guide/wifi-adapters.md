@@ -5,7 +5,7 @@
 ## The short version
 
 - The chip inside the adapter matters, not the brand. Look up the chip of a model before you buy it.
-- An adapter works when the CardputerZero's Linux (version 6.18) has a driver for its chip. Quartermaster adds no drivers of its own.
+- Ordinary scanning uses any wireless interface Linux brings up. Support depends on the installed kernel module, its USB ID table, and the adapter firmware.
 - Small "nano" adapters are the safest choice for power. Big adapters with several antennas may need a [powered USB hub](power.md).
 - Plug adapters in or out at any time, even during a wardrive. They join or leave within seconds.
 
@@ -20,21 +20,25 @@
 | Realtek RTL8814AU | ALFA AWUS1900, Netgear A7000 | Yes, with enough power |
 | Realtek RTL8812BU / 8822BU, RTL8822CU | TP-Link Archer T3U / T3U Plus | Yes |
 | Realtek RTL8811CU / 8821CU, RTL8723DU | Most "AC600" and "AC650" nano adapters | Yes |
-| Realtek RTL8851BU, RTL8852BU | TP-Link Archer TX10UB Nano, TX20U | Yes |
+| Realtek RTL8851BU, RTL8832BU / RTL8852BU | TP-Link Archer TX10UB Nano, TX20U, ALFA AWUS036AXER | Driver available for listed IDs, including the ALFA's `0bda:b832` on CardputerZero 6.18.39 |
 | Realtek RTL8192EU, RTL8188EU, RTL8192CU, RTL8192FU and other N150 / N300 chips | TP-Link TL-WN722N v2/v3, TL-WN822N, Edimax EW-7811Un | Yes, 2.4 GHz |
 | Atheros AR9271, AR9170 | ALFA AWUS036NHA | Yes, 2.4 GHz |
 | Ralink RT2800 family (RT3070, RT5370, RT5572) | ALFA AWUS036NH, Panda PAU09 | Yes, after installing firmware-misc-nonfree |
-| Realtek RTL8852AU / 8832AU | ASUS USB-AX56, ALFA AWUS036AXER | Not yet. Needs Linux 6.19 |
-| Realtek RTL8852CU / 8832CU | TP-Link Archer TX50U | Not yet. Needs Linux 6.19 (the TX50U itself Linux 7.0) |
-| Realtek RTL8922AU (Wi-Fi 7) | Wi-Fi 7 USB adapters | Not yet. Needs Linux 7.2 |
+| Realtek RTL8852AU / RTL8832AU | ASUS USB-AX56 (`0b05:1997`), D-Link DWA-X1850 A1 (`2001:3321`) | Absent on stock 6.18.39. Present for both IDs in Raspberry Pi OS 6.18.60 arm64 and mainline Linux 6.19 |
+| Realtek RTL8852CU / RTL8832CU | TP-Link Archer TX50U (`37ad:0103`) | Absent on stock 6.18.39. The mainline chip driver arrived in 6.19. The TX50U's ID arrived in 7.1 |
+| Realtek RTL8922AU / RTL8912AU (Wi-Fi 7) | Selected ASUS (`0b05:1bcf`, `0b05:1bd2`) and Edimax (`7392:3822`, `7392:4822`, `7392:5822`) models | Absent on stock 6.18.39. These IDs are in mainline Linux 7.2 |
 
-"Not yet" chips start working when the CardputerZero system moves to a newer Linux. An app cannot install a newer Linux.
+## Checking a Realtek USB adapter
 
-Some very new models of a supported chip came out after Linux 6.18. The Hardware screen then says "This model is too new for the driver here."
+Run `uname -r` for the running kernel, `lsusb` for the adapter's vendor and product ID, `lsusb -t` for its bound driver, and `iw dev` for the resulting wireless interface. In Quartermaster, open **Hardware** to see which bands the interface reports. The ALFA AWUS036AXER uses the BU driver. The Archer TX50U is a dual-band 2.4/5 GHz product. [ALFA specifications](https://www.alfa.com.tw/products/awus036axer?variant=39648597278792) · [TP-Link specifications](https://www.tp-link.com/us/home-networking/usb-adapter/archer-tx50u/)
+
+The 6.18.60 Raspberry Pi OS arm64 kernel package contains the AU module with the ASUS and D-Link IDs above. The 6.18.39 CardputerZero image uses a different kernel build. Kernel modules must match the running kernel. The Hardware screen checks the installed driver list, including distribution backports. The mainline version is a reference point. [Raspberry Pi OS 6.18.60 v8 package](https://archive.raspberrypi.com/debian/pool/main/l/linux/linux-image-6.18.60%2Brpt-rpi-v8_6.18.60-1%2Brpt1_arm64.deb) · [TX50U driver entry](https://github.com/torvalds/linux/commit/6678828eb78f3ae0bc6db90436068d5fd0387703) · [Linux 7.2 Wi-Fi 7 USB IDs](https://github.com/torvalds/linux/blob/v7.2/drivers/net/wireless/realtek/rtw89/rtw8922au.c)
+
+For image builders keeping a vendor kernel, the community rtw89 backport built against the 6.18.39 CardputerZero kernel headers and matched the listed AU, CU and Wi-Fi 7 USB IDs. In an offline copy of the stock image, staging its USB modules also changed which shared driver components the existing BU USB and 8852CE PCI drivers would load. Integrate and test the whole driver family at the image level, including scans with the intended adapters. Quartermaster leaves the running kernel and its modules to the OS. [rtw89 driver source](https://github.com/morrownr/rtw89/tree/f2ce66eda6277e5505d5914a8a08454440518702)
 
 ## 6 GHz
 
-To scan 6 GHz you need a Wi-Fi 6E chip: the **MediaTek MT7921AU** or **MT7925U**. Of the chips that work today, only these two reach 6 GHz. The built-in Wi-Fi stops at 2.4 GHz. The RTL8852CU / 8832CU (Wi-Fi 6E) and RTL8922AU (Wi-Fi 7) chips are made for 6 GHz too, but they do not work yet (see the table).
+To scan 6 GHz, look for **6 GHz** in the adapter's supported bands on the Hardware screen. The **MediaTek MT7921AU** and **MT7925U** are examples. A Wi-Fi 6 or Wi-Fi 7 label alone does not specify the bands enabled for that model and country. The CardputerZero's built-in Wi-Fi covers 2.4 GHz.
 
 In the United States, 6 GHz may only be scanned by listening: the adapter waits to hear each network instead of calling out to it. Linux enforces this rule, and Quartermaster leaves it alone.
 
@@ -83,7 +87,7 @@ See [Power and USB hubs](power.md#how-many-adapters).
 
 ## On a DIY Raspberry Pi
 
-**Which Linux.** On a Pi, the Linux of Raspberry Pi OS decides which chips work, not the CardputerZero's Linux 6.18. To see its version, log in to the Pi and type `uname -r`. Some chips in the table above got their driver in a newer Linux than some Pis have: the MT7925U in Linux 6.7, the RTL8812AU and RTL8811AU / 8821AU in 6.13, the RTL8814AU in 6.15, and the RTL8851BU and RTL8852BU in 6.17. When the Pi's Linux has no driver for a chip, the Hardware screen says "No driver for it here. It needs Linux X."
+**Kernel version.** On a DIY Pi, run `uname -r` to see which Raspberry Pi OS kernel is running. Mainline Linux gained drivers for the MT7925U in 6.7, the RTL8812AU and RTL8811AU / 8821AU in 6.13, the RTL8814AU in 6.15, and the RTL8851BU and RTL8852BU in 6.17. Distribution kernels can backport drivers. For the Realtek AU, CU and Wi-Fi 7 models above, the Hardware screen uses the installed driver list to check your adapter's USB ID.
 
 **The built-in Wi-Fi** of a Zero W, Zero 2 W or 3B covers 2.4 GHz. A 3B+ or 4B also covers 5 GHz. None of them covers 6 GHz. For 6 GHz, add an MT7921AU or MT7925U adapter, and set the Pi's own Wi-Fi country. See [Getting the most networks](more-networks.md#on-a-diy-raspberry-pi).
 

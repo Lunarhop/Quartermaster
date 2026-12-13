@@ -10,7 +10,7 @@
 | **OK** (Enter) | Open or confirm |
 | **Esc** | Back |
 | **Space** | On the menu: start or stop a wardrive |
-| **W R L U H S K A** | On the menu: jump to Wardrive, Recon, Logs, Uploads, Hardware, Settings, Keys or About |
+| **W R L A H S T N** | On the menu: jump to Wardrive, Recon, Logs, Radio, Hardware, Settings, Stats or Node |
 | **Esc** or **Q** on the menu | Quit Quartermaster. It asks first, with **Cancel** picked: move to **Quit** with **Z** or **C** and press **OK**, or press **Y** |
 
 In a text box (for example when you type a key):
@@ -58,9 +58,26 @@ The list at the bottom shows the newest devices heard. For Wi-Fi each row shows 
 
 While the wardrive waits for a GPS fix, **OK** shows "Stop" instead of "Stop + save", because there is nothing to save yet.
 
-Settings in the Scanning, Deep scan, Logging and GPS sections cannot be changed during a wardrive. Settings says "Stop the wardrive to change this setting." All other settings, such as Drive Alerts, change at once.
+Settings in the Scanning, Deep scan, Logging and GPS sections cannot be changed during a wardrive. Settings says "Stop the wardrive to change this setting." While Recon runs, the Deep scan settings are locked the same way, with "Stop Recon to change this setting." All other settings, such as Drive Alerts, change at once.
 
 Recon and a wardrive never run together. If you start one while the other runs, Quartermaster asks first and stops the other.
+
+On Gh0st OS, an active wardrive keeps the foreground app awake so the automatic screen timeout does not pause scanning or GPS. The normal timeout resumes after the drive stops. The OS's app switch and manual lock still work.
+
+Bluetooth radio in Settings can use Auto, USB only, or Built-in only. Auto keeps the existing BlueZ controller choice. USB only waits for a USB Bluetooth dongle and resumes after one is plugged in; an ESP32 node keeps scanning through its separate connection. The choice also applies in Recon.
+
+## Plugging in and pulling out during a wardrive
+
+You can plug in or pull out a device while a wardrive runs. The wardrive keeps going, and a short notice says what changed:
+
+| Device | Pulled out | Plugged back in |
+| --- | --- | --- |
+| A USB Wi-Fi adapter | "MT7921AU adapter removed." Its channels go to the adapters that are left. | "MT7921AU adapter plugged in." It scans within a few seconds. |
+| The GPS | "GPS lost. Rows wait for a fix." | "GPS found." Any GPS that is plugged in is used. |
+| The RTL-SDR stick | "RTL-SDR stick removed. Aircraft paused." | "RTL-SDR stick plugged in." Aircraft are heard again within about 5 seconds. |
+| The Cap LoRa-1262 | "LoRa cap removed. LoRa paused." | "LoRa cap found. Mesh nodes are logged." LoRa listens again within about 5 seconds. |
+
+The notice names the adapter by its chip, as the Hardware screen does. When several devices change at once, such as a USB hub pulled out, the notice says "3 devices changed. See Hardware." Nodes say when they are plugged in, as [Nodes](nodes.md) explains. What a device heard before it was pulled out stays in the wardrive. M5Stack does not make its caps for plugging in while switched on, so fit the cap with the Cardputer off when you can.
 
 ## Stopping without saving
 
@@ -78,9 +95,24 @@ If a file could not be removed, the notice says "Some files of this wardrive cou
 
 On a DIY Raspberry Pi, the stop question looks different. See [Stopping on a Pi](#stopping-on-a-pi).
 
+## Recording warnings
+
+During a wardrive, these notices can appear even when you are on a different screen. They leave the controls available. **Settings > System alerts** lets you change the sounds independently of Drive Alerts. Visual warnings stay on.
+
+| Message | What it means |
+| --- | --- |
+| LOW STORAGE | Less than 128 MiB is available where the logs are saved. The drive continues. Free space before the card fills. The warning resets when there is at least 160 MiB free or a new drive starts. |
+| READ-ONLY STORAGE | The system reports a read-only log volume. New records may not be saved. |
+| STORAGE FULL | A write failed because the volume is full or the account reached its storage limit. |
+| LOG WRITE FAILED | Part of the log or a companion file could not be saved. Check the summary when you stop. Even if writing resumes, earlier records may be missing. |
+| GPS FIX LOST | After the first fix, the GPS has gone 15 seconds without a position good enough to log. Give the receiver a clear view of the sky. |
+| GPS FIX RESTORED | Usable positions have returned for 3 seconds. Recording can resume as soon as a fix is usable, even before this message appears. |
+
+**Storage sounds** starts on. **GPS fix sounds** starts off. The initial wait for GPS and brief drops are quiet. The CardputerZero's 5 % battery alarm takes priority and remains independent of both settings.
+
 ## Low battery
 
-At 5 % battery, off the charger, a running wardrive is saved in full at once and keeps recording. See [Battery](first-start.md#battery).
+At 5 % battery or below off the charger, the CardputerZero sounds an alarm, shows a warning and immediately saves and stops the wardrive. A DIY Pi with a battery gauge keeps recording and saves more often. See [Battery](first-start.md#battery).
 
 ## When you stop
 
@@ -89,7 +121,7 @@ The summary shows the numbers of the drive and the file it was saved as. It also
 | Key | What it does |
 | --- | --- |
 | **L** | Logs |
-| **U** | Uploads |
+| **U** | Upload now |
 | **K** | Keys |
 | **W** | Start a new wardrive |
 | **Esc** or **OK** | Back to the menu |
@@ -108,7 +140,27 @@ Each saved log shows its date and size, and one dot per upload site (WiGLE, WDG,
 
 **AIR** marks an aircraft file, **MESH** a mesh file, **REC** the log being written now.
 
-Keys: **OK** opens a log, **U** uploads now. In a log: **U** sends it again, **D** deletes it.
+The line over the list says how the uploads stand, such as "Every log has been sent" or "2 uploads waiting". See [Uploads](uploads.md#uploads-on-the-logs-screen).
+
+Keys: **OK** opens a log, **U** uploads now, **S** opens the upload sites. In a log: **R** opens its report, **U** sends it again, **D** deletes it.
+
+### The report of a log
+
+Open a wardrive log and press **R**. Quartermaster reads the log once and shows what the drive found on five pages. **Z** and **C**, or the left and right arrows, go through them.
+
+| Page | What it shows |
+| --- | --- |
+| Overview | A grade from **A** to **F** for the Wi-Fi security you drove past, with its score out of 100, and the Wi-Fi networks, Bluetooth devices, distance and time of the drive. |
+| Security | How many networks are Open, WEP, WPA, WPA2, WPA2/WPA3, WPA3, Enhanced Open and Enterprise, and how many have WPS on, offer only TKIP or hide their name. |
+| Signal | The networks on 2.4, 5 and 6 GHz with the busiest channels of each, and the best signal of each network in steps of 10 dBm. |
+| Drive | When the drive started, how long and how far it went, the average and top speed, and how many devices it found per km and per minute. |
+| Findings | What stands out, in plain sentences, the most important first. |
+
+The grade is the average of what each network's security is worth: an open network 0, WEP 5, WPA 25, WPA2 70, WPA2/WPA3 88 and WPA3 or Enterprise 100. A network with WPS on loses 10, and one that offers only TKIP loses 15. The grade and the counts match the Analyze page of Quartermaster Desktop.
+
+Each device counts once, however often it was heard. The distance and the speeds come from the GPS positions in the log. A jump of the GPS and the time you stood still are left out, so a stop of a minute or more is not moving time, and the top speed is taken over stretches of 5 seconds. Desktop counts a long stop as moving time, so its average speed can be lower for the same log.
+
+The report is read only while no wardrive and no Recon runs, so that it never slows a scan. During one, it says "The scan comes first". The log that is being written has no report yet: it says "Still recording". Aircraft and mesh files have no report.
 
 ## Starting a wardrive by itself
 
@@ -123,15 +175,15 @@ Set **Settings > Start wardrive on launch** to **Yes** and Quartermaster skips t
 | **F X Z C** or the arrow keys | Move the joystick |
 | **OK** (Enter) | Press the joystick, or press **K1** |
 | **Esc** | **K2** |
-| A letter key, **Space**, **Tab** or **Del** | Press **K3** and choose from the list |
+| A letter key, **Space**, **Tab** or **Del** | Hold **K3** and choose from the list |
 
-**K3** opens a list of the actions of the screen you are on, which the CardputerZero has on letter keys. While an alert shows, the list also has **Dismiss alert**, and during a wardrive **Quiet 10 min**. On most screens it ends with **Pan details** (see below). Move to an action and press **OK**. **K2** or **K3** closes the list.
+Tap **K3** for Home. Hold **K3** for 0.6 seconds to open a list of the actions of the screen you are on, which the CardputerZero has on letter keys. While an alert shows, the list also has **Dismiss alert**, and during a wardrive **Quiet 10 min**. On most screens it ends with **Pan details** (see below). Move to an action and press **OK**. **K2** closes the list.
 
-A USB keyboard works on the Pi too, with the same keys as on the CardputerZero. **Tab** and the keys for up and down work differently, to match the HAT. **Tab** does what **K3** does. Up and down, on the arrow keys or on **F** and **X**, do what the joystick does: on the menu they move one item at a time, and in a question, such as "Stop the wardrive?", they show more of the text. There, only left and right change the choice. Plug the keyboard in before you switch the Pi on, because Quartermaster looks for a keyboard only when it starts.
+A USB keyboard works on the Pi too, with the same keys as on the CardputerZero. **Tab** and the keys for up and down work differently, to match the HAT. **Tab** does the same as holding **K3**. Up and down, on the arrow keys or on **F** and **X**, do what the joystick does: on the menu they move one item at a time, and in a question, such as "Stop the wardrive?", they show more of the text. There, only left and right change the choice. Plug the keyboard in before you switch the Pi on, because Quartermaster looks for a keyboard only when it starts.
 
 ### What fits on the small screen
 
-The screens you use most have their own layout for the small square screen: the menu, the wardrive screen, the stop question, Hardware, Settings, Logs, Keys, the phone setup, text boxes and the aircraft viewer, among others. Other screens, such as the summary, Uploads, Recon and the alert list, show the CardputerZero screen at its real size, so only a part of it fits. On those screens the joystick moves through the list as usual. To see the rest, press **K3** and choose **Pan details**. Then move the joystick to look across the screen, and press **K2** when you are done.
+The screens you use most have their own layout for the small square screen: the menu, the wardrive screen, the stop question, Hardware, Settings, Logs, Keys, Stats, the phone setup, text boxes and the aircraft viewer, among others. Other screens, such as the upload sites, Recon and the alert list, show the CardputerZero screen at its real size, so only a part of it fits. On those screens the joystick moves through the list as usual. To see the rest, hold **K3** and choose **Pan details**. Then move the joystick to look across the screen, and press **K2** when you are done.
 
 ### The menu on a Pi
 
@@ -141,7 +193,7 @@ Choose **Wardrive** and press **OK** to start a wardrive. **K3** on the menu off
 
 ### The wardrive screen on a Pi
 
-At the top are the timer and **GPS fix** or **No fix**. Under them are three counts: **Wi-Fi**, **Bluetooth** and **Rows** (rows written to the log). Below them are the aircraft and nodes when you have them, and the newest devices heard. When something is wrong, a warning shows there instead, such as "GPS fix lost. Logging pauses until it is back." The band counts, **DEEP** and the alert count are only on the CardputerZero layout. To see them, press **K3** and choose **Pan details**.
+At the top are the timer and **GPS fix** or **No fix**. Under them are three counts: **Wi-Fi**, **Bluetooth** and **Rows** (rows written to the log). Below them are the aircraft and nodes when you have them, and the newest devices heard. When something is wrong, a warning shows there instead, such as "GPS fix lost. Logging pauses until it is back." The band counts, **DEEP** and the alert count are only on the CardputerZero layout. To see them, hold **K3** and choose **Pan details**.
 
 | On a DIY Raspberry Pi | What it does |
 | --- | --- |
@@ -172,7 +224,7 @@ The stop question shows one choice at a time, with what that choice does. **Stop
 
 ### Typing in a text box on a Pi
 
-Press **K3** to open a keyboard on the screen. Move to a character with the joystick, and press **OK** to type it. **⌫** erases a character and **✓** saves. **K3** or **K2** closes the keyboard. With the keyboard closed, **OK** saves and **K2** cancels. A USB keyboard types straight into the box.
+Hold **K3** to open a keyboard on the screen. Move to a character with the joystick, and press **OK** to type it. **⌫** erases a character and **✓** saves. **K2** closes the keyboard. With the keyboard closed, **OK** saves and **K2** cancels. A USB keyboard types straight into the box.
 
 | Waveshare 1.44inch LCD HAT | Waveshare 1.3inch LCD HAT |
 | --- | --- |
@@ -180,9 +232,9 @@ Press **K3** to open a keyboard on the screen. Move to a character with the joys
 
 ### The summary and the Logs screen on a Pi
 
-The summary shows the CardputerZero layout. **K3** offers **Logs**, **Uploads** and **New wardrive**. **OK** or **K2** goes back to the menu. When no upload keys are saved, the summary says "Open Keys on the menu to add your upload keys." When **Settings > Send logs** is on **Only when asked**, it says "Automatic uploads are off. Open Uploads to send it." To send the log, press **K3**, choose **Uploads** and press **OK** on the Uploads screen.
+The summary shows every number and where the log went. Move the joystick up or down to scroll. **K3** offers **Logs**, **Upload now** and **New wardrive**. **OK** or **K2** goes back to the menu. When no upload keys are saved, the summary says "Add your upload keys under Settings > Keys." When **Settings > Send logs** is on **Only when asked**, it says "Automatic uploads are off. Hold K3 and choose Upload now."
 
-The Logs screen lists your logs by date. The line under the list shows the size of the log you are on, with **REC** for the log being written now. **K3** offers **Upload now**. The upload dots are only on the CardputerZero layout: press **K3** and choose **Pan details**. **OK** opens a log, and there **K3** offers **Upload again** and **Delete**.
+The Logs screen lists your logs by date. The line under the list shows the size of the log you are on, with **REC** for the log being written now, **AIR** or **MESH** for aircraft and mesh files, and **refused** or **waiting** when a site refused it or has not got it yet. **K3** offers **Upload now** and **Sites** (the upload sites). The dot for each site is only on the CardputerZero layout: hold **K3** and choose **Pan details**. **OK** opens a log, and there **K3** offers **Report** (wardrive logs only), **Upload again** and **Delete**. On the small screen the report is one list: move the joystick up or down to scroll it.
 
 | Waveshare 1.44inch LCD HAT | Waveshare 1.3inch LCD HAT |
 | --- | --- |

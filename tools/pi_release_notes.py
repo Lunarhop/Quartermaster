@@ -29,6 +29,7 @@ TAG = re.compile(r"^pi-v(\d+\.\d+\.\d+)$")
 REF = re.compile(r"^[0-9a-f]{40}$")
 PHOTO = "https://www.waveshare.com/media/catalog/product/1/_/%s-1.jpg"
 ALL_FOLDERS_FROM = (1, 2, 9)
+LISTEN_FROM = (1, 5, 0)
 
 
 def page(label):
@@ -89,10 +90,14 @@ def pictures(repo, ref):
 
 
 def folders(version):
-    if tuple(int(part) for part in version.split(".")) < ALL_FOLDERS_FROM:
+    number = tuple(int(part) for part in version.split("."))
+    if number < ALL_FOLDERS_FROM:
         return "- Saved drives are in `~/quartermaster/logs`."
-    return ("- Saved drives are in `~/quartermaster/logs`, Recon and Drive Alert logs in `~/quartermaster/recon` and"
-            " aircraft captures in `~/quartermaster/aircraft`.")
+    if number < LISTEN_FROM:
+        return ("- Saved drives are in `~/quartermaster/logs`, Recon and Drive Alert logs in `~/quartermaster/recon`"
+                " and aircraft captures in `~/quartermaster/aircraft`.")
+    return ("- Saved drives are in `~/quartermaster/logs`, Recon and Drive Alert logs in `~/quartermaster/recon`,"
+            " aircraft captures in `~/quartermaster/aircraft` and Listen recordings in `~/quartermaster/listen`.")
 
 
 def notes(repo, tag, ref, assets=None):

@@ -17,17 +17,23 @@ from PIL import features
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from quartermaster import (accounts, adsb, config, deepscan, drive_watch, lora, mesh, skyview, tones,  # noqa: E402
-                           uploads, wigle)
-from quartermaster.recon import STRONG  # noqa: E402
-from quartermaster.engine import Wardrive  # noqa: E402
-from quartermaster.nodes import NodeManager  # noqa: E402
-from quartermaster.recon_engine import Recon  # noqa: E402
-from quartermaster.ui import gfx, screens, splash  # noqa: E402
-from quartermaster.ui.app import App, FlashJob  # noqa: E402
-from quartermaster.ui.keys import ScriptedInput  # noqa: E402
+from quartermaster.aircraft import adsb, skyview
+from quartermaster.alerts import drive_watch, tones
+from quartermaster.alerts.recon import STRONG
+from quartermaster.logbook import wigle
+from quartermaster.lora import mesh, sx1262
+from quartermaster.modes.engine import Wardrive
+from quartermaster.modes.recon_engine import Recon
+from quartermaster.nodes import biscuit, jcmk
+from quartermaster.nodes.esp32 import NodeManager
+from quartermaster.online import accounts, homewifi, stats, uploads
+from quartermaster.radio import deepscan
+from quartermaster.system import config, powerguard
+from quartermaster.ui import gfx, screens, splash
+from quartermaster.ui.app import App, FlashJob
+from quartermaster.ui.keys import ScriptedInput
 from tests.fakes import (ADAPTERS, FIX, Ble, Clock, Display, FakeAir, FakeBus, FakeCap, FakeHub, FakeNode,  # noqa: E402
-                         FakeRtlAdsb, Fleet, Gps, Hardware, NoBle, QuietFleet, Silent, adsb_frame, frames_for,
+                         FakeRtlAdsb, Fleet, Fox, Gps, Hardware, NoBle, QuietFleet, Silent, adsb_frame, frames_for,
                          plane, usb_serial, velocity_me)
 
 NOW = 1795000000
@@ -48,8 +54,25 @@ HATS = (("st7735-128", 128), ("st7789-240", 240))
 HAT_TILES = ("menu", "settings", "wardrive", "confirm", "hardware")
 HAT_SLOT, HAT_GAP, HAT_LABEL = 256, 2, 19
 HAT_GROUND = (24, 32, 40)
-DIY = ("menu", "wardrive", "actions", "stop", "stop-no-save", "alert", "hardware", "settings", "logs", "keys",
-       "phone-setup", "keyboard", "aircraft", "aircraft-detail", "aircraft-route", "recon", "about")
+DIY = ("menu", "wardrive", "actions", "stop", "stop-no-save", "alert", "hardware", "settings", "logs", "stats",
+       "stats-wigle", "stats-wdgwars", "stats-wardrift", "keys", "phone-setup", "home-wifi", "keyboard", "aircraft",
+       "aircraft-detail", "aircraft-route", "recon", "about", "node-menu", "biscuit", "biscuit-node", "jcmk",
+       "jcmk-pairing", "jcmk-node", "nodes", "node-detail", "flashing", "flashed", "pairing")
+NODE_SECONDS = 754
+# What the three sites answer for the pictures of the Stats screens, and how much each main number grew in a week.
+SITES = {
+    "wigle": ({"success": True, "user": "blackbeard", "rank": 1520, "monthRank": 88, "statistics": {
+        "discoveredWiFiGPS": 48211, "discoveredWiFi": 49002, "discoveredBtGPS": 9120, "discoveredCellGPS": 311,
+        "eventMonthCount": 14, "eventPrevMonthCount": 22, "totalWiFiLocations": 402113, "prevRank": 1532,
+        "prevMonthRank": 91, "first": "2021-04-02 10:11:12"}}, 2607),
+    "wdgwars": ({"username": "blackbeard", "wifi": 30500, "ble": 7400, "aircraft": 1210, "mesh": 64, "total": 39174,
+                 "badges": ["first-blood", "night-owl", "sky-watcher"], "rank": 212,
+                 "gang": {"name": "Night Owls", "tag": "OWL"}, "new_ap_limit": {"used": 812, "limit": 5000}}, 1840),
+    "wardrift": ({"characters": [{"name": "Calico", "level": 17, "currency": 2290, "exp": 1860,
+                                  "exp_to_next_level": 640, "faction_id": 3, "class_name": "Ranger"}],
+                  "wardrive": {"lifetime": {"access_points_discovered": 41077, "routes_logged": 96,
+                                            "threats_flagged": 12}, "streak_days": 5}}, 1312),
+}
 NO_RAQM = "Pillow lays out text here without raqm, so its letters are spaced differently from the DIY pictures."
 
 
@@ -131,8 +154,7 @@ class Listening(deepscan.DeepScan):
         return [a for a in adapters if a["interface"] != "wlan2"]
 
     def start(self, *sinks):
-        self.vif = "qmmon0"
-        self.monitor = {"interface": "qmmon0", "label": "MT7921AU (AC1200)", "original": "wlan2", "role": "monitor"}
+        self.listeners = {"qmmon0": {"adapter": self.roles["monitor"], "original": "wlan2", "freqs": None}}
         self.stats = {"frames_per_s": 1240.0, "dropped_share": 0.3}
         self.counts = {"flock": 3, "deauth": 0, "networks": 412}
         self.tuning = {"wlan1": {"power_save": "off", "txpower": 20.0, "limit": 30.0}}
@@ -142,12 +164,167 @@ class Listening(deepscan.DeepScan):
         pass
 
     def stop(self):
-        self.monitor = None
+        self.listeners = {}
 
 
-def build(root, display=None):
+def _guard(cfg):
+    """Power guard with one USB adapter and a USB GPS plugged in, whatever is plugged into the machine that draws the
+    pictures."""
+    usb = Path(tempfile.mkdtemp(prefix="quartermaster-shots-usb-"))
+    for port, vendor, product, kind in (("1-1.2", "0e8d", "7961", "ef"), ("1-1.3", "10c4", "ea60", "00")):
+        (usb / port).mkdir()
+        for name, text in (("idVendor", vendor), ("idProduct", product), ("bDeviceClass", kind)):
+            (usb / port / name).write_text(text + "\n")
+    return powerguard.PowerGuard(cfg, sys_usb=usb, sys_net=usb / "net")
+
+
+def sample_stats(saved, signed_in=True):
+    """Stands in for the three sites: every site has answered a moment ago, signed in to Wardrift unless signed_in
+    is False. A question is answered here with the same numbers and never reaches a site."""
+    read = {"wigle": stats.read_wigle, "wdgwars": stats.read_wdgwars, "wardrift": stats.read_wardrift}
+    answers = {service: stats.Answer(stats.OK, "", read[service](answer)) for service, (answer, _) in SITES.items()}
+    held = stats.Stats(clock=lambda: NOW, fetch={
+        service: lambda saved, base, session=None, service=service: answers[service] for service in answers})
+    if signed_in:
+        held.data["wardrift_session"] = {"token": "session", "username": "blackbeard"}
+    for service, (_, gain) in SITES.items():
+        if not held.ready(service, saved):
+            continue
+        held.record(service, answers[service], key=stats.mark(service, saved, held.data["wardrift_session"]))
+        held.data["history"][service].insert(
+            0, [NOW - 7 * 86400 + 3600, answers[service].data[stats.HEADLINE[service]] - gain])
+    return held
+
+
+def spectrum_pages(app, shot):
+    """Spectrum controls and sample measurements; no receiver or external program is opened."""
+    from quartermaster.sdr import runner
+    from quartermaster.ui.spectrum_screens import Spectrum
+    screen = Spectrum()
+    app.push(screen)
+    shot("spectrum")
+    screen.device = {"kind": "hackrf", "label": "HackRF Pro", "serial": "0" * 32, "port": "1-1"}
+    screen.band = screen._scan_band = "915"
+    screen.job = runner.Job("spectrum", [], 8)
+    screen.job.state = runner.DONE
+    screen.job.out = "2026-12-13,12:00:00,910000000,911000000,250000,20,-72.2,-45.1,-68.4,-70.0\n"
+    shot("spectrum-results")
+    app.pop()
+
+
+def lora_pages(app, shot):
+    """LoRa in Radio, with the nodes and packets its own listening has heard: the list, the packets and one node."""
+    from types import SimpleNamespace
+    if app.square:
+        return                                              # the LoRa cap only fits the Cardputer
+    absent, app.cap = app.cap, FakeCap()
+    press(app, "DOWN", "ENTER")
+    shot("lora-menu")
+    press(app, "DOWN", "ENTER")
+    live, feed = app.lora, app.lora_feed
+    assert live is not None, "the LoRa screen did not start listening"
+    deadline = time.monotonic() + 5
+    while live.state != mesh.LISTENING and time.monotonic() < deadline:
+        time.sleep(0.01)
+    profiles = {profile.protocol: profile for profile in live.plan}
+    now, tick = live.clock(), feed.clock
+    for i in range(9):
+        packet, rssi, snr = MeshNodes.HEARD[i % 3]
+        packet = dict(packet, node=packet["node"][:-1] + str(i))
+        if i > 2:
+            packet.update(name="%s %d" % (packet["name"], i // 3 + 1), short_name="")
+        age = 412 - i * 47
+        with live._lock:
+            live.mesh.hear(packet, rssi - i, snr, now - age, None)
+        feed.clock = lambda age=age: tick() - age
+        raw = bytes([0x11]) + bytes(40) if packet["network"] == "meshcore" else bytes(40)
+        feed(SimpleNamespace(profile=profiles.get(packet["network"]), mesh=live.mesh), raw, rssi - i, snr, packet)
+    for age, network, packet in (
+            (95, "meshtastic", {"network": "meshtastic", "node": "1a2b3c40", "id": "a", "hops": 0,
+                                "text": "Anyone on the hill tonight?"}),
+            (61, "meshcore", {"network": "meshcore", "sender": "Ridge", "id": "b", "hops": 2,
+                              "text": "Copy, 5 by 5 from the ridge"}),
+            (18, "meshtastic", {"network": "meshtastic", "node": "0badcaf1", "id": "c", "hops": 1,
+                                "text": "Net at 8 tonight on LongFast"})):
+        feed.clock = lambda age=age: tick() - age
+        feed(SimpleNamespace(profile=profiles.get(network), mesh=live.mesh), bytes([0x15]) + bytes(40), -97.0, 5.5,
+             packet)
+    # A message of our own, sent and repeated by two relays, under a made-up name that no file is written for.
+    from quartermaster.lora import sending, session as lora_session
+    sender = sending.Sender(lambda: app.cfg, feed)
+    sender.identity = {"version": 1, "meshtastic": {"node": "5ca1ab1e", "long_name": "Quartermaster ab1e",
+                                                    "short_name": "ab1e"}, "meshcore": {"name": "QM-7c21"}}
+    held, app.lora_sender = app.lora_sender, sender
+    sending_was, app.cfg["lora_tx"] = app.cfg.get("lora_tx", False), True
+    feed.clock = lambda: tick() - 9
+    feed.sent(lora_session.Said(feed.clock(), "meshtastic", "Quartermaster ab1e", "On the ridge road, heading north",
+                                "", None, None, None, "mine-1", True))
+    feed.mark("mine-1", lora_session.SENT, "sent")
+    with feed._lock:
+        feed._status["mine-1"][2].update({b"B", b"C"})
+    feed.clock = tick
+    live.packets = 12
+    press(app)
+    shot("lora")
+    press(app, "TAB")
+    shot("lora-chat")
+    press(app, "S")
+    shot("lora-send")
+    press(app, "ENTER")
+    app.screen.value = "Net check from the car park"
+    press(app)
+    shot("lora-compose")
+    press(app, "ESC")
+    app.cfg["lora_tx"], app.lora_sender = sending_was, held
+    app.lora_arm()
+    press(app, "TAB")
+    shot("lora-packets")
+    press(app, "TAB", "ENTER")
+    shot("lora-node")
+    press(app, "ESC", "ESC", "UP")
+    app.cap = absent
+
+
+def stats_pages(app, shot, sign_in=True):
+    """The four Stats pages, opened from the menu, and the Wardrift page before anyone has signed in."""
+    app.open("Stats")
+    press(app)
+    shot("stats")
+    for service in stats.SERVICES:
+        press(app, "RIGHT")
+        shot("stats-" + service)
+    if sign_in:
+        held, app.stats = app.stats, sample_stats(KEYS, signed_in=False)
+        press(app)
+        shot("stats-sign-in")
+        app.stats = held
+    app.home()
+
+
+class HomeWifiPicture:
+    """Home Wi-Fi for the pictures: made-up networks, read at once, and nothing ever joined or asked of the real
+    Wi-Fi."""
+
+    busy, result = "", None
+    view = {"status": {"state": "connected", "ssid": "Black Pearl", "address": "192.168.4.27"}, "allowed": True,
+            "networks": [{"ssid": "Black Pearl", "signal": 92, "security": homewifi.PERSONAL, "ghz": 5},
+                         {"ssid": "Tortuga Tavern", "signal": 71, "security": homewifi.PERSONAL, "ghz": 2},
+                         {"ssid": "Port Royal Free", "signal": 58, "security": homewifi.OPEN, "ghz": 2},
+                         {"ssid": "Navy Yard", "signal": 40, "security": homewifi.ENTERPRISE, "ghz": 5}],
+            "saved": [{"ssid": "Black Pearl", "ours": True, "path": "/1"},
+                      {"ssid": "Shipwright Cove", "ours": True, "path": "/2"}]}
+
+    def refresh(self, force=False):
+        pass
+
+    def take_result(self):
+        return None
+
+
+def build(root, display=None, theme="dark"):
     cfg = config.load(root / "config.json")
-    cfg.update(ble_interval=0.5, country_set=True, ignore=["Black Pearl Guest", "My iPhone", "a4:91:b1:20:7c:5e"])
+    cfg.update(ble_interval=0.5, country_set=True, theme=theme,
+               ignore=["Black Pearl Guest", "My iPhone", "a4:91:b1:20:7c:5e"])
     accounts.save(KEYS, root / "accounts.json")
     gps = Gps(FIX)
     ticks = iter(range(NOW, NOW + 10 ** 7, 3))
@@ -165,13 +342,15 @@ def build(root, display=None):
     nodes = NodeManager(cfg, bus.factory, sys_tty, dev, by_id, clock=clock, threads=False)
     app = App(display or Display(), ScriptedInput(), gps, cfg, root=root, splash=False, nodes=nodes,
               wardrive=lambda c, g: Wardrive(c, g, root=root, adapters=ADAPTERS, ble=Ble(BLUETOOTH), fleet=Fleet,
-                                             clock=lambda: next(ticks)),
+                                             guard=_guard, clock=lambda: next(ticks)),
               recon=recon, uploader=uploader, hw=Hardware(), accounts_path=root / "accounts.json",
-              config_path=root / "config.json", setup=Site, cap=FakeCap(lora.ABSENT),
+              config_path=root / "config.json", setup=Site, cap=FakeCap(sx1262.ABSENT),
               tester=lambda service, saved: uploads.Outcome(uploads.DONE, "Signed in to %s as blackbeard"
-                                                            % accounts.SERVICE_NAMES[service]))
+                                                            % accounts.SERVICE_NAMES[service]),
+              stats=sample_stats(KEYS))
     uploader.active = app.active_log
     app.bus = bus
+    app._home_wifi = HomeWifiPicture()
     return app
 
 
@@ -194,6 +373,19 @@ def plug_in_nodes(app, root):
     mast.networks, mast.sweeps = 1204, 37
     for _ in range(12):
         nodes.pump()
+
+
+def flashing(app, shot):
+    """The board just plugged in being flashed, then done and back as a node to add."""
+    job = FlashJob(app.nodes, {"node": SPARE, "path": "/dev/ttyACM1", "native": True, "title": "Stamp-C5 1A2B",
+                               "detail": "", "mode": "update", "configured": False}, "update")
+    job.state = "writing"
+    job.progress(611 * 1024, 1005216 + 8192)
+    app.push(screens.Flashing(job))
+    shot("flashing")
+    job.state = "done"
+    shot("flashed")
+    app.pop()
 
 
 def pair_wireless_nodes(app, root):
@@ -249,12 +441,16 @@ def lit(at):
 
 
 def steady(app):
-    """The screen as a picture: no toast over it, every blinking mark lit, and a wardrive 26 minutes old."""
+    """The screen as a picture: no toast over it, every blinking mark lit, a wardrive 26 minutes old and a node mode
+    on for 12 minutes and 34 seconds."""
     app.toast_until = 0
     while not (lit(time.monotonic()) and lit(time.monotonic() + 0.1)):
         time.sleep(0.005)
     if app.wardriving and not app.drive.waiting:
         app.drive._started = time.monotonic() - 1574
+    for link in (app.biscuit, app.jcmk):
+        if link.running:
+            link.started = time.monotonic() - NODE_SECONDS
     return app.compose()
 
 
@@ -337,10 +533,14 @@ def diy(root):
         shot("settings")
         app.open("Logs")
         shot("logs")
+        stats_pages(app, shot, sign_in=False)
         app.open("Keys")
         shot("keys")
         press(app, "ENTER")
         shot("phone-setup")
+        app.push(screens.HomeWifi())
+        shot("home-wifi")
+        app.pop()
         press(app, "ESC", "DOWN", "ENTER")
         app.keyboard.type("AID0f1e2d3c")
         press(app, "TAB", "RIGHT", "RIGHT", "RIGHT")
@@ -353,9 +553,37 @@ def diy(root):
         app.stop_recon()
         plug_in_stick(app)
         sky(app, home, shot)
-        app.open("About")
+        app.home()
+        app.push(screens.About())
         shot("about")
+        node_modes(app, shot)
+        plug_in_nodes(app, home)
+        app.open("Node")
+        press(app, "ENTER")
+        shot("nodes")
+        press(app, "DOWN", "ENTER")
+        shot("node-detail")
+        flashing(app, shot)
+        pair_wireless_nodes(app, home)
+        shot("pairing")
         app.shutdown()
+    return pictures
+
+
+def themes(root):
+    """The same wardrive in every theme, as {theme: picture}."""
+    pictures = {}
+    try:
+        for name in gfx.THEMES:
+            home = root / ("theme-" + name)
+            old_logs(home)
+            app = build(home, theme=name)
+            press(app, "W")
+            heard(app)
+            pictures[name] = steady(app).copy()
+            app.shutdown()
+    finally:
+        gfx.set_theme("dark")
     return pictures
 
 
@@ -364,6 +592,37 @@ def flock(app):
     app.drive.watch._show({"time": NOW, "category": "flock", "label": drive_watch.LABELS["flock"],
                            "name": "Flock-3A1007", "address": "B4:1E:52:3A:10:07", "rssi": -71, "confidence": STRONG,
                            "evidence": "Flock Safety OUI", "transport": "wifi"}, False)
+
+
+def node_modes(app, shot):
+    """The Node menu, then both node modes: off, and running for a while."""
+    app.open("Node")
+    shot("node-menu")
+    press(app, "DOWN", "DOWN", "ENTER")
+    shot("biscuit")
+    joined(app)
+    shot("biscuit-node")
+    app.biscuit.state, app.biscuit.live, app.biscuit.adapter = biscuit.OFF, {}, ""
+    app.open("Node")
+    press(app, "DOWN", "DOWN", "DOWN", "ENTER")
+    shot("jcmk")
+    link = app.jcmk
+    link.state, link.adapter, link.started = jcmk.PAIRING, "wlan1", time.monotonic() - 9
+    link.live = {"state": jcmk.PAIRING, "cores": [["30:ED:A0:5C:41:0B", -48], ["30:ED:A0:61:7F:22", -77]]}
+    shot("jcmk-pairing")
+    link.state, link.core, link.started = jcmk.SCANNING, "30:ed:a0:5c:41:0b", time.monotonic() - NODE_SECONDS
+    link.live = {"state": jcmk.SCANNING, "core": "30:ED:A0:5C:41:0B", "heard": 96, "sent": 88, "updates": 263,
+                 "queued": 4, "channel": 53}
+    shot("jcmk-node")
+    link.state, link.live, link.adapter, link.core = biscuit.OFF, {}, "", ""
+
+
+def joined(app):
+    """Biscuit node mode 12 minutes in, scanning 6 GHz for a Biscuit Pro."""
+    link = app.biscuit
+    link.state, link.adapter, link.started = biscuit.SCANNING, "wlan1", time.monotonic() - NODE_SECONDS
+    link.live = {"state": biscuit.SCANNING, "name": "Biscuit Pro 4C1E", "heard": 148, "sent": 131, "updates": 412,
+                 "queued": 17, "channel": 37}
 
 
 def flagged(app):
@@ -388,6 +647,121 @@ def flagged(app):
     r.unseen_alerts = 1
 
 
+FOX_LEVELS = (-88, -70, -62, -54, -46, -38, -29)
+FOX_CLOSE = -15
+# A walk that starts off to the south-west, heads north, turns east past the device and comes back to it.
+FOX_WALK = (lambda n: 0.0000135 * min(n, 60) - 0.0000045 * max(0, n - 80) - 0.0009,
+            lambda n: 0.0000045 * n + 0.0000080 * max(0, n - 60) - 0.0007)
+
+
+def fox_hunt(app, shot):
+    """A fox hunt of the Flock camera from Recon, walked from very cold to holy moly and right up to it, with its
+    trail on the map, then lost."""
+    if app.square:
+        return
+    clock = Clock(NOW)
+    factory, app.fox_factory = app.fox_factory, lambda cfg, device: Fox(cfg, device, app.gps, clock)
+    fix = app.gps.fix
+    app.home()
+    press(app, "R")
+    app.screen.relist(app)
+    press(app)
+    app.screen.index = next(i for i, d in enumerate(app.screen.devices) if d["address"] == "B4:1E:52:3A:10:07")
+    press(app, "H")
+    shot("fox-hunt-listening")
+    walk = 0
+    for level, rssi in enumerate(FOX_LEVELS + (FOX_CLOSE,)):
+        for step in range(14):
+            walk += 1
+            app.gps.fix = dict(fix, latitude=fix["latitude"] + FOX_WALK[0](walk),
+                               longitude=fix["longitude"] + FOX_WALK[1](walk))
+            app.fox.hear(rssi - 7 + step * 0.6 + step % 3 - 1, 0.25)
+        clock.now = math.floor(clock.now) + 0.1
+        shot("fox-hunt-%d" % level if level < len(FOX_LEVELS) else "fox-hunt-close")
+    app.gps.fix = dict(fix, latitude=fix["latitude"] + FOX_WALK[0](72), longitude=fix["longitude"] + FOX_WALK[1](72))
+    press(app, "M")
+    shot("fox-hunt-map")
+    press(app, "ESC")
+    clock.advance(40)
+    shot("fox-hunt-lost")
+    press(app, "D")
+    shot("fox-hunt-radios")
+    press(app, "ESC", "ESC")
+    app.gps.fix = fix
+    app.fox_factory = factory
+
+
+def listen_page(app, shot):
+    """Listen in Radio, playing marine channel 16. No program is started for it: the picture is of the screen, with
+    what a radio would tell it filled in by hand. Starts and ends on the Radio list."""
+    from quartermaster.sdr import listen as radio
+    from quartermaster.sdr import runner
+    from quartermaster.ui import radio_screens
+    absent = not hasattr(app.hw, "sdr")
+    before, factory, told = getattr(app.hw, "sdr", None), app.stick_factory, app.cfg.get("listen_told")
+    tool, app.sticks = app.sticks, None
+    app.hw.sdr = [{"usb_id": "0bda:2838", "label": "RTLSDRBlog Blog V4", "port": "1-1.3"}]
+    app.stick_factory = lambda: runner.Broker(which=lambda name: None, rest=0.0)
+    app.cfg["listen_told"] = True
+    app.screen.index = [entry[0] for entry in radio_screens.entries(app)].index("listen")
+    press(app, "ENTER")
+    screen = app.screen
+    if isinstance(screen, radio_screens.RadioMenu):
+        app.toast_until = 0             # this machine cannot play it: there is no screen to show
+    else:
+        deadline = time.monotonic() + 10
+        while (screen.job is not None or app.sticks is not None and app.sticks.holder) and                 time.monotonic() < deadline:
+            app.step(0.01)
+        screen.preset(radio.band("marine", screen.country))
+        screen.squelch, screen.failed = 3, ""
+        screen.session = radio.Session(screen.want(app), screen.squelch, screen.volume)
+        screen.session.view = radio.View(radio.PLAYING, screen.hz, screen.mode, 0.78, True, "auto", "", None)
+        screen.job = runner.Stream(radio.NAME, lambda hold: "")
+        screen.job.state = runner.RUNNING
+        steady(app)
+        shot("listen")
+        screen.job = None
+        press(app, "ESC")
+    if app.sticks is not None:
+        app.sticks.close()
+    app.sticks, app.stick_factory = tool, factory
+    app.cfg["listen_told"] = told
+    app.cfg.update(listen_hz=0, listen_mode="wfm", listen_band="", listen_step=0, listen_squelch=0)
+    app.screen.index = 0
+    if absent:
+        del app.hw.sdr
+    else:
+        app.hw.sdr = before
+    steady(app)
+
+
+def stick_page(app, shot):
+    """Stick in Radio, after a check and a clock measurement of a healthy RTL-SDR Blog V4. Starts and ends on the
+    Radio list, and leaves the stick as unplugged as it found it."""
+    from quartermaster.sdr import check
+    from quartermaster.system import sticks
+    from quartermaster.ui import radio_screens
+    absent = not hasattr(app.hw, "sdr")
+    before = getattr(app.hw, "sdr", None)
+    port = "1-1.3"
+    app.hw.sdr = [{"usb_id": "0bda:2838", "label": "RTLSDRBlog Blog V4", "port": port}]
+    app.screen.index = [entry[0] for entry in radio_screens.entries(app)].index("stick")
+    press(app, "ENTER")
+    screen = app.screen
+    screen.stick(app)
+    screen.facts = {port: sticks.Stick(port, "0bda:2838", "RTLSDRBlog", "Blog V4", "00000001", "")}
+    screen.checks[port] = (check.OK, "Good. No samples lost in 5 s.", "Rafael Micro R828D, 29 gains to 49.6 dB")
+    screen.clocks[port] = (check.OK, "The stick runs +1 ppm off.", 1)
+    shot("stick")
+    press(app, "ESC")
+    app.screen.index = 0
+    if absent:
+        del app.hw.sdr
+    else:
+        app.hw.sdr = before
+    steady(app)
+
+
 def plug_in_stick(app):
     """An RTL-SDR stick plugged in, with rtl_adsb installed."""
     app.hw.sdr = [{"usb_id": "0bda:2838", "label": "RTL2838UHIDIR", "port": "1-1.3"}]
@@ -398,7 +772,7 @@ def wait(app, root, shot):
     """A wardrive started before the GPS has a fix, and stopped before it gets one."""
     factory = app.wardrive_factory
     app.wardrive_factory = lambda c, g: Wardrive(c, g, root=root, adapters=ADAPTERS, ble=Ble(BLUETOOTH), fleet=Fleet,
-                                                 clock=lambda: NOW)
+                                                 guard=_guard, clock=lambda: NOW)
     app.gps.fix = {"valid": False, "source": "CP210x USB GPS (/dev/ttyUSB0)", "satellites": 3, "status": "no_fix",
                    "age_seconds": 0.4}
     press(app, "W")
@@ -418,7 +792,7 @@ def fly(app, root, shot):
     app.cfg["adsb"] = True
     plug_in_stick(app)
     app.wardrive_factory = lambda c, g: Wardrive(c, g, root=root, adapters=ADAPTERS, ble=Ble(BLUETOOTH), fleet=Fleet,
-                                                 clock=lambda: next(ticks), receiver=Aircraft)
+                                                 guard=_guard, clock=lambda: next(ticks), receiver=Aircraft)
     app.home()
     press(app, "W")
     app.drive.tracker.counts["BLE"] = 187
@@ -491,7 +865,7 @@ def deep_scan(app, root, shot):
                 dict(ADAPTERS[2])]
     app.cfg.update(deep_scan=True, radio_tuning=True)
     app.wardrive_factory = lambda c, g: Wardrive(c, g, root=root, adapters=adapters, ble=Ble(BLUETOOTH), fleet=Fleet,
-                                                 clock=lambda: next(ticks), deep=Listening)
+                                                 guard=_guard, clock=lambda: next(ticks), deep=Listening)
     shown = app.hw.adapters
     app.hw.adapters = [adapters[0], dict(adapters[1], interface="qmmon0"), adapters[2]]
     app.home()
@@ -512,8 +886,8 @@ def listen(app, root, shot):
     ticks = iter(range(NOW + 14400, NOW + 10 ** 7, 3))
     app.cap = FakeCap()
     app.wardrive_factory = lambda c, g: Wardrive(c, g, root=root, adapters=ADAPTERS, ble=Ble(BLUETOOTH), fleet=Fleet,
-                                                 clock=lambda: next(ticks), receiver=Aircraft, cap=app.cap,
-                                                 listener=MeshNodes)
+                                                 guard=_guard, clock=lambda: next(ticks), receiver=Aircraft,
+                                                 cap=app.cap, listener=MeshNodes)
     app.home()
     press(app, "W")
     app.drive.tracker.counts["BLE"] = 187
@@ -547,6 +921,7 @@ def main():
                         help="also write both Waveshare HAT screens as waveshare-preview.png")
     parser.add_argument("--diy", action="store_true",
                         help="write only the pictures of the DIY screens, in diy/128 and diy/240 under --out")
+    parser.add_argument("--theme", default="dark", choices=sorted(gfx.THEMES), help="the theme the screens are in")
     args = parser.parse_args()
     if args.diy and not features.check("raqm"):
         sys.exit(NO_RAQM + " Install libraqm0 and libfribidi0 first.")
@@ -578,13 +953,15 @@ def main():
                        duration=[66] * count + [int(splash.HOLD * 1000) + 1200])
 
     old_logs(root)
-    app = build(root)
+    app = build(root, theme=args.theme)
 
     def shot(name):
         save(steady(app), name)
 
     tour(app, root, shot)
     app.shutdown()
+    for name, picture in themes(root).items():
+        save(picture, "theme-" + name)
     if args.hats:
         hats(root / "hats").save(out / "waveshare-preview.png")
     print("%d screenshots in %s" % (len(list(out.glob("*.png"))), out))
@@ -616,9 +993,28 @@ def tour(app, root, shot):
     shot("logs")
     press(app, "ENTER")
     shot("log-detail")
-    press(app, "ESC", "ESC", "U")
+    press(app, "R")
+    report = app.screen
+    report.notice(app)
+    if report.worker is not None:
+        report.worker.join(10)
+    press(app)
+    shot("report")
+    for name in ("report-security", "report-signal", "report-drive", "report-findings"):
+        press(app, "RIGHT")
+        shot(name)
+    press(app, "ESC", "ESC", "S")
     shot("uploads")
-    press(app, "ESC", "K", "DOWN", "T")
+    press(app, "ESC", "ESC", "A")
+    shot("radio")
+    lora_pages(app, shot)
+    spectrum_pages(app, shot)
+    listen_page(app, shot)
+    stick_page(app, shot)
+    stats_pages(app, shot)
+    press(app, "S", "UP", "UP")
+    shot("settings-keys")
+    press(app, "ENTER", "DOWN", "T")
     deadline = time.monotonic() + 5
     while app.tests.get("wigle", ("busy",))[0] == "busy" and time.monotonic() < deadline:
         time.sleep(0.01)
@@ -632,13 +1028,16 @@ def tour(app, root, shot):
     shot("symbols")
     press(app, "ESC", "ESC", "UP", "UP", "UP", "UP", "ENTER")
     shot("phone-setup")
-    press(app, "ESC", "ESC", "H")
+    press(app, "ESC", "ESC", "ESC", "H")
     shot("hardware")
     press(app, "ESC", "S")
     shot("settings")
     press(app, "ENTER")
     shot("picker")
     press(app, "ESC")
+    app.push(screens.HomeWifi())
+    shot("home-wifi")
+    app.pop()
     app.screen.index = next(i for i, item in enumerate(app.screen.items) if item[0] == "ignore")
     press(app, "ENTER")
     shot("ignore-list")
@@ -651,18 +1050,12 @@ def tour(app, root, shot):
     shot("alert-types")
     press(app, "ESC")
     plug_in_nodes(app, root)
-    app.screen.index = next(i for i, item in enumerate(app.screen.items) if item[0] == "nodes")
-    press(app, "ENTER")
+    app.home()
+    press(app, "N", "ENTER")
     shot("nodes")
     press(app, "DOWN", "ENTER")
     shot("node-detail")
-    job = FlashJob(app.nodes, {"node": SPARE, "path": "/dev/ttyACM1", "native": True, "title": "Stamp-C5 1A2B",
-                               "detail": "", "mode": "update", "configured": False}, "update")
-    job.state = "writing"
-    job.progress(611 * 1024, 1005216 + 8192)
-    app.push(screens.Flashing(job))
-    shot("flashing")
-    app.pop()
+    flashing(app, shot)
     pair_wireless_nodes(app, root)
     shot("pairing")
     app.pop()
@@ -670,11 +1063,20 @@ def tour(app, root, shot):
     for device in app.bus.devices.values():
         device.unplug()
     app.nodes.pump()
-    press(app, "ESC", "ESC", "ESC", "A")
+    app.home()
+    press(app, "S")
+    app.screen.index = next(i for i, item in enumerate(app.screen.items) if item[0] == "theme")
+    press(app)
+    shot("settings-theme")
+    app.screen.index = next(i for i, item in enumerate(app.screen.items) if item[0] == "about")
+    press(app, "ENTER")
     shot("about")
     press(app, "T")
     shot("tips")
-    press(app, "ESC", "ESC", "R")
+    app.home()
+    node_modes(app, shot)
+    app.home()
+    press(app, "R")
     shot("recon-ready")
     press(app, "T")
     shot("watch-list")
@@ -684,12 +1086,13 @@ def tour(app, root, shot):
     shot("recon")
     press(app, "ENTER")
     shot("recon-detail")
-    press(app, "ENTER")
+    press(app, "T")
     shot("recon-finder")
     app.recon.alerts[0]["time"] = NOW
     app.recon.unseen_alerts = 1
     press(app, "ESC", "ESC", "ESC")
     shot("recon-alert")
+    fox_hunt(app, shot)
     app.stop_recon()
     fly(app, root, shot)
     sky(app, root, shot)

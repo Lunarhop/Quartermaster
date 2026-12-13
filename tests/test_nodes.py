@@ -5,12 +5,16 @@ import types
 
 import pytest
 
-from quartermaster import config, gnss, hardware, nodes, planner, recon
-from quartermaster.engine import Wardrive
-from quartermaster.gnss import GPS
-from quartermaster.nodes import NodeManager
-from quartermaster.recon_engine import Recon
-from quartermaster.wifi import parse_iw_scan
+from quartermaster.alerts import recon
+from quartermaster.logbook import gnss
+from quartermaster.logbook.gnss import GPS
+from quartermaster.modes.engine import Wardrive
+from quartermaster.modes.recon_engine import Recon
+from quartermaster.nodes import esp32
+from quartermaster.nodes.esp32 import NodeManager
+from quartermaster.radio import planner
+from quartermaster.radio.wifi import parse_iw_scan
+from quartermaster.system import config, hardware
 from tests.fakes import GGA, Clock, FakeAir, FakeBus, FakeHub, FakeNode, NoBle, QuietFleet, Talker, usb_serial
 from tests.test_core import FIX, NOW, SCAN
 from tests.test_engine import ADAPTERS, FakeGPS
@@ -52,7 +56,7 @@ class Rig:
             if self.manager.links:
                 self.manager.pump()
             else:
-                self.clock.advance(nodes.READ_SECONDS)
+                self.clock.advance(esp32.READ_SECONDS)
 
     def path(self, name):
         return str(self.dev / name)
@@ -136,7 +140,7 @@ def test_a_port_that_is_not_a_node_is_let_go_and_asked_again_only_a_few_times(tm
     rig = Rig(tmp_path, {"ttyUSB2": ("1a86:7523", "", other), "ttyUSB3": ("0403:6001", "", Talker())})
     for _ in range(100):
         rig.manager.scan()
-        rig.clock.advance(nodes.SCAN_SECONDS)
+        rig.clock.advance(esp32.SCAN_SECONDS)
     assert other.heard.count(b"#HELLO*") == 3 and rig.devices["ttyUSB3"].heard == b""
     assert rig.manager.found() == [] and not other.taken and hardware.port_holder(rig.path("ttyUSB2")) is None
     (rig.by_id.parent / "dev" / "ttyUSB2").unlink()
@@ -151,8 +155,8 @@ def test_without_pyserial_nodes_are_unavailable_and_say_why(tmp_path, monkeypatc
     rig = two_nodes(tmp_path)
     rig.manager.factory = None
     rig.manager.scan()
-    assert not rig.manager.available and rig.manager.error == nodes.NO_SERIAL
-    assert [node["error"] for node in rig.manager.known()] == [nodes.NOT_PLUGGED] * 2
+    assert not rig.manager.available and rig.manager.error == esp32.NO_SERIAL
+    assert [node["error"] for node in rig.manager.known()] == [esp32.NOT_PLUGGED] * 2
 
 
 def test_lines_with_a_wrong_checksum_or_lost_on_the_way_are_counted_and_left_out(tmp_path):
@@ -200,7 +204,7 @@ def test_an_unplugged_node_is_let_go_and_comes_back_when_plugged_in_again(tmp_pa
     node.unplug()
     rig.settle()
     status = rig.manager.node(TWO)
-    assert not status["connected"] and status["error"] == nodes.UNPLUGGED and status["board"] == "stamp-c5"
+    assert not status["connected"] and status["error"] == esp32.UNPLUGGED and status["board"] == "stamp-c5"
     assert hardware.port_holder(rig.path("ttyUSB1")) is None and hardware.port_mark(rig.path("ttyUSB1")) == "node"
     rig.clock.advance(2)
     rig.manager.scan()
@@ -218,7 +222,7 @@ def test_a_node_that_goes_quiet_is_let_go_after_35_seconds(tmp_path):
     rig.settle(34)
     assert rig.manager.node(ONE)["connected"]
     rig.settle(2)
-    assert not rig.manager.node(ONE)["connected"] and rig.manager.node(ONE)["error"] == nodes.SILENT
+    assert not rig.manager.node(ONE)["connected"] and rig.manager.node(ONE)["error"] == esp32.SILENT
     assert rig.manager.node(TWO)["connected"]
 
 
@@ -255,7 +259,7 @@ def test_a_node_that_refuses_its_plan_says_so_and_is_not_asked_again_and_again(t
     rig.manager.scan()
     rig.manager.attach(rig, lambda networks, adapter: None)
     rig.settle(30)
-    assert rig.devices["ttyACM0"].commands.count("PLAN") == 1 and rig.manager.node(ONE)["error"] == nodes.REFUSED
+    assert rig.devices["ttyACM0"].commands.count("PLAN") == 1 and rig.manager.node(ONE)["error"] == esp32.REFUSED
 
 
 def test_sightings_reach_the_wardrive_a_batch_at_a_time(tmp_path):
@@ -278,33 +282,33 @@ AUTH = {0: "[ESS]", 1: "[WEP][ESS]", 2: "[WPA-PSK-TKIP][ESS]", 3: "[WPA2-PSK-CCM
         7: "[WPA2-PSK-CCMP][RSN-SAE-CCMP][ESS]", 8: "[WEP][ESS]", 9: "[RSN-OWE-CCMP][ESS]",
         10: "[WPA2-EAP-GCMP-256][ESS]", 11: "[RSN-SAE-GCMP-256][ESS]", 12: "[RSN-SAE-CCMP][ESS]",
         13: "[RSN-DPP-CCMP][ESS]", 14: "[WPA2-EAP-CCMP][ESS]", 15: "[WPA2-EAP-CCMP][ESS]", 16: "[WPA-EAP-TKIP][ESS]",
-        17: "[ESS]"}
+        17: "[RSN-CCMP][ESS]"}
 CIPHER = {2: 3, 4: 5, 10: 9, 11: 9, 16: 3}
 LABEL = {0: "OPEN", 1: "WEP", 2: "WPA", 3: "WPA2", 4: "WPA2", 5: "EAP", 6: "WPA3", 7: "WPA2/3", 8: "WEP", 9: "OWE",
-         10: "EAP", 11: "WPA3", 12: "WPA3", 13: "OPEN", 14: "EAP", 15: "EAP", 16: "EAP", 17: "OPEN"}
+         10: "EAP", 11: "WPA3", 12: "WPA3", 13: "WPA2", 14: "EAP", 15: "EAP", 16: "EAP", 17: "WPA2"}
 
 
 def line(node):
     raw = bytes(node.out).split(b"\n")[-2]
-    return nodes.parse(raw)
+    return esp32.parse(raw)
 
 
 def test_every_esp_idf_auth_mode_reads_as_the_scan_of_an_adapter_reads_it():
-    assert set(AUTH) == set(nodes.AUTH)
+    assert set(AUTH) == set(esp32.AUTH)
     node = FakeNode()
     node.plan, node.running = {"version": 1, "ghz2": 0x7FFE, "ghz5": 0x1FFFFFFE, "ble": True}, True
     for auth, caps in AUTH.items():
         node.wifi("a4:2b:b0:11:22:%02x" % auth, b"Net", auth=auth, pairwise=CIPHER.get(auth, 4))
-        record = nodes.wifi_record(line(node))
+        record = esp32.wifi_record(line(node))
         assert (record["capabilities"], record["security"]) == (caps, LABEL[auth]), auth
         assert record["bssid"] == "A4:2B:B0:11:22:%02X" % auth
     adapter = parse_iw_scan(SCAN)[0]
     node.wifi("aa:bb:cc:dd:ee:01", adapter["ssid"].encode(), rssi=-61, channel=6, auth=7, pairwise=4, flags=0x1A)
-    record = nodes.wifi_record(line(node))
+    record = esp32.wifi_record(line(node))
     for key in ("bssid", "ssid", "channel", "frequency", "band", "security", "capabilities", "hidden", "wps"):
         assert record[key] == adapter[key], key
     node.wifi("aa:bb:cc:dd:ee:09", b"Free", channel=149, auth=0, pairwise=0)
-    record = nodes.wifi_record(line(node))
+    record = esp32.wifi_record(line(node))
     assert (record["capabilities"], record["frequency"], record["band"]) == ("[ESS]", 5745, "5")
 
 
@@ -316,27 +320,27 @@ def test_a_name_with_commas_bytes_that_are_not_utf8_or_no_name_at_all_reads_as_i
              (b"A*B\x00", "A*B\x00", False)]
     for raw, ssid, hidden in cases:
         node.wifi("aa:bb:cc:00:00:01", raw, flags=1 if hidden else 0)
-        record = nodes.wifi_record(line(node))
+        record = esp32.wifi_record(line(node))
         assert (record["ssid"], record["hidden"]) == (ssid, hidden), raw
-    long = nodes.wifi_record(["W", "1", "0", "AA:BB:CC:00:00:01", "-50", "1", "2412", "3", "4", "4", "0",
+    long = esp32.wifi_record(["W", "1", "0", "AA:BB:CC:00:00:01", "-50", "1", "2412", "3", "4", "4", "0",
                               ("é".encode() * 20).hex()])
-    assert long["ssid"] == "é" * 20 and nodes.wifi_record(["W", "1", "x"] + ["0"] * 9) is None
-    assert nodes.parse(b"ESP-ROM:esp32c5-eco2") is None and nodes.parse(b"@W,1,2*00") is False
-    assert nodes.parse(b"@A,18,START,ok,*0C") == ["A", "18", "START", "ok", ""]
-    assert nodes.parse(b"@A,18,START,ok,*0C\r") == ["A", "18", "START", "ok", ""]
+    assert long["ssid"] == "é" * 20 and esp32.wifi_record(["W", "1", "x"] + ["0"] * 9) is None
+    assert esp32.parse(b"ESP-ROM:esp32c5-eco2") is None and esp32.parse(b"@W,1,2*00") is False
+    assert esp32.parse(b"@A,18,START,ok,*0C") == ["A", "18", "START", "ok", ""]
+    assert esp32.parse(b"@A,18,START,ok,*0C\r") == ["A", "18", "START", "ok", ""]
 
 
 def test_a_bluetooth_line_reads_as_the_bluetooth_scan_reads_a_device():
     node = FakeNode()
     node.plan, node.running = {"version": 1, "ghz2": 0x7FFE, "ghz5": 0x1FFFFFFE, "ble": True}, True
     node.ble("c1:22:33:44:55:66", rssi=-71, kind=1, flags=3, maker=0x004C, name="Kraken, é".encode())
-    record = nodes.ble_record(line(node))
+    record = esp32.ble_record(line(node))
     assert record["address"] == "C1:22:33:44:55:66" and record["address_type"] == 1 and record["rssi"] == -71
     assert record["name"] == "Kraken, é" and record["manufacturer"] == {0x004C: b""} and not record["classic"]
     node.ble("00:11:22:33:44:55", kind=0, flags=6)
-    record = nodes.ble_record(line(node))
+    record = esp32.ble_record(line(node))
     assert (record["address_type"], record["manufacturer"], record["name"]) == (0, {}, "")
-    assert not record["connectable"] and nodes.ble_record(["B", "1", "0", "C1:22:33:44:55:66", "1", "-50", "1", "",
+    assert not record["connectable"] and esp32.ble_record(["B", "1", "0", "C1:22:33:44:55:66", "1", "-50", "1", "",
                                                            ""])["connectable"]
 
 
@@ -393,12 +397,12 @@ def test_a_node_unplugged_mid_drive_hands_its_channels_to_the_others_and_gets_a_
     assert one.plan["version"] > max(first) and one.scans(149) and one.scans(1)
     assert planner.share_of(rig.manager.plans[ONE]) == planner.channels("US")
     assert [(a["label"], a["error"]) for a in wardrive.status()["adapters"][-2:]] == [("Node N0", ""),
-                                                                                      ("Node N1", nodes.UNPLUGGED)]
+                                                                                      ("Node N1", esp32.UNPLUGGED)]
     assert one.wifi("aa:bb:cc:00:01:49", b"Far", channel=149)
     rig.settle()
     assert wardrive.tracker.find("WIFI", "AA:BB:CC:00:01:49") is not None
     two.replug()
-    rig.clock.advance(nodes.NODE_RETRY_SECONDS)
+    rig.clock.advance(esp32.NODE_RETRY_SECONDS)
     rig.manager.scan()
     rig.settle()
     assert two.running and two.scans(149) and not one.scans(149)
@@ -432,7 +436,7 @@ def test_nodes_with_bluetooth_feed_the_wardrive_its_devices(tmp_path):
     rig.settle()
     one, two = rig.devices["ttyACM0"], rig.devices["ttyUSB1"]
     assert one.plan["ble"] and not two.plan["ble"]
-    assert rig.manager.node(TWO)["error"] == nodes.NO_BLE
+    assert rig.manager.node(TWO)["error"] == esp32.NO_BLE
     for _ in range(2):
         one.ble("c1:22:33:44:55:66", rssi=-60, maker=0x004C, name=b"Tag")
         rig.settle()
@@ -518,7 +522,7 @@ def test_a_node_given_away_for_flashing_is_left_alone_until_it_is_taken_back(tmp
     rig.settle()
     path = rig.manager.release(TWO)
     assert path == str(rig.by_id / BRIDGE) and not rig.devices["ttyUSB1"].taken
-    assert rig.manager.node(TWO)["updating"] and rig.manager.node(TWO)["error"] == nodes.UPDATING
+    assert rig.manager.node(TWO)["updating"] and rig.manager.node(TWO)["error"] == esp32.UPDATING
     assert planner.share_of(rig.manager.plans[ONE]) == planner.channels("US")
     assert not hardware.hold_port(path, "gps")
     rig.clock.advance(60)
@@ -587,7 +591,7 @@ def test_a_bridge_waits_for_the_gps_to_have_its_look_and_a_gps_port_is_never_ask
     gps, gpsd, chosen = Talker(GGA), Talker(GGA), Talker(GGA)
     rig = Rig(tmp_path, {"ttyUSB0": ("10c4:ea60", GPS_LINK, gps), "ttyUSB1": ("1a86:55d4", BRIDGE, FakeNode(TWO)),
                          "ttyUSB2": ("1a86:7523", "", FakeNode(THREE)), "ttyUSB3": ("10c4:ea60", "", gpsd),
-                         "ttyUSB4": ("1a86:55d3", "", chosen)}, bridge_wait=nodes.BRIDGE_SECONDS)
+                         "ttyUSB4": ("1a86:55d3", "", chosen)}, bridge_wait=esp32.BRIDGE_SECONDS)
     rig.manager.configure({"gps_source": rig.path("ttyUSB4")})
     rig.manager.scan()
     assert rig.manager.found() == [] and rig.bus.ports == []
@@ -596,10 +600,10 @@ def test_a_bridge_waits_for_the_gps_to_have_its_look_and_a_gps_port_is_never_ask
     rig.manager.scan()
     assert [node["id"] for node in rig.manager.found()] == [TWO]
     gnss._mark_gpsd({"class": "DEVICES", "devices": [{"path": rig.path("ttyUSB3"), "driver": "u-blox"}]})
-    rig.clock.advance(nodes.BRIDGE_SECONDS)
+    rig.clock.advance(esp32.BRIDGE_SECONDS)
     for _ in range(20):
         rig.manager.scan()
-        rig.clock.advance(nodes.SCAN_SECONDS * 10)
+        rig.clock.advance(esp32.SCAN_SECONDS * 10)
     assert [node["id"] for node in rig.manager.found()] == [TWO, THREE]
     assert gps.heard == gpsd.heard == chosen.heard == b""
 
@@ -620,9 +624,16 @@ class Receiver:
     def __exit__(self, *exc):
         return False
 
-    def read_until(self, end, size):
+    @property
+    def in_waiting(self):
+        return len(self.lines[0]) if self.lines else 0
+
+    def read(self, size=1):
         self.seen.append(hardware.port_mark(self.path))
         return self.lines.pop(0) if self.lines else b""
+
+    def read_until(self, end, size):
+        return self.read(size)
 
 
 def test_the_gps_layer_marks_what_it_heard_on_a_port_and_skips_a_node_port(tmp_path, monkeypatch):
@@ -685,7 +696,7 @@ def test_a_board_on_both_usb_ports_given_away_for_flashing_has_neither_port_open
     asked = len(twin.commands)
     path = rig.manager.release(ONE)
     for _ in range(5):
-        rig.clock.advance(nodes.NODE_RETRY_SECONDS)
+        rig.clock.advance(esp32.NODE_RETRY_SECONDS)
         rig.manager.scan()
         rig.settle()
     assert len(twin.commands) == asked and not twin.taken and not hardware.hold_port(rig.path("ttyUSB1"), "gps")
@@ -708,7 +719,7 @@ def test_a_node_that_comes_back_on_another_port_after_flashing_is_taken_back_the
     (rig.by_id / NATIVE).unlink()
     (rig.by_id / NATIVE).symlink_to(rig.dev / "ttyACM1")
     rig.bus.add(rig.dev / "ttyACM1", node)
-    rig.clock.advance(nodes.NODE_RETRY_SECONDS)
+    rig.clock.advance(esp32.NODE_RETRY_SECONDS)
     rig.manager.scan()
     assert not node.taken and not rig.manager.node(ONE)["connected"] and rig.manager.node(ONE)["updating"]
     assert not hardware.hold_port(rig.path("ttyACM1"), "gps")
@@ -718,6 +729,26 @@ def test_a_node_that_comes_back_on_another_port_after_flashing_is_taken_back_the
     status = rig.manager.node(ONE)
     assert status["connected"] and not status["updating"] and status["error"] == "" and rig.manager.away == {}
     assert hardware.port_holder(rig.path("ttyACM0")) is None and hardware.port_holder(rig.path("ttyACM1")) == "node"
+
+
+def test_a_bridge_whose_stable_name_moves_to_another_board_is_flashed_on_its_own_port(tmp_path):
+    shared = "usb-1a86_USB_Serial-if00-port0"
+    rig = Rig(tmp_path, {"ttyUSB0": ("1a86:7523", shared, FakeNode(ONE))}, node_cfg(ONE))
+    rig.manager.scan()
+    assert rig.manager.node(ONE)["port"] == str(rig.by_id / shared)
+    usb_serial(tmp_path, {"ttyUSB1": ("1a86:7523", "")})
+    (rig.by_id / shared).unlink()
+    (rig.by_id / shared).symlink_to(rig.dev / "ttyUSB1")
+    blank = rig.bus.add(rig.dev / "ttyUSB1", Talker(b""))
+    rig.manager.scan()
+    assert rig.manager.node(ONE)["port"] == rig.path("ttyUSB0")
+    path = rig.manager.release(ONE)
+    assert path == rig.path("ttyUSB0") and not blank.taken
+    assert not hardware.hold_port(rig.path("ttyUSB0"), "gps")
+    rig.manager.take_back(path)
+    rig.manager.scan()
+    rig.settle()
+    assert rig.manager.node(ONE)["connected"] and rig.manager.away == {} and rig.manager.lent == {}
 
 
 class Garbling(FakeNode):
@@ -826,14 +857,14 @@ def test_a_node_that_speaks_another_protocol_says_which_side_to_update(tmp_path)
     rig = Rig(tmp_path, {"ttyACM0": ("303a:1001", NATIVE, FakeNode(ONE, protocol=2)),
                          "ttyACM1": ("303a:1001", "", FakeNode(TWO, protocol=0))}, node_cfg(ONE, TWO))
     rig.manager.scan()
-    assert [node["error"] for node in rig.manager.known()] == [nodes.NEWER, nodes.OLDER]
-    assert rig.manager.in_use() == [] and "Quartermaster" in nodes.NEWER
+    assert [node["error"] for node in rig.manager.known()] == [esp32.NEWER, esp32.OLDER]
+    assert rig.manager.in_use() == [] and "Quartermaster" in esp32.NEWER
 
 
 def test_adding_something_that_is_not_a_node_id_says_so(tmp_path):
     rig = two_nodes(tmp_path, cfg={})
     for bad in ("a0b1c2", "nothex123456", None):
-        with pytest.raises(ValueError, match=nodes.NOT_A_NODE):
+        with pytest.raises(ValueError, match=esp32.NOT_A_NODE):
             rig.manager.add(bad)
     rig.manager.add(ONE.upper())
     assert [node["id"] for node in rig.manager.known()] == [ONE]
@@ -865,7 +896,7 @@ def test_a_node_port_that_just_failed_is_asked_again_a_moment_later(tmp_path):
 
 
 def test_a_name_longer_than_32_characters_is_cut_as_the_adapter_scan_cuts_it():
-    record = nodes.wifi_record(["W", "1", "0", "AA:BB:CC:00:00:01", "-50", "1", "2412", "3", "4", "4", "0",
+    record = esp32.wifi_record(["W", "1", "0", "AA:BB:CC:00:00:01", "-50", "1", "2412", "3", "4", "4", "0",
                                 (b"Q" * 40).hex()])
     assert record["ssid"] == "Q" * 32
 
@@ -876,7 +907,7 @@ def test_without_pyserial_the_manager_does_not_look_for_it_again_and_again(tmp_p
     rig.manager.factory = None
     assert not rig.manager.available
     monkeypatch.setitem(sys.modules, "serial", types.SimpleNamespace(Serial=rig.bus.factory))
-    assert not rig.manager.available and rig.manager.error == nodes.NO_SERIAL
+    assert not rig.manager.available and rig.manager.error == esp32.NO_SERIAL
 
 
 class SlowBus(FakeBus):
@@ -906,7 +937,7 @@ def test_stopping_while_a_port_is_being_asked_leaves_no_port_open(tmp_path):
     assert not rig.devices["ttyACM0"].taken
     assert not [t for t in threading.enumerate() if t.name.startswith("node")]
     opened = len(bus.ports)
-    rig.clock.advance(nodes.NODE_RETRY_SECONDS)
+    rig.clock.advance(esp32.NODE_RETRY_SECONDS)
     manager.scan()
     assert len(bus.ports) == opened
 
@@ -1069,7 +1100,7 @@ def test_a_hub_with_firmware_that_cannot_be_one_says_so_and_is_sent_nothing(tmp_
               {"cluster_key": KEY, "nodes": [{"id": ONE, "name": "Old", "hub": True}]})
     rig.manager.scan()
     rig.settle()
-    assert "HUB" not in rig.devices["ttyACM0"].commands and rig.manager.node(ONE)["error"] == nodes.NO_ESPNOW
+    assert "HUB" not in rig.devices["ttyACM0"].commands and rig.manager.node(ONE)["error"] == esp32.NO_ESPNOW
     assert rig.manager.in_use() == [] and not rig.manager.hub()["ready"] and not rig.manager.pair()
 
 
@@ -1094,10 +1125,10 @@ def test_a_new_wireless_node_is_shown_while_pairing_and_added_through_the_hub(tm
     node = rig.manager.node(AIR1)
     assert node["wireless"] and node["connected"] and node["firmware"] == "1.1.0" and node["error"] == ""
     rig.airs[AIR2].reach = False
-    rig.settle(nodes.JOIN_SECONDS)
+    rig.settle(esp32.JOIN_SECONDS)
     assert rig.manager.joining() == [] and rig.manager.admit(AIR2, "Late")
     rig.settle(2)
-    assert AIR2 not in [entry["id"] for entry in saved[-1]] and rig.manager.hub()["note"] == nodes.ADMIT_ERRORS["node"]
+    assert AIR2 not in [entry["id"] for entry in saved[-1]] and rig.manager.hub()["note"] == esp32.ADMIT_ERRORS["node"]
     assert rig.manager.pair(0)
     rig.settle()
     assert rig.hub.hub_commands[-1] == ("PAIR", "0") and rig.manager.hub()["pairing"] == 0
@@ -1116,7 +1147,7 @@ def test_removing_a_wireless_node_makes_the_hub_forget_it_now_or_when_it_is_back
     rig.manager.remove(AIR2)
     assert rig.airs[AIR2].hub == HUB
     rig.hub.replug()
-    rig.clock.advance(nodes.NODE_RETRY_SECONDS)
+    rig.clock.advance(esp32.NODE_RETRY_SECONDS)
     rig.manager.scan()
     rig.settle(6)
     assert ("FORGET", AIR2) in rig.hub.hub_commands and rig.airs[AIR2].hub is None and rig.hub.admitted == {}
@@ -1136,7 +1167,7 @@ def test_a_wireless_line_with_a_wrong_checksum_is_counted_on_its_node_and_a_late
     air.lose = 2
     air.wifi("aa:bb:cc:00:00:02", b"Lost", channel=channel)
     air.wifi("aa:bb:cc:00:00:03", b"Lost", channel=channel)
-    air.wifi("aa:bb:cc:00:00:04", b"Old", channel=channel, age=nodes.AIR_LATE_MS + 1)
+    air.wifi("aa:bb:cc:00:00:04", b"Old", channel=channel, age=esp32.AIR_LATE_MS + 1)
     air.wifi("aa:bb:cc:00:00:05", b"Fine", channel=channel)
     rig.settle()
     node = rig.manager.node(AIR1)
@@ -1155,14 +1186,14 @@ def test_a_wireless_node_out_of_reach_hands_its_channels_back_and_gets_them_agai
     rig.settle(4)
     first = shares(rig)
     rig.airs[AIR1].reach = False
-    rig.settle(nodes.AIR_SILENT_SECONDS - 6)
+    rig.settle(esp32.AIR_SILENT_SECONDS - 6)
     assert AIR1 in rig.manager.in_use()
     rig.settle(12)
     assert rig.manager.in_use() == [ONE, AIR2] and AIR1 not in rig.manager.plans
     assert sorted(item for share in shares(rig).values() for item in set(share)) == sorted(planner.channels("US"))
-    assert rig.manager.node(AIR1)["error"] == nodes.AWAY and not rig.manager.node(AIR1)["connected"]
+    assert rig.manager.node(AIR1)["error"] == esp32.AWAY and not rig.manager.node(AIR1)["connected"]
     errors = {a["label"]: a["error"] for a in wardrive.status()["adapters"] if a["method"] == "node"}
-    assert errors == {"Node N0": "", "Node A0": nodes.AWAY, "Node A1": ""}
+    assert errors == {"Node N0": "", "Node A0": esp32.AWAY, "Node A1": ""}
     rig.airs[AIR1].reach = True
     rig.settle(4)
     assert rig.manager.in_use() == [ONE, AIR1, AIR2] and shares(rig) == first
@@ -1181,11 +1212,11 @@ def test_an_unplugged_hub_stops_the_wireless_share_and_the_usb_nodes_take_it(tmp
     one = rig.devices["ttyACM0"]
     assert rig.manager.in_use() == [ONE] and planner.share_of(rig.manager.plans[ONE]) == planner.channels("US")
     assert one.scans(149) and one.scans(6) and one.plan["version"] == rig.manager.plans[ONE].version
-    assert rig.manager.node(AIR1)["error"] == nodes.NO_HUB and rig.manager.node(AIR1)["last_heard"] is not None
+    assert rig.manager.node(AIR1)["error"] == esp32.NO_HUB and rig.manager.node(AIR1)["last_heard"] is not None
     assert not rig.manager.hub()["connected"] and not rig.manager.hub()["ready"]
     assert rig.manager.admit(AIR1) is False and rig.manager.pair() is False and not rig.manager.identify(AIR1)
     rig.hub.replug()
-    rig.clock.advance(nodes.NODE_RETRY_SECONDS)
+    rig.clock.advance(esp32.NODE_RETRY_SECONDS)
     rig.manager.scan()
     rig.settle(6)
     assert rig.manager.in_use() == [ONE, AIR1, AIR2] and rig.hub.running and rig.hub.role == "hub"
@@ -1235,7 +1266,7 @@ def test_a_hub_that_restarted_is_made_a_hub_again(tmp_path):
     rig.settle(4)
     rig.hub.reset()
     assert rig.hub.role == "usb"
-    for _ in range(int(nodes.HELLO_SECONDS) + 2):
+    for _ in range(int(esp32.HELLO_SECONDS) + 2):
         if rig.hub.hub_commands.count(("HUB", "6", KEY)) == 2:
             break
         rig.settle(1)
@@ -1257,7 +1288,7 @@ def test_a_plan_the_hub_could_not_queue_is_sent_again(tmp_path):
     rig.settle()
     assert rig.hub.queues[AIR1] and len(rig.hub.queues[AIR1]) == 4 and air.plan is None
     air.reach = True
-    rig.settle(nodes.AIR_NUDGE_SECONDS + 4)
+    rig.settle(esp32.AIR_NUDGE_SECONDS + 4)
     assert air.plan is not None and air.plan["version"] == rig.manager.plans[AIR1].version
 
 
@@ -1289,9 +1320,9 @@ def test_wireless_nodes_of_another_hub_say_they_must_be_added_again_and_keep_the
     assert rig.manager.stranded(TWO) == 2 and rig.manager.stranded(HUB) == 0
     rig.manager.set_hub(TWO, True)
     rig.settle(4)
-    assert second.role == "hub" and second.admitted == {} and rig.manager.node(AIR1)["error"] == nodes.AWAY
+    assert second.role == "hub" and second.admitted == {} and rig.manager.node(AIR1)["error"] == esp32.AWAY
     rig.settle(8)
-    assert rig.manager.node(AIR1)["error"] == nodes.NOT_ON_HUB and rig.manager.node(AIR2)["error"] == nodes.NOT_ON_HUB
+    assert rig.manager.node(AIR1)["error"] == esp32.NOT_ON_HUB and rig.manager.node(AIR2)["error"] == esp32.NOT_ON_HUB
     assert not [command for command in second.hub_commands if command[0] == "FORGET"]
     rig.airs[AIR1].hub = None
     rig.manager.pair()
@@ -1302,7 +1333,7 @@ def test_wireless_nodes_of_another_hub_say_they_must_be_added_again_and_keep_the
     assert node["error"] == "" and node["connected"] and node["name"] == "A0"
     assert [entry["name"] for entry in saved[-1] if entry.get("wireless")] == ["A0", "A1"]
     rig.settle(12)
-    assert rig.manager.node(AIR1)["error"] == "" and rig.manager.node(AIR2)["error"] == nodes.NOT_ON_HUB
+    assert rig.manager.node(AIR1)["error"] == "" and rig.manager.node(AIR2)["error"] == esp32.NOT_ON_HUB
 
 
 def test_a_refused_admit_never_makes_the_hub_forget_a_node_it_took(tmp_path):
@@ -1319,7 +1350,7 @@ def test_a_refused_admit_never_makes_the_hub_forget_a_node_it_took(tmp_path):
     rig.hub.asked.pop(AIR2)
     rig.manager.admit(AIR2, "Stern")
     rig.manager.pump()
-    assert rig.manager.hub()["note"] == nodes.ADMIT_ERRORS["node"] and rig.hub.admitted == {AIR1: None}
+    assert rig.manager.hub()["note"] == esp32.ADMIT_ERRORS["node"] and rig.hub.admitted == {AIR1: None}
     rig.airs[AIR1].reach = True
     rig.settle(6)
     assert ("FORGET", AIR1) not in rig.hub.hub_commands and rig.hub.admitted.get(AIR1) is not None
@@ -1380,7 +1411,7 @@ def test_a_wireless_node_is_given_time_to_take_its_plan_before_it_is_sent_again(
         taken(data)
     air.receive = receive
     rig.manager.attach(rig, lambda networks, adapter: None)
-    rig.settle(nodes.AIR_NUDGE_SECONDS - 2)
+    rig.settle(esp32.AIR_NUDGE_SECONDS - 2)
     assert len(plans) == 1 and air.running and air.plan["version"] == 0
     rig.settle(4)
     assert len(plans) == 2 and air.plan["version"] == rig.manager.plans[AIR1].version
@@ -1413,7 +1444,7 @@ def test_a_node_on_usb_never_shows_as_a_new_wireless_node(tmp_path):
     rig.settle(5)
     assert [join["id"] for join in rig.manager.joining()] == [AIR1]
     usb.replug()
-    rig.clock.advance(nodes.NODE_RETRY_SECONDS)
+    rig.clock.advance(esp32.NODE_RETRY_SECONDS)
     rig.manager.scan()
     rig.settle()
     assert AIR1 in rig.manager.links and rig.manager.joining() == []
@@ -1442,7 +1473,7 @@ def test_a_node_the_settings_do_not_have_is_forgotten_once_a_minute_at_most(tmp_
     told = [command for command in rig.hub.hub_commands if command == ("FORGET", AIR1)]
     assert len(told) == 1
     rig.hub.admitted[AIR1] = None
-    rig.settle(nodes.FORGET_SECONDS - 10)
+    rig.settle(esp32.FORGET_SECONDS - 10)
     assert rig.hub.hub_commands.count(("FORGET", AIR1)) == 1
     rig.settle(12)
     assert rig.hub.hub_commands.count(("FORGET", AIR1)) == 2
@@ -1452,9 +1483,9 @@ def test_a_board_flashed_after_it_failed_to_answer_as_a_node_is_found_at_once(tm
     rig = Rig(tmp_path, {"ttyUSB0": ("1a86:7523", BRIDGE, Talker(b"rst:0x1 boot\r\n")),
                          "ttyACM0": ("303a:1001", NATIVE, Talker(b"ESP-ROM\r\n"))})
     for _ in range(30):
-        rig.clock.advance(nodes.SCAN_SECONDS)
+        rig.clock.advance(esp32.SCAN_SECONDS)
         rig.manager.scan()
-    assert all(count == len(nodes.RETRIES) for count, _ in rig.manager.tries.values())
+    assert all(count == len(esp32.RETRIES) for count, _ in rig.manager.tries.values())
     rig.bus.add(rig.dev / "ttyUSB0", FakeNode(ONE, clock=rig.clock))
     rig.bus.add(rig.dev / "ttyACM0", FakeNode(TWO, clock=rig.clock))
     rig.manager.take_back(str(rig.by_id / BRIDGE))
@@ -1516,3 +1547,93 @@ def test_deep_scan_learns_which_bands_the_nodes_in_use_have(tmp_path):
     rig.manager.scan()
     rig.settle()
     assert rig.manager.in_use() == [ONE] and rig.manager.wifi_bands() == ("wifi24",)
+
+
+class Rails:
+    def __init__(self):
+        self.calls = []
+
+    def on(self, user="gps", paths=None):
+        self.calls.append(("on", user, tuple(str(path) for path in paths or ())))
+        return True
+
+    def restore(self, user="gps"):
+        self.calls.append(("restore", user))
+
+
+def top_rig(tmp_path, cfg, node=None):
+    rig = Rig(tmp_path, {"ttyACM0": ("303a:1001", NATIVE, FakeNode(ONE))}, cfg)
+    (rig.dev / "ttyS0").write_text("")
+    (rig.dev / "serial0").symlink_to(rig.dev / "ttyS0")
+    stamp = node or FakeNode(TWO, board="stamp-c5", caps="wifi24+wifi5+ble+espnow", flash_mb=4, psram_mb=0)
+    stamp.clock = rig.clock
+    stamp.last_host = stamp.last_status = stamp.last_hello = rig.clock()
+    rig.bus.add(rig.dev / "ttyS0", stamp)
+    rig.rails = Rails()
+    rig.manager = NodeManager(cfg, rig.bus.factory, rig.sys_tty, rig.dev, rig.by_id, clock=rig.clock, threads=False,
+                              bridge_wait=0, rails=rig.rails, top_port=lambda: hardware.cardputer_uart(rig.dev))
+    return rig, stamp
+
+
+def test_the_top_port_is_left_to_the_gps_until_it_is_set_for_a_stamp_c5(tmp_path):
+    rig, stamp = top_rig(tmp_path, {})
+    rig.manager.scan()
+    assert {node["id"] for node in rig.manager.found()} == {ONE} and stamp.commands == []
+    assert rig.rails.calls == []
+    uart = str(rig.dev / "ttyS0")
+    assert uart in [c["path"] for c in hardware.gps_candidates(rig.sys_tty, rig.dev)]
+
+
+def test_a_stamp_c5_on_the_top_port_is_found_at_115200_without_touching_modem_lines(tmp_path):
+    rig, stamp = top_rig(tmp_path, {"top_port": "node"})
+    rig.manager.scan()
+    found = {node["id"]: node for node in rig.manager.found()}
+    assert set(found) == {ONE, TWO}
+    assert found[TWO]["top_port"] and not found[ONE]["top_port"] and found[TWO]["board"] == "stamp-c5"
+    uart = str(rig.dev / "ttyS0")
+    port = next(port for port in rig.bus.ports if port.port == str(rig.dev / "ttyS0"))
+    assert port.baudrate == esp32.TOP_BAUD == 115200 and port.events == [("open", 115200), (True, True)]
+    assert stamp.resets == 0 and "HELLO" in stamp.commands
+    assert rig.rails.calls == [("on", "node", (str(hardware.TOP_PORT_POWER),))]
+    assert hardware.port_mark(uart) == "node" and hardware.port_holder(uart) == "node"
+    assert uart not in [c["path"] for c in hardware.gps_candidates(rig.sys_tty, rig.dev)]
+
+
+def test_a_top_port_stamp_c5_can_be_the_hub(tmp_path):
+    hub = FakeHub(TWO, board="stamp-c5", flash_mb=4, psram_mb=0)
+    rig, stamp = top_rig(tmp_path, {"top_port": "node", "nodes": [{"id": TWO, "name": "Stamp", "ble": False}]}, hub)
+    rig.manager.scan()
+    rig.manager.set_hub(TWO, True)
+    rig.settle(2)
+    assert rig.manager.node(TWO)["hub"] and rig.manager.node(TWO)["top_port"]
+    assert stamp.role == "hub"
+
+
+def test_setting_the_top_port_back_to_gps_closes_the_stamp_and_switches_its_power_back(tmp_path):
+    rig, stamp = top_rig(tmp_path, {"top_port": "node"})
+    rig.manager.scan()
+    uart = str(rig.dev / "ttyS0")
+    assert rig.manager.node(TWO)["connected"]
+    rig.manager.set_top_port(False)
+    rig.manager.scan()
+    assert TWO not in rig.manager.links and not stamp.taken
+    assert rig.rails.calls[-1] == ("restore", "node")
+    assert hardware.port_holder(uart) is None and hardware.port_mark(uart) is None
+    assert uart in [c["path"] for c in hardware.gps_candidates(rig.sys_tty, rig.dev)]
+    rig.clock.advance(60)
+    rig.manager.scan()
+    assert TWO not in rig.manager.links
+    rig.manager.set_top_port(True)
+    rig.manager.scan()
+    assert rig.manager.node(TWO)["connected"] and rig.manager.node(TWO)["top_port"]
+
+
+def test_a_quiet_top_port_is_asked_again_every_ten_seconds(tmp_path):
+    rig, stamp = top_rig(tmp_path, {"top_port": "node"}, Talker())
+    rig.manager.scan()
+    asked = len(rig.bus.ports)
+    for _ in range(6):
+        rig.clock.advance(esp32.NODE_RETRY_SECONDS + 1)
+        rig.manager.scan()
+    assert len(rig.bus.ports) - asked == 6 and rig.manager.found()[0]["id"] == ONE
+    assert len(rig.manager.found()) == 1

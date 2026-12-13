@@ -45,7 +45,7 @@ def test_the_boot_file_knows_exactly_the_hat_profiles_the_app_accepts():
     source = (ROOT / "quartermaster" / "__main__.py").read_text()
     listed = re.search(r'"--display", choices=\(([^)]*)\)', source).group(1)
     profiles = tuple(name.strip().strip('"') for name in listed.split(","))
-    assert ("cardputer",) + boot_config.PROFILES == profiles
+    assert tuple(profile for profile in profiles if profile not in ("cardputer", "r36max")) == boot_config.PROFILES
     assert set(boot_config.ALIASES.values()) == set(boot_config.PROFILES)
 
 
@@ -128,6 +128,16 @@ def test_the_polkit_rule_only_lets_the_service_user_request_wifi_scans():
     assert rule.count("polkit.Result.YES") == 1 and "indexOf" not in rule and "isInGroup" not in rule
 
 
+
+def test_the_home_wifi_rule_only_lets_the_service_user_join_and_save_networks():
+    rule = (IMAGE / "51-quartermaster-wifi-join.rules").read_text()
+    assert re.findall(r'action\.id == "([^"]+)"', rule) == ["org.freedesktop.NetworkManager.network-control",
+                                                             "org.freedesktop.NetworkManager.settings.modify.system"]
+    assert re.findall(r'subject\.user == "([^"]+)"', rule) == [SERVICE_USER]
+    assert rule.count("polkit.Result.YES") == 1 and "indexOf" not in rule and "isInGroup" not in rule
+    script = SCRIPT.read_text()
+    assert '"$mnt/etc/polkit-1/rules.d/51-quartermaster-wifi-join.rules"' in script
+
 def test_the_image_script_is_strict_cleans_up_and_keeps_imager_customisation_working():
     script = SCRIPT.read_text()
     assert script.startswith("#!/usr/bin/env bash\n") and "\nset -euo pipefail\n" in script
@@ -143,8 +153,11 @@ def test_the_image_script_is_strict_cleans_up_and_keeps_imager_customisation_wor
         assert unit in re.search(r"^units=\(([^)]*)\)", script, re.M).group(1)
     groups = re.search(r"^groups_wanted=\(([^)]*)\)", script, re.M).group(1).split()
     postinst = (ROOT / "packaging" / "postinst").read_text()
-    postinst_groups = re.search(r"for grp in ([^;]*); do", postinst).group(1).split()
-    assert set(postinst_groups) <= set(groups) and "quartermaster-usbreset" not in groups
+    cardputer, pi = (found.split() for found in re.findall(r'^ *wanted="([^"]*)"$', postinst, re.M))
+    assert 'if [ -d /usr/lib/quartermaster/app ]; then\n    wanted="%s"' % " ".join(pi) in postinst
+    assert set(pi) == set(groups) and "quartermaster-usbreset" not in groups
+    assert not {"video", "render", "i2c"} & set(groups) and {"video", "i2c"} <= set(cardputer)
+    assert "for group in input gpio spi dialout netdev bluetooth quartermaster-radio; do" in script
     for forbidden in ("chpasswd", "passwd -d", "boot/firmware/ssh", "PermitRootLogin", "sudoers", "ssh-keygen -A",
                       "cloud-init clean", "systemctl mask", "cloud-init.disabled"):
         assert forbidden not in script, forbidden
@@ -436,7 +449,7 @@ def test_the_login_notice_is_installed_where_every_login_shows_it():
 def test_pi_reaches_the_logs_through_the_group_and_a_link_in_its_home():
     script = SCRIPT.read_text()
     folders = shell_list(script, "log_folders")
-    assert folders == ["logs", "recon", "aircraft"] and shell_list(BOOT.read_text(), "log_folders") == folders
+    assert folders == ["logs", "recon", "aircraft", "listen"] and shell_list(BOOT.read_text(), "log_folders") == folders
     assert 'install -d -m 750 -o "$service_id" -g "$service_id" "$mnt$data"\n' in script
     assert 'install -d -m 750 -o "$service_id" -g "$service_id" "$mnt$data/$folder"' in script
     assert 'ln -sfn "$data" "$mnt$login_home/quartermaster"' in script
@@ -521,7 +534,8 @@ def test_the_image_check_loads_every_screen_and_button_module_the_hat_code_impor
             imports |= {"import " + alias.name for alias in node.names}
         elif isinstance(node, ast.ImportFrom) and node.level == 0:
             imports.add("from %s import %s" % (node.module, ", ".join(alias.name for alias in node.names)))
-    outside = {line for line in imports if line.split()[1].split(".")[0] not in sys.stdlib_module_names}
+    first_party = sys.stdlib_module_names | {"quartermaster"}
+    outside = {line for line in imports if line.split()[1].split(".")[0] not in first_party}
     assert "import RPi.GPIO" in outside and len(outside) > 1
     check = re.search(r'check "the screen and button modules load as \$service_user" "\$\(in_chroot runuser -u '
                       r'"\$service_user" -- python3 -c \'\n(.*?)\' 2>&1 \| tail -n 1\)" ok\n', SCRIPT.read_text(),
@@ -536,7 +550,7 @@ def test_the_logs_rule_opens_new_logs_to_the_group_and_then_changes_nothing(tmp_
     service = settings((IMAGE / "quartermaster-logs.service").read_text())
     parts = service["ExecStart"][0].lstrip("-").split()
     folders = {part: tmp_path / part.rsplit("/", 1)[1] for part in parts if part.startswith(first_login.DATA + "/")}
-    assert len(folders) == 3
+    assert len(folders) == 4
     for folder in folders.values():
         (folder / "sub").mkdir(parents=True)
         for name in ("a.log", "sub/b.json"):
@@ -979,10 +993,24 @@ def test_the_imager_manifest_names_the_pi_models_and_fetches_the_image_list():
 
 
 def test_every_workflow_action_is_pinned_by_commit():
-    for workflow in WORKFLOWS.glob("*.yml"):
-        for line in workflow.read_text().splitlines():
-            if line.strip().startswith(("uses:", "- uses:")):
-                assert re.search(r"uses: [\w.-]+/[\w./-]+@[0-9a-f]{40} # v\d", line), (workflow.name, line)
+    actions = ROOT / ".github" / "actions"
+    manifests = [*actions.rglob("action.yml"), *actions.rglob("action.yaml")]
+    local_actions = set()
+    for manifest in manifests:
+        assert manifest.is_file() and manifest.resolve().is_relative_to(actions), manifest
+        local_actions.add("./" + manifest.parent.relative_to(ROOT).as_posix())
+
+    definitions = [*WORKFLOWS.glob("*.yml"), *WORKFLOWS.glob("*.yaml"), *manifests]
+    for definition in sorted(definitions):
+        for line in definition.read_text().splitlines():
+            if not line.strip().startswith(("uses:", "- uses:")):
+                continue
+            reference = line.partition("uses:")[2].strip()
+            location = (definition.relative_to(ROOT), line)
+            if reference.startswith("./"):
+                assert reference.partition(" #")[0].rstrip() in local_actions, location
+            else:
+                assert re.match(r"[\w.-]+/[\w./-]+@[0-9a-f]{40} # v\d", reference), location
 
 
 def test_the_image_workflow_builds_both_hats_on_tags_monthly_and_on_request():
@@ -1294,7 +1322,7 @@ def test_the_diy_guide_gives_the_default_login_and_says_to_change_the_password()
                  "Change the password right away", "`passwd`", "shared or public Wi-Fi",
                  "reminds you each time you log in",
                  "set in Raspberry Pi Imager replace the default", "`~/quartermaster/logs`", "host keys",
-                 "`~/quartermaster/recon`", "`~/quartermaster/aircraft`", "**Terminal** or **PowerShell**",
+                 "`~/quartermaster/recon`", "`~/quartermaster/aircraft`", "`~/quartermaster/listen`", "**Terminal** or **PowerShell**",
                  "Nothing shows on the screen while you type a password", "your 2.4 GHz network", "Type `yes` to go on",
                  "`sudo usermod -aG %s <user>`" % SERVICE_USER):
         assert text in login, text
@@ -1325,9 +1353,9 @@ def test_the_diy_guide_says_what_to_copy_before_a_card_is_written_again():
     good = guide[guide.index("### Good to know"):guide.index("## Assemble and install manually")]
     flashing = next(line for line in good.splitlines() if line.startswith("- **Flashing the newest image.**"))
     folders = shell_list(SCRIPT.read_text(), "log_folders")
-    assert len(folders) == 3 and folders[0] == "logs"
+    assert len(folders) == 4 and folders[0] == "logs"
     named = ", ".join("`%s`" % folder for folder in folders[:-1]) + " and `%s`" % folders[-1]
-    assert "Flashing erases the card. Before you flash, copy all three folders, %s, to your computer" % named in flashing
+    assert "Flashing erases the card. Before you flash, copy all four folders, %s, to your computer" % named in flashing
     mode = settings((IMAGE / "quartermaster-logs.service").read_text())["ExecStart"][0].split()[-3]
     opened = " ".join("~/quartermaster/" + folder for folder in folders[1:])
     assert "On a card that was flashed with an image older than 1.2.9" in flashing
@@ -1359,7 +1387,8 @@ def test_only_a_new_image_opens_recon_and_aircraft_to_the_login_as_the_diy_guide
     assert "The package does not change what the image set up." in updating
     assert "image older than 1.2.9, your login can still read only `~/quartermaster/%s`" % folders[0] in updating
     assert "To read %s too, flash the newest image." % " and ".join(
-        "`~/quartermaster/%s`" % folder for folder in folders[1:]) in updating
+        "`~/quartermaster/%s`" % folder for folder in folders[1:3]) in updating
+    assert "older than 1.5.0, your login cannot read `~/quartermaster/%s`" % folders[3] in updating
 
 
 def test_the_diy_guide_names_the_keys_of_a_usb_keyboard_that_follow_the_hat(monkeypatch, tmp_path):
@@ -1368,13 +1397,13 @@ def test_the_diy_guide_names_the_keys_of_a_usb_keyboard_that_follow_the_hat(monk
     from tests.test_ui import make_app, press
     guide = (ROOT / "docs" / "diy.md").read_text()
     controls = guide[guide.index("## Controls"):guide.index("### Where the CardputerZero keys are")]
-    for text in ("**Tab** and the keys for up and down work differently, to match the HAT. **Tab** does what **K3** does.",
+    for text in ("**Tab** and the keys for up and down work differently, to match the HAT. **Tab** does the same as holding **K3**.",
                  "Up and down, on the arrow keys or on **F** and **X**, do what the joystick does: "
                  "on the menu they move one item at a time",
                  "There, only left and right change the choice.", "The arrow keys or **F X Z C** move"):
         assert text in controls, text
     assert "Three keys" not in controls
-    assert hat.BUTTONS[16] == "TAB"
+    assert hat.BUTTONS[16] == "HAT_HOME" and hat.ACTION_HOLD == 0.6
     assert keys.ARROWS == {"f": "UP", "x": "DOWN", "z": "LEFT", "c": "RIGHT"}
     moved = {}
     for profile in ("cardputer", "st7735-128"):
@@ -1461,9 +1490,9 @@ def test_the_diy_guide_names_the_line_under_the_menu_and_what_it_says_during_a_w
     guide = (ROOT / "docs" / "diy.md").read_text()
     assert guide.count("line at the bottom") == 1
     assert "The line at the bottom of each screen shows what they do there." in guide
-    assert guide.count("The line under the list") == 4
+    assert guide.count("The line under the list") == 2 and guide.count("The line under the grid") == 1
     menu = guide[guide.index("### The menu\n"):guide.index("### Hardware\n")]
-    for text in ("The line under the list tells you about the item you are on.",
+    for text in ("The line under the grid tells you about the item you are on.",
                  "or **BLE only** (Bluetooth only) when there is no Wi-Fi adapter or node.",
                  "During a wardrive, it says **No fix yet** until the GPS has a fix, and then **REC** and the time."):
         assert text in menu, text
@@ -1486,7 +1515,8 @@ def test_the_diy_guide_names_the_line_under_the_menu_and_what_it_says_during_a_w
         hat_app = make_app(tmp_path / profile)
         shown = placed(hat_app, monkeypatch)
         line = shown[hat_app.screen.subtitle("Wardrive", hat_app)[0]][0]
-        footer = shown["OK select · K3 actions"][0]
+        footer = shown["Hold K3"][0]
+        assert shown["K2"][0] == shown["OK"][0] == footer
         assert line < footer == max(y for y, _ in shown.values()), profile
 
 
@@ -1503,7 +1533,8 @@ def test_after_address_and_pin_the_first_k2_goes_back_to_the_code_as_the_diy_gui
     monkeypatch.setattr(Display, "width", 240, raising=False)
     monkeypatch.setattr(Display, "height", 240, raising=False)
     app = make_app(tmp_path)
-    press(app, "K", "ENTER")
+    app.open("Keys")
+    press(app, "ENTER")
     setup = app.screen
     assert isinstance(setup, screens.PhoneSetup) and setup.server is not None
     press(app, "TAB")

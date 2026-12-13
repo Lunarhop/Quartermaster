@@ -1,3 +1,4 @@
+from functools import partial
 import socket
 import sys
 from types import SimpleNamespace
@@ -83,15 +84,42 @@ def test_failed_controller_cannot_touch_released_pins_at_shutdown(panel_drivers)
     gpio.cleanup.assert_called_once_with([25, 27, 24])
 
 
-def test_hat_buttons_share_input_with_a_usb_keyboard(monkeypatch):
-    pins = {}
+@pytest.mark.parametrize("profile,side", [("st7735-128", 128), ("st7789-240", 240)])
+def test_a_frame_the_panel_shows_already_is_not_sent_again(panel_drivers, profile, side):
+    _, _, _, small, large, _ = panel_drivers
+    panel = (small if side == 128 else large).return_value
+    display = hat.HatDisplay(profile)
+    red, blue = Image.new("RGB", (side, side), "red"), Image.new("RGB", (side, side), "blue")
+    display.show(red)
+    display.show(red.copy())
+    display.show(red.convert("RGBA"))
+    assert panel.display.call_count == 1
+    display.show(blue)
+    display.show(red)
+    assert panel.display.call_count == 3
+    panel.display.side_effect = OSError("SPI write failed")
+    with pytest.raises(OSError):
+        display.show(blue)
+    panel.display.side_effect = None
+    display.show(red)
+    display.show(blue)
+    assert panel.display.call_count == 6
+    display.close()
 
-    def button(pin, pull_up, bounce_time):
+
+def test_hat_buttons_share_input_with_a_usb_keyboard(monkeypatch):
+    pins, held, plain = {}, {}, set()
+
+    def button(pin, pull_up, bounce_time, **hold):
         assert pull_up and bounce_time > 0
-        pins[pin] = Mock()
+        pins[pin], held[pin] = Mock(spec=["close", "when_activated", "when_deactivated", "when_held"]), hold
         return pins[pin]
 
-    monkeypatch.setitem(sys.modules, "gpiozero", SimpleNamespace(Button=button))
+    def device(pin, pull_up, bounce_time):
+        plain.add(pin)
+        return button(pin, pull_up, bounce_time)
+
+    monkeypatch.setitem(sys.modules, "gpiozero", SimpleNamespace(Button=button, DigitalInputDevice=device))
     keyboard = Mock()
     monkeypatch.setattr(hat, "EvdevInput", lambda: keyboard)
     read, write = socket.socketpair()
@@ -101,10 +129,34 @@ def test_hat_buttons_share_input_with_a_usb_keyboard(monkeypatch):
         inputs = hat.HatInput()
         try:
             for pin in (6, 19, 5, 26, 13, 21, 20, 16):
-                pins[pin].when_pressed()
+                pins[pin].when_activated()
+            pins[16].when_deactivated()
             write.sendall(b"A")
-            assert inputs.poll(0) == ["UP", "DOWN", "LEFT", "RIGHT", "ENTER", "ENTER", "ESC", "TAB", "A"]
-            pins[13].when_pressed()
+            assert inputs.poll(0) == ["UP", "DOWN", "LEFT", "RIGHT", "ENTER", "ENTER", "ESC", "HAT_HOME", "A"]
+            pins[16].when_activated()
+            assert inputs.poll(0) == []
+            pins[16].when_held()
+            pins[16].when_deactivated()
+            assert inputs.poll(0) == ["TAB"]
+            pins[16].when_activated()
+            pins[16].when_deactivated()
+            pins[16].when_held()
+            assert inputs.poll(0) == ["HAT_HOME"]
+            stick = {6: "UP", 19: "DOWN", 5: "LEFT", 26: "RIGHT"}
+            assert {pin for pin, hold in held.items() if hold} == set(stick) | {16}
+            assert held[16] == {"hold_time": 0.6, "hold_repeat": False}
+            assert all(held[pin] == {"hold_time": 0.4, "hold_repeat": True} for pin in stick)
+            assert plain == {13, 21, 20}
+            for pin in plain:
+                assert not isinstance(pins[pin].when_held, partial)
+            for pin in stick:
+                pins[pin].when_activated()
+                pins[pin].when_held()
+                pins[pin].when_held()
+            keys = inputs.poll(0)
+            assert [(key.name, key.repeat) for key in keys] == [
+                (name, repeat) for name in stick.values() for repeat in (False, True, True)]
+            pins[13].when_activated()
             inputs.flush()
             keyboard.flush.assert_called_once()
             assert inputs.poll(0) == []

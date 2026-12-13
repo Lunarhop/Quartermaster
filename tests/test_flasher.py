@@ -6,8 +6,8 @@ import sys
 
 import pytest
 
-from quartermaster import flasher
-from quartermaster.flasher import FlashError, Flasher
+from quartermaster.nodes import flasher
+from quartermaster.nodes.flasher import Flasher, FlashError
 from tests.fakes import Rom
 
 APP, NVS, OTADATA, TABLE = 0x20000, 0x9000, 0xF000, 0x8000
@@ -74,6 +74,20 @@ def test_a_first_install_writes_the_whole_image_compressed_and_starts_it(tmp_pat
     assert rom.booted and not rom.is_open
 
 
+def test_a_failed_reset_after_a_verified_write_calls_for_a_manual_reset(tmp_path, monkeypatch):
+    image, rom = firmware(), Rom()
+    board = connected(rom)
+
+    def reset_lines(_):
+        raise FlashError(flasher.LOST)
+
+    monkeypatch.setattr(board, "_lines", reset_lines)
+    with pytest.raises(flasher.RestartNeeded, match="Firmware verified"):
+        board.install(manifest(tmp_path, image), "first")
+    assert bytes(rom.flash[:len(image)]) == image
+    assert 0x13 in rom.commands and not rom.is_open
+
+
 def test_an_update_writes_only_the_app_selects_ota_0_and_keeps_the_settings(tmp_path):
     merged, rom = firmware(), Rom()
     rom.flash[:len(merged)] = merged
@@ -117,6 +131,34 @@ def test_an_update_is_refused_on_a_board_set_up_another_way(tmp_path):
     with pytest.raises(FlashError, match="Use a first install"):
         board.install(manifest(tmp_path, merged), "update")
     assert 0x10 not in rom.commands and 0x02 not in rom.commands
+
+
+def test_a_board_whose_flash_fails_after_it_reached_its_loader_is_reset_to_its_old_firmware(tmp_path):
+    merged, rom = firmware(), Rom()
+    rom.flash[:len(merged)] = merged
+    rom.flash[TABLE] ^= 1
+    with pytest.raises(FlashError, match="Use a first install"):
+        with flasher_for(rom) as board:
+            board.connect(True)
+            board.install(manifest(tmp_path, merged), "update")
+    assert rom.booted and not rom.is_open
+    rom = Rom(chip_id=5, revision=(0, 4))
+    rom.regs[0x600080F4] = 1
+    with pytest.raises(FlashError, match="no node firmware for the ESP32-C3"):
+        with flasher_for(rom) as board:
+            board.connect(True)
+            board.install(manifest(tmp_path, merged), "first")
+    assert rom.booted and not rom.is_open and rom.regs[0x600080F4] == 0
+    rom = Rom(revision=(2, 0))
+    with pytest.raises(FlashError, match="newer revision"):
+        with flasher_for(rom) as board:
+            board.connect(True)
+    assert rom.booted and not rom.is_open
+    rom = Rom(enters=())
+    with pytest.raises(FlashError):
+        with flasher_for(rom) as board:
+            board.connect(True)
+    assert not board.loader and not rom.is_open
 
 
 def test_damaged_firmware_is_never_written(tmp_path):
