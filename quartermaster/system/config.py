@@ -82,6 +82,11 @@ SECTIONS = [
         ("ignore", "Ignored networks", None, "Names or addresses that are never written to a log."),
     ]),
     ("GPS", [
+        ("top_board", "Top board", [("standard", "Standard"), ("babelfin", "BabelFin"),
+                                     ("cardconverter-v2", "CardConverter V2")],
+         "Applies next launch. Adapters reserve shared pins; module data is not enabled. Power off to fit a board."),
+        ("top_board_status", "Top board status", None,
+         "Active board, GPIO route and manual 5 V power. Adapter power starts off each launch."),
         ("gps_source", "GPS source", [("auto", "Auto"), ("gpsd", "gpsd"), ("/dev/ttyUSB0", "USB (ttyUSB0)"),
                                       ("/dev/ttyACM0", "USB (ttyACM0)"), ("/dev/ttyS0", "Cap / Grove"),
                                       ("off", "Off")], "Auto finds a USB, Cap LoRa or Grove GPS by itself."),

@@ -8,6 +8,7 @@ from datetime import datetime, timedelta, timezone
 from functools import reduce
 import json
 import math
+import os
 from operator import xor
 import re
 import socket
@@ -164,7 +165,7 @@ def _mark_gpsd(message):
 class GPS:
     """Thread-safe latest fix with explicit freshness."""
 
-    def __init__(self, source="auto", candidates=None, rails=None, power=True):
+    def __init__(self, source="auto", candidates=None, rails=None, power=True, allow_uart=True):
         """source: "auto", "gpsd", "off" or a serial port path. candidates() lists ports to probe.
 
         rails switches on the cap and Grove supplies before a port that is not USB is tried."""
@@ -172,6 +173,7 @@ class GPS:
         self.candidates = candidates
         self.rails = rails
         self.power = power
+        self.allow_uart = allow_uart
         self.source = "none"
         self.port = None
         self._fix = {}
@@ -303,11 +305,15 @@ class GPS:
 
     def _ports(self):
         if self.mode not in ("auto", "gpsd", "off"):
-            return [{"path": self.mode, "label": "Custom port"}]
-        if self.candidates is None:
+            ports = [{"path": self.mode, "label": "Custom port"}]
+        elif self.candidates is None:
             from quartermaster.system.hardware import gps_candidates
-            return gps_candidates()
-        return self.candidates()
+            ports = gps_candidates()
+        else:
+            ports = self.candidates()
+        if not self.allow_uart:
+            ports = [port for port in ports if _USB_PORT.search(os.path.realpath(port["path"]))]
+        return ports
 
     def _gpsd(self, stopped):
         """Return True after a working gpsd session ends, False when unavailable."""

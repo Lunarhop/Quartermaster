@@ -251,7 +251,7 @@ class App:
     def __init__(self, display, keyboard, gps, cfg, root=DEFAULT_ROOT, splash=True, wardrive=None, recon=None,
                  uploader=None, hw=None, accounts_path=None, config_path=None, tester=uploads.test,
                  setup=SetupServer, nodes=None, flasher_class=flasher.Flasher, updates=updates_check.check, cap=None,
-                 viewer=None, intro=None, stats=None, fox=None, stick=None, launcher_link=None):
+                 viewer=None, intro=None, stats=None, fox=None, stick=None, launcher_link=None, top_board=None):
         self.display, self.keyboard, self.gps, self.cfg = display, keyboard, gps, cfg
         self._restored = cfg.pop("config_restored", None)
         set_theme(cfg.get("theme"))
@@ -264,7 +264,15 @@ class App:
         self.logs_dir = root / "logs"
         self.accounts_path = accounts_path
         self.config_path = config_path
-        self.nodes = nodes if nodes is not None else NodeManager(cfg, rails=getattr(gps, "rails", None))
+        from quartermaster.system.topboard import TopBoard
+        self.top_board = top_board if top_board is not None else TopBoard(
+            cfg.get("top_board", "standard"), cardputer=profile == "cardputer")
+        self.nodes = nodes if nodes is not None else NodeManager(
+            cfg, rails=getattr(gps, "rails", None), top_reserved=self.top_board.active)
+        if self.top_board.active:
+            self.nodes.top_reserved = True
+            self.nodes.set_top_port(False)
+            self.gps.allow_uart = False
         self._thread = threading.current_thread()
         self.nodes.on_change = lambda entries: self.on_screen_thread(lambda: self.change("nodes", self.nodes.entries()))
         self.nodes.on_key = lambda key: self.call_soon(lambda: self.change("cluster_key", key))
@@ -504,6 +512,23 @@ class App:
             return False
 
     def change(self, key, value):
+        if key == "top_board":
+            from quartermaster.system.topboard import BOARDS
+            if self.square or value not in dict(BOARDS):
+                return
+            if self.wardriving or self.recon_running or self.node_mode() or self.flashing():
+                return self.toast("Stop recording or node work before changing boards", AMBER, 5)
+            old = self.cfg.get(key, "standard")
+            self.cfg[key] = value
+            if not self.save():
+                self.cfg[key] = old
+                return
+            self.toast("Saved for next launch. Power off before changing boards.", GOLD, 8)
+            self.stale()
+            return
+        if self.top_board.active and (key in ("top_usb", "top_port") or
+                                      (key == "gps_source" and value == "/dev/ttyS0")):
+            return self.toast("Paused by %s. See Top board status." % self.top_board.label, AMBER, 5)
         self.cfg[key] = value
         if key == "country":
             self.cfg["country_set"] = True
@@ -543,6 +568,19 @@ class App:
             self.cap.state = sx1262.CHECKING
             self.cap.start()
         self.recon.cfg = dict(self.cfg)
+        self.stale()
+
+    def top_board_power(self, on=None):
+        """A deliberate idle-only power action; None retries a failed setup, with power off."""
+        if not self.top_board.active:
+            return self.toast("Choose a board, then relaunch Quartermaster", AMBER, 5)
+        if self.wardriving or self.recon_running or self.node_mode() or self.flashing() or self.fox_running:
+            return self.toast("Stop recording or radio work before changing board power", AMBER, 5)
+        ok = self.top_board.prepare(retry=True) if on is None else self.top_board.set_power(on)
+        if not ok:
+            self.toast(self.top_board.error, RED, 6)
+        else:
+            self.toast("Top board power %s" % self.top_board.status()["power"].lower(), GOLD, 4)
         self.stale()
 
     def ignore(self, entry):
@@ -984,7 +1022,10 @@ class App:
     def cap(self, cap):
         self._cap = cap if isinstance(cap, radios.Lora) else radios.Lora(cap)
         self._cap.source = self.cfg.get("lora_source", "auto")
-        self.top_usb = topusb.TopUsb(self._cap.cap)
+        if self.top_board.active:
+            self._cap.cap.reserved = True
+            self._cap.cap.state = sx1262.ABSENT
+        self.top_usb = topusb.TopUsb(self._cap.cap, reserved=self.top_board.active)
         self.top_usb.want = bool(self.cfg.get("top_usb"))
 
     def node_mode(self):
@@ -1659,6 +1700,9 @@ class App:
             self.uploader.start()
 
     def run(self):
+        self.top_board.prepare()
+        if self.top_board.error:
+            self.toast(self.top_board.error + ". See Top board status.", RED, 8)
         self.cap.start(self.cfg.get("lora", "auto") is not False)
         self.top_usb.sync()
         self.hw.start()
@@ -1714,7 +1758,10 @@ class App:
         try:
             self._shutdown()
         finally:
-            self.launcher.close(preserve=self.restart_for is not None)
+            try:
+                self.top_board.close()
+            finally:
+                self.launcher.close(preserve=self.restart_for is not None)
 
     def _shutdown(self):
         self.biscuit.stop(wait=True)

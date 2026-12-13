@@ -494,10 +494,11 @@ class NodeManager:
 
     def __init__(self, cfg=None, serial_factory=None, sys_tty=hardware.SYS_TTY, dev=Path("/dev"),
                  by_id=hardware.BY_ID, clock=time.monotonic, threads=True, on_change=None, bridge_wait=BRIDGE_SECONDS,
-                 rails=None, top_port=hardware.top_port):
+                 rails=None, top_port=hardware.top_port, top_reserved=False):
         cfg = cfg or {}
         self.rails, self.top_port = rails, top_port
-        self.top_on = cfg.get("top_port") == "node"
+        self.top_reserved = top_reserved
+        self.top_on = cfg.get("top_port") == "node" and not top_reserved
         self.top_real = None
         self.factory = serial_factory
         self.no_serial = False
@@ -599,12 +600,12 @@ class NodeManager:
     def set_top_port(self, on):
         """A Stamp C5 on the top port's TX, RX, 5 V and GND is looked for, or no longer: the GPS may have the UART."""
         with self.lock:
-            self.top_on = bool(on)
+            self.top_on = bool(on) and not self.top_reserved
         self._wake.set()
 
     def _top(self):
         """The top port's UART while it is set for a node, held for the nodes and with its 5 V on. None otherwise."""
-        real = self.top_port() if self.top_on and self.top_port is not None else None
+        real = self.top_port() if self.top_on and not self.top_reserved and self.top_port is not None else None
         if real is not None:
             real = os.path.realpath(real)
         if real != self.top_real:

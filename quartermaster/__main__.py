@@ -25,16 +25,18 @@ def main(argv=None):
     os.environ["PATH"] = os.pathsep.join(path + [d for d in ("/usr/sbin", "/sbin") if d not in path])
 
     from quartermaster import __version__
-    from quartermaster.system import config, hardware
+    from quartermaster.system import config, hardware, topboard
     if args.version:
         print(__version__)
         return 0
     cardputer = args.display == "cardputer"
     handheld = args.display == "r36max"
+    cfg = config.load()
+    board = topboard.TopBoard(cfg.get("top_board", "standard"), cardputer=cardputer)
     usb_gps_serial = os.environ.get("QUARTERMASTER_USB_GPS_SERIAL", "")
 
     def gps_ports():
-        ports = hardware.gps_candidates(cardputer=cardputer)
+        ports = hardware.gps_candidates(cardputer=cardputer and not board.active)
         if handheld and usb_gps_serial:
             from quartermaster.system import cp2104_gps
             ports.extend(cp2104_gps.candidate(usb_gps_serial))
@@ -50,7 +52,9 @@ def main(argv=None):
             print("wifi  (not starting)  %s  usb=%s  port=%s  %s" % (title, adapter["usb_id"], adapter["port"], detail))
         for port in gps_ports():
             print("gps   %(path)s  %(label)s" % port)
-        if cardputer:
+        if board.active:
+            print("top   %s selected; Cap/Grove UART and LoRa cap probes paused" % board.label)
+        elif cardputer:
             cap = sx1262.Cap()
             cap.start()
             cap.wait(10)
@@ -61,7 +65,6 @@ def main(argv=None):
                                                            stick.port, stick.serial or "-"))
         return 0
 
-    cfg = config.load()
     if not cardputer and cfg.get("gps_source") == "/dev/ttyS0":
         cfg["gps_source"] = "auto"  # A setting carried over from a Cardputer's Cap / Grove connector.
     linked_hat = not cardputer and not handheld and "QUARTERMASTER_HAT_FD" in os.environ
@@ -118,9 +121,13 @@ def main(argv=None):
             (DEFAULT_ROOT / tones.SOUNDS).mkdir(parents=True, exist_ok=True)   # there to copy your own sounds into
         except OSError:
             pass
-        rails = Rails() if cardputer else Rails(())
+        from quartermaster.system.power import RAILS
+        rails = Rails(RAILS[1:] if board.active else RAILS) if cardputer else Rails(())
         cleanup.callback(rails.restore_all)
-        gps = GPS(cfg.get("gps_source", "auto"), candidates=gps_ports, rails=rails, power=cfg.get("gps_power", True))
+        cleanup.callback(board.close)
+        board.prepare()
+        gps = GPS(cfg.get("gps_source", "auto"), candidates=gps_ports, rails=rails, power=cfg.get("gps_power", True),
+                  allow_uart=not board.active)
         stopped = threading.Event()
         worker = threading.Thread(target=gps.run, args=(stopped,), daemon=True, name="gps")
         worker.start()
@@ -128,7 +135,8 @@ def main(argv=None):
         cleanup.callback(stopped.set)
         updates = updates_check.check if cardputer else updates_check.check_pi
         app = App(display, keyboard, gps, cfg, root=DEFAULT_ROOT, splash=not args.no_splash, intro=intro,
-                  hw=HardwareWatch(gps_ports=gps_ports), cap=sx1262.Cap(rails, cardputer=cardputer),
+                  hw=HardwareWatch(gps_ports=gps_ports),
+                  cap=sx1262.Cap(rails, cardputer=cardputer, reserved=board.active), top_board=board,
                   updates=None if handheld else updates)
         wigle.prune_empty(app.logs_dir)
 

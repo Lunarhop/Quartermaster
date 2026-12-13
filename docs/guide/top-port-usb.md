@@ -33,6 +33,8 @@ flowchart LR
 
 ## Install and use it
 
+In the draft build with **Settings > Top board**, use **Standard** for this USB board. BabelFin and CardConverter V2 profiles reserve these contacts for GPIO and pause top-port USB. Change the selection, shut down before swapping hardware, and relaunch. Released 1.5.3 retains its existing USB setting without this additional selector.
+
 1. Save and stop a drive, shut the CardputerZero down, and remove external power before fitting or removing the expansion board. M5Stack does not support hot-swapping the top-port caps.
 2. Align the board's **5V**, **GND**, **D−** and **D+** labels with the matching contacts. Do not fit a Cap LoRa-1262 or CardConverter V2 on the same connector.
 3. Start the CardputerZero and Quartermaster. Set **Settings → GPS → Top port USB → On**.

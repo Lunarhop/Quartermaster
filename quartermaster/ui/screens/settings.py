@@ -22,7 +22,7 @@ class Settings(Screen, ListMixin):
     VISIBLE = 7
     WHILE_SCANNING = {key for section, entries in config.SECTIONS
                       if section in ("SCANNING", "DEEP SCAN", "LOGGING", "GPS")
-                      for key, _, _, _ in entries} - {"ignore"}
+                      for key, _, _, _ in entries} - {"ignore", "top_board_status"}
     WHILE_RECON = {key for section, entries in config.SECTIONS if section == "DEEP SCAN" for key, _, _, _ in entries}
     HELPER_EVERY = 5.0
     PI_HELP = {"gps_source": "Auto finds a USB receiver or uses gpsd.",
@@ -52,7 +52,8 @@ class Settings(Screen, ListMixin):
                 self.items.extend(entries)
                 continue
             for key, label, choices, help_line in entries:
-                if key in ("lora", "gps_power", "top_port", "top_usb") or (key == "check_updates" and not updates):
+                if key in ("lora", "gps_power", "top_port", "top_usb", "top_board", "top_board_status") or \
+                        (key == "check_updates" and not updates):
                     continue
                 if key == "gps_source":
                     choices = [(value, name) for value, name in choices if value != "/dev/ttyS0"]
@@ -65,6 +66,14 @@ class Settings(Screen, ListMixin):
 
     @staticmethod
     def value(app, key):
+        if key == "top_board_status":
+            return "Open"
+        if key == "top_board":
+            name = config.shown(key, app.cfg.get(key, "standard"))
+            return name + (" *" if app.cfg.get(key, "standard") != app.top_board.selected else "")
+        if app.top_board.active and (key in ("top_usb", "top_port") or
+                                     (key == "gps_source" and app.cfg.get(key) == "/dev/ttyS0")):
+            return "Paused"
         if key == "ignore":
             return plural(len(app.cfg.get("ignore", ())), "name")
         if key == "recon_categories":
@@ -156,7 +165,10 @@ class Settings(Screen, ListMixin):
             return super().handle(key, app)
         if key.repeat:
             return True
-        if name == "ignore":
+        if name == "top_board_status":
+            from quartermaster.ui.screens.topboard import TopBoardStatus
+            app.push(TopBoardStatus())
+        elif name == "ignore":
             app.push(IgnoreList())
         elif name == "recon_categories":
             from quartermaster.ui.recon_screens import Categories

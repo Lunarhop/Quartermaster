@@ -1,6 +1,6 @@
 # CardConverter V2: integration work
 
-**Status: pinout review, bench diagnostics and implementation plan. CardConverter V2 is not yet a tested Quartermaster accessory.** The first target is the **JustCallMeKoko C5 Flipper adapter** with its ESP32-C5 development board. No physical converter was available for this review. The [Rabbit-Labs BabelFin comparison](babelfin.md) provides a matching 18-pin reference and a read-only bench check. This document does not enable a new mode in release 1.5.3.
+**Status: draft adapter settings, bench diagnostics and implementation plan. CardConverter V2 is not yet a tested Quartermaster accessory.** The first target is the **JustCallMeKoko C5 Flipper adapter** with its ESP32-C5 development board. No physical converter was available for this review. The [Rabbit-Labs BabelFin comparison and settings instructions](babelfin.md) describe the matching 18-pin reference, shared-pin reservation and manual power controls. Select **CardConverter V2** for this board. Module data is not enabled. Released version 1.5.3 does not contain these new settings.
 
 [CardConverter V2 hardware and pinout](https://github.com/valleytechsolutions/CardConverter-V2) · [Hardware license](https://github.com/valleytechsolutions/CardConverter-V2/blob/main/LICENSE) · [JustCallMeKoko C5 target](https://github.com/justcallmekoko/ESP32Marauder/wiki/ESP32%E2%80%90C5%E2%80%90DevKitC%E2%80%901)
 
