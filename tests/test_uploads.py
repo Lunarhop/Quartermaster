@@ -474,7 +474,7 @@ def test_a_key_saved_during_an_account_read_is_retried_on_the_next_pass(tmp_path
     with monkeypatch.context() as patch:
         patch.setattr(accounts, "load", changed_after_read)
         up._accounts()
-    up.blocked.add("wigle")  # the in-flight request used the old account
+    up.blocked["wigle"] = "Rejected key"  # the in-flight request used the old account
     up._accounts()
     assert "wigle" not in up.blocked
 
