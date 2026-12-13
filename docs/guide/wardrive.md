@@ -64,6 +64,8 @@ Recon and a wardrive never run together. If you start one while the other runs, 
 
 On Gh0st OS, an active wardrive keeps the foreground app awake so the automatic screen timeout does not pause scanning or GPS. The normal timeout resumes after the drive stops. The OS's app switch and manual lock still work.
 
+Bluetooth radio in Settings can use Auto, USB only, or Built-in only. Auto keeps the existing BlueZ controller choice. USB only waits for a USB Bluetooth dongle and resumes after one is plugged in; an ESP32 node keeps scanning through its separate connection. The choice also applies in Recon.
+
 ## Plugging in and pulling out during a wardrive
 
 You can plug in or pull out a device while a wardrive runs. The wardrive keeps going, and a short notice says what changed:

@@ -23,6 +23,7 @@ Defaults are shown in **bold**.
 | USB hub power | **Auto**, Hub has power | Pick Hub has power if your USB hub has its own power supply plugged in, even if the hub says it does not. |
 | Weakest signal kept | **Everything**, -90 dBm, -85 dBm, -80 dBm, -70 dBm | Ignores sightings weaker than this. (dBm is signal strength: -50 is strong, -90 is weak.) |
 | Bluetooth scan | **On**, Off | Logs Bluetooth LE and classic devices. |
+| Bluetooth radio | **Auto**, USB only, Built-in only | Picks the BlueZ controller for wardriving and Recon. Nodes use their own Bluetooth radios. |
 | Random BLE addresses | **Log**, Skip | Phones change their Bluetooth address often. Skip keeps logs smaller. |
 | Bluetooth check | 0.5 s, **1 s**, 2 s, 5 s | How often Bluetooth results are read. |
 | Aircraft (ADS-B) | **Auto**, On, Off | Logs aircraft with an RTL-SDR stick. Auto listens when one is plugged in. See [Aircraft](aircraft-and-lora.md). The [aircraft viewer](aircraft-and-lora.md#aircraft-viewer) on the Hardware screen works with any choice when no wardrive runs. |

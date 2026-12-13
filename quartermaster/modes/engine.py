@@ -200,6 +200,7 @@ class Wardrive:
         self.error = self.failed = self.write_fault = ""
         self.adapters = adapters
         self.ble = ble
+        self._own_ble = ble is None
         self.fleet_class = fleet
         self.fleet = None
         self.receiver = receiver
@@ -318,12 +319,19 @@ class Wardrive:
             self._later(plan["nodes"], self._attach_nodes)
         self._threads = [threading.Thread(target=self._housekeeping, daemon=True, name="wardrive-housekeeping")]
         if self.cfg.get("ble", True):
+            source = self.cfg.get("ble_source", "auto")
+            if self._own_ble and self.ble is not None and getattr(self.ble, "source", "auto") != source:
+                self.ble.close()
+                self.ble = None
             if self.ble is None:
                 if self.display_profile == "r36max":
                     from quartermaster.radio.broadcom_recovery import BroadcomRecovery
-                    self.ble = BleScanner(recovery=BroadcomRecovery(active=lambda: not self._stop.is_set()))
+                    args = {"recovery": BroadcomRecovery(active=lambda: not self._stop.is_set())}
                 else:
-                    self.ble = BleScanner()
+                    args = {}
+                if source != "auto":
+                    args["source"] = source
+                self.ble = BleScanner(**args)
             self._threads.append(threading.Thread(target=self._ble_loop, daemon=True, name="ble"))
         for thread in self._threads:
             thread.start()

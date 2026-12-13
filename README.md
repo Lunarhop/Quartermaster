@@ -923,6 +923,7 @@ Your nodes, flashing a node and the two node modes are not in Settings. They are
 | | USB hub power | Auto, Hub has power | Auto |
 | | Weakest signal kept | Everything, -90, -85, -80, -70 dBm | Everything |
 | | Bluetooth scan | On, Off | On |
+| | Bluetooth radio | Auto, USB only, Built-in only | Auto |
 | | Random BLE addresses | Log, Skip | Log |
 | | Bluetooth check | 0.5 s, 1 s, 2 s, 5 s | 1 s |
 | | Aircraft (ADS-B) | Auto, On, Off | Auto |
