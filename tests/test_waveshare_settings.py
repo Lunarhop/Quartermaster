@@ -85,3 +85,13 @@ def test_hg_read_failure_does_not_reuse_old_battery_for_power_decisions(monkeypa
     assert watch.battery is None
     watch.refresh()
     assert watch.battery == {"percent": 5, "charging": True}
+
+
+def test_failed_hg_setting_save_keeps_previous_selection(tmp_path, monkeypatch):
+    monkeypatch.setattr(Display, "profile", "st7789-240", raising=False)
+    monkeypatch.setattr(Display, "width", 240, raising=False)
+    monkeypatch.setattr(Display, "height", 240, raising=False)
+    app = make_app(tmp_path)
+    monkeypatch.setattr(app, "save", lambda: False)
+    app.change("pi_hat", "hg")
+    assert app.cfg["pi_hat"] == "none" and app.diy_hat is None

@@ -513,9 +513,12 @@ class App:
                 return
             if self.wardriving or self.recon_running or self.flashing():
                 return self.toast("Stop scanning and flashing before changing the expansion board", AMBER, 5)
+            previous = self.cfg.get(key, "none")
             self.cfg[key] = value
-            if self.save():
-                self.toast("Expansion board saved. Applies next launch.", GOLD, 5)
+            if not self.save():
+                self.cfg[key] = previous
+                return
+            self.toast("Expansion board saved. Applies next launch.", GOLD, 5)
             self.stale()
             return
         if key == "hat_rotation":

@@ -970,6 +970,9 @@ Your nodes, flashing a node and the two node modes are not in Settings. They are
 | | Live list shows | Wi-Fi + BLE, Wi-Fi, Bluetooth | Wi-Fi + BLE |
 | | Start wardrive on launch | No, Yes | No |
 | | Boot animation | On, Off | On |
+| Waveshare DIY (development builds) | Display rotation | 0, 90, 180 or 270 degrees clockwise; HAT joystick follows the view | 0 degrees |
+| | Expansion board | None or HG HAT (Zero 2 W); applies next launch. [Setup](docs/hg-hat.md) | None |
+| | HG board status | Battery, USB mode and RTC status; no USB switching or MCU power-cut timer | |
 | Keys and About | Check for updates | Asks the AppStore and GitHub. A DIY Pi asks GitHub only | |
 | | Keys | Your WiGLE, WDGWars and Wardrift keys, and the setup page for a phone or PC. See [Upload keys](#upload-keys) | |
 | | About | The version, who made Quartermaster, its license, the thanks and the tips | |
