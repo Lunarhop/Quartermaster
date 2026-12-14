@@ -1,8 +1,8 @@
 # Quartermaster user guide
 
-This guide explains how to use Quartermaster 1.5.3 on the M5Stack CardputerZero. It is written for everyone, not only for people who know Linux or radio.
+This guide explains how to use Quartermaster 1.5.4 on the M5Stack CardputerZero. It is written for everyone, not only for people who know Linux or radio.
 
-The AppStore and the one command can give you an older version than 1.5.3. Then some things in this guide are not on your Cardputer yet, such as the **Stats** tile, the themes, the **Node** tile, **Power guard**, **Stop, don't save**, the aircraft viewer and the **Radio** tile. The **About** screen shows which version you have, and the [changelog](../../CHANGELOG.md) says what each version brought. About is the last line of **Settings**. In versions before 1.4.0 it is a tile on the menu.
+The AppStore and the one command can give you an older version than 1.5.4. Then some things in this guide are not on your Cardputer yet, such as the **Stats** tile, the themes, the **Node** tile, **Power guard**, **Stop, don't save**, the aircraft viewer and the **Radio** tile. The **About** screen shows which version you have, and the [changelog](../../CHANGELOG.md) says what each version brought. About is the last line of **Settings**. In versions before 1.4.0 it is a tile on the menu.
 
 There is also a DIY version of Quartermaster, for a Raspberry Pi with a Waveshare LCD HAT. It has the same screens and nearly the same settings, with other controls. This guide is written for the CardputerZero. Where the DIY version works differently, the page ends with a section called **On a DIY Raspberry Pi**. The [DIY guide](../diy.md) explains how to build and install the DIY version, its controls and what is different. To tell the two versions apart, see [The CardputerZero version and the DIY version](#the-cardputerzero-version-and-the-diy-version) below.
 
@@ -24,6 +24,10 @@ A few words used everywhere in this guide:
 - [Settings](settings.md): every setting, what it does and its default, and the four themes.
 - [Wi-Fi adapters](wifi-adapters.md): which ones work, 6 GHz, "driver CD" adapters and firmware.
 - [Power and USB hubs](power.md): how much power radios need, signs of trouble, Power guard.
+- [Valleytech top-port USB board](top-port-usb.md): wiring, the 10 µF capacitor and how Quartermaster enables the extra socket.
+- [CardConverter V2 integration](cardconverter-v2.md): C5 Flipper adapter work, the UART routing review and planned acceptance checks.
+- [BabelFin comparison and bench checks](babelfin.md): matching 18-pin routes, different auxiliary sockets and read-only host diagnostics.
+- [PALPack USB scanner and GPIO GPS](palpack.md): CardputerZero-only draft settings, wiring review and bench acceptance.
 - [Getting the most networks](more-networks.md): what helps, what does not, and how to compare two drives.
 - [Deep scan and the radio helper](deep-scan.md)
 - [Drive Alerts and Recon](alerts.md): warnings about cameras, trackers and more.
@@ -47,8 +51,8 @@ Both versions are Quartermaster, made from the same code. They run on different 
 | Device | The M5Stack CardputerZero, with its 320×170 screen and its keyboard | A Raspberry Pi Zero W or WH, Zero 2 W or WH, 3B, 3B+ or 4B, with a Waveshare 1.44inch LCD HAT (128×128) or a Waveshare 1.3inch LCD HAT (240×240) |
 | Controls | The keys of the Cardputer | The joystick and the buttons **K1**, **K2** and **K3** on the HAT, or a USB keyboard |
 | How to install | From the CardputerZero AppStore (share code **WARD**), or with the one command in [Install and update](install.md) | With a ready SD card image for your HAT, or with the Pi package. See [Install and update](install.md#on-a-diy-raspberry-pi). |
-| Package | `quartermaster`, downloaded as `quartermaster.deb` | `quartermaster-pi`, downloaded as `quartermaster-pi_1.5.3_all.deb` |
-| Releases on GitHub | Their tags start with `v`. The newest one has GitHub's **Latest** badge. | Their tags start with `pi-v`, such as [pi-v1.5.3](https://github.com/valleytechsolutions/Quartermaster/releases/tag/pi-v1.5.3), and their names end in "for Raspberry Pi". They never have the **Latest** badge. |
+| Package | `quartermaster`, downloaded as `quartermaster.deb` | `quartermaster-pi`, downloaded as `quartermaster-pi_1.5.4_all.deb` |
+| Releases on GitHub | Their tags start with `v`. The newest one has GitHub's **Latest** badge. | Their tags start with `pi-v`, such as [pi-v1.5.4](https://github.com/valleytechsolutions/Quartermaster/releases/tag/pi-v1.5.4), and their names end in "for Raspberry Pi". They never have the **Latest** badge. |
 | Cap LoRa-1262 (Meshtastic, MeshCore and LoRaWAN) and a Grove GPS | Yes | No |
 | The **About** screen says | "for the CardputerZero" | "Raspberry Pi DIY" |
 

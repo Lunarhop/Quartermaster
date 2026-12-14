@@ -74,6 +74,28 @@ def test_failed_display_releases_the_bus_and_pins(panel_drivers):
     gpio.cleanup.assert_called_once_with([25, 27, 24])
 
 
+@pytest.mark.parametrize("profile,side", [("st7735-128", 128), ("st7789-240", 240)])
+@pytest.mark.parametrize("angle,corner", [(0, (0, 0)), (90, (1, 0)), (180, (1, 1)), (270, (0, 1))])
+def test_rotation_keeps_every_pixel_and_invalidates_cached_frame(panel_drivers, profile, side, angle, corner):
+    _, _, _, small, large, _ = panel_drivers
+    panel = (small if side == 128 else large).return_value
+    display = hat.HatDisplay(profile)
+    original = Image.new("RGB", (side, side), "black")
+    original.putpixel((0, 0), (255, 0, 0))
+    original.putpixel((1, 2), (0, 255, 0))
+    display.show(original)
+    display.set_rotation(angle)
+    display.show(original)
+    shown = panel.display.call_args.args[0]
+    assert shown.size == original.size
+    assert shown.getpixel(tuple(v * (side - 1) for v in corner)) == (255, 0, 0)
+    assert sorted(shown.getdata()) == sorted(original.getdata())
+    assert original.getpixel((0, 0)) == (255, 0, 0)
+    display.show(original.copy())
+    assert panel.display.call_count == 2
+    display.close()
+
+
 def test_failed_controller_cannot_touch_released_pins_at_shutdown(panel_drivers):
     gpio, bus, _, small, _, hooks = panel_drivers
     small.side_effect = OSError("panel initialization failed")
@@ -156,6 +178,13 @@ def test_hat_buttons_share_input_with_a_usb_keyboard(monkeypatch):
             keys = inputs.poll(0)
             assert [(key.name, key.repeat) for key in keys] == [
                 (name, repeat) for name in stick.values() for repeat in (False, True, True)]
+            inputs.set_rotation(90)
+            pins[26].when_activated()  # Physical right is the picture's up at 90 degrees clockwise.
+            pins[26].when_held()
+            keyboard.poll.side_effect = lambda _: [Key("UP") if read.recv(1) == b"U" else Key("A")]
+            write.sendall(b"U")
+            assert [(key.name, key.repeat) for key in inputs.poll(0)] == [
+                ("UP", False), ("UP", True), ("UP", False)]
             pins[13].when_activated()
             inputs.flush()
             keyboard.flush.assert_called_once()
