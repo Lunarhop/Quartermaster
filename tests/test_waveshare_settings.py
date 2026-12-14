@@ -95,3 +95,43 @@ def test_failed_hg_setting_save_keeps_previous_selection(tmp_path, monkeypatch):
     monkeypatch.setattr(app, "save", lambda: False)
     app.change("pi_hat", "hg")
     assert app.cfg["pi_hat"] == "none" and app.diy_hat is None
+
+
+@pytest.mark.parametrize("profile", ["cardputer", "st7735-128", "st7789-240"])
+def test_startup_scopes_saved_rotation_and_hg_to_waveshare(tmp_path, monkeypatch, profile):
+    from quartermaster import __main__
+    from quartermaster.logbook.gnss import GPS
+    from quartermaster.modes import engine
+    from quartermaster.system import hg_hat
+    from quartermaster.ui import app as app_module, display, hat, keys
+
+    panel, keyboard = Mock(profile=profile), Mock()
+    monkeypatch.setattr(display, "FramebufferDisplay", lambda: panel)
+    monkeypatch.setattr(keys, "EvdevInput", lambda: keyboard)
+    monkeypatch.setattr(hat, "HatDisplay", lambda _: panel)
+    monkeypatch.setattr(hat, "HatInput", lambda: keyboard)
+    monkeypatch.setattr(config, "load", lambda: {"hat_rotation": 180, "pi_hat": "hg"})
+    monkeypatch.setattr(__main__.os, "umask", lambda _: None)
+    monkeypatch.setattr(__main__.signal, "signal", lambda *_: None)
+    monkeypatch.setattr(engine, "DEFAULT_ROOT", tmp_path)
+    monkeypatch.setattr(GPS, "run", lambda self, stopped: stopped.wait(5))
+    factory = Mock(return_value=Mock(enabled=True))
+    monkeypatch.setattr(hg_hat, "HGHat", factory)
+
+    def create(*args, **options):
+        if profile == "cardputer":
+            assert "diy_hat" not in options
+            assert options["hw"]._battery_reader is None
+            factory.assert_not_called()
+            panel.set_rotation.assert_not_called()
+            keyboard.set_rotation.assert_not_called()
+        else:
+            factory.assert_called_once_with(profile, selected=True)
+            assert options["diy_hat"] is factory.return_value
+            assert options["hw"]._battery_reader is factory.return_value.battery
+            panel.set_rotation.assert_called_once_with(180)
+            keyboard.set_rotation.assert_called_once_with(180)
+        return Mock(logs_dir=tmp_path)
+
+    monkeypatch.setattr(app_module, "App", create)
+    assert __main__.main(["--display", profile, "--no-splash"]) == 0

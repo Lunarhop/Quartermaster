@@ -29,7 +29,7 @@ class HGStatus(Screen, ListMixin):
         rows.append("USB Wi-Fi: %d" % sum(bool(a.get("external")) for a in app.hw.adapters))
         note = state["error"] or ("OTG disconnects HAT GPS and Wi-Fi. Use HUB for wardriving."
                                   if sample and sample["usb_mode"] == "OTG" else
-                                  "Status only. Shut down Linux before cutting board power.")
+                                  "Shut down Linux before power off.")
         return rows, note
 
     def square(self, ui, c, app):
