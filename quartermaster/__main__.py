@@ -37,6 +37,10 @@ def main(argv=None):
 
     def gps_ports():
         ports = hardware.gps_candidates(cardputer=cardputer and not board.active)
+        if board.gps_enabled:
+            port = board.gps_port()
+            if port:
+                ports.append({"path": port, "kind": "uart", "usb_id": "", "label": "PALPack GPIO GPS", "likely": True})
         if handheld and usb_gps_serial:
             from quartermaster.system import cp2104_gps
             ports.extend(cp2104_gps.candidate(usb_gps_serial))
@@ -52,7 +56,9 @@ def main(argv=None):
             print("wifi  (not starting)  %s  usb=%s  port=%s  %s" % (title, adapter["usb_id"], adapter["port"], detail))
         for port in gps_ports():
             print("gps   %(path)s  %(label)s" % port)
-        if board.active:
+        if board.gps_enabled:
+            print("top   PALPack selected; USB scanner + GPIO GPS, manual power; LoRa cap probes paused")
+        elif board.active:
             print("top   %s selected; Cap/Grove UART and LoRa cap probes paused" % board.label)
         elif cardputer:
             cap = sx1262.Cap()
@@ -122,13 +128,15 @@ def main(argv=None):
         except OSError:
             pass
         from quartermaster.system.power import RAILS
-        rails = Rails(RAILS[1:]) if board.active else Rails() if cardputer else Rails(())
+        rails = Rails(()) if board.gps_enabled else Rails(RAILS[1:]) if board.active else Rails() if cardputer else Rails(())
         cleanup.callback(rails.restore_all)
         cleanup.callback(board.close)
         board.prepare()
         gps = GPS(cfg.get("gps_source", "auto"), candidates=gps_ports, rails=rails, power=cfg.get("gps_power", True))
         if board.active:
-            gps.allow_uart = False
+            gps.allow_uart = board.gps_enabled
+            if board.gps_enabled:
+                gps.uart_guard = board.gps_port
         stopped = threading.Event()
         worker = threading.Thread(target=gps.run, args=(stopped,), daemon=True, name="gps")
         worker.start()

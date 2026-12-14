@@ -1054,6 +1054,9 @@ def tour(app, root, shot):
     sample_switch.write_text("0")
     app.cfg.update(top_board="babelfin", top_module="c5-node")
     shot("top-board-node")
+    app.top_board = TopBoard("palpack", switch=sample_switch, supply=sample_power)
+    app.cfg["top_board"] = "palpack"
+    shot("top-board-palpack")
     app.pop()
     app.top_board = previous_board
     app.cfg["top_board"] = previous_choice

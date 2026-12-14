@@ -271,7 +271,9 @@ class App:
             cfg, rails=getattr(gps, "rails", None), top_reserved=self.top_board.active)
         if self.top_board.active:
             self.nodes.use_adapter(self.top_board)
-            self.gps.allow_uart = False
+            self.gps.allow_uart = self.top_board.gps_enabled
+            if self.top_board.gps_enabled:
+                self.gps.uart_guard = self.top_board.gps_port
         self._thread = threading.current_thread()
         self.nodes.on_change = lambda entries: self.on_screen_thread(lambda: self.change("nodes", self.nodes.entries()))
         self.nodes.on_key = lambda key: self.call_soon(lambda: self.change("cluster_key", key))
@@ -516,6 +518,8 @@ class App:
             options = BOARDS if key == "top_board" else MODULES
             if self.square or value not in dict(options):
                 return
+            if key == "top_module" and self.cfg.get("top_board") == "palpack":
+                return self.toast("PALPack uses a USB scanner and GPIO GPS. No UART node module.", AMBER, 5)
             if self.wardriving or self.recon_running or self.node_mode() or self.flashing():
                 return self.toast("Stop recording or node work before changing boards", AMBER, 5)
             old = self.cfg.get(key, options[0][0])
@@ -527,7 +531,8 @@ class App:
             self.stale()
             return
         if self.top_board.active and (key in ("top_usb", "top_port") or
-                                      (key == "gps_source" and value == "/dev/ttyS0")):
+                                      (key == "gps_power" and self.top_board.gps_enabled) or
+                                      (key == "gps_source" and value == "/dev/ttyS0" and not self.top_board.gps_enabled)):
             return self.toast("Paused by %s. See Top board status." % self.top_board.label, AMBER, 5)
         self.cfg[key] = value
         if key == "country":
@@ -539,7 +544,7 @@ class App:
             self.cfg["gps_source"] = "auto"
             self.gps.mode = "auto"
             self.save()
-        if key == "gps_source" and value == "/dev/ttyS0" and self.cfg.get("top_port") == "node":
+        if key == "gps_source" and value == "/dev/ttyS0" and self.cfg.get("top_port") == "node" and not self.top_board.active:
             self.cfg["top_port"] = "gps"
             self.save()
         if key == "top_usb":

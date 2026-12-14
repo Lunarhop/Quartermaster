@@ -71,12 +71,19 @@ class Settings(Screen, ListMixin):
         if key == "top_board":
             name = config.shown(key, app.cfg.get(key, "standard"))
             return name + (" *" if app.cfg.get(key, "standard") != app.top_board.selected else "")
+        if key == "gps_power" and app.top_board.gps_enabled:
+            return "Top board"
         if key == "top_module":
+            if app.cfg.get("top_board") == "palpack":
+                return "USB scanner"
             name = config.shown(key, app.cfg.get(key, "none"))
             return name + (" *" if app.cfg.get(key, "none") != app.top_board.module else "")
         if app.top_board.active and (key in ("top_usb", "top_port") or
-                                     (key == "gps_source" and app.cfg.get(key) == "/dev/ttyS0")):
+                                     (key == "gps_source" and app.cfg.get(key) == "/dev/ttyS0" and
+                                      not app.top_board.gps_enabled)):
             return "Paused"
+        if app.top_board.gps_enabled and key == "gps_source" and app.cfg.get(key) == "/dev/ttyS0":
+            return "PALPack GPIO"
         if key == "ignore":
             return plural(len(app.cfg.get("ignore", ())), "name")
         if key == "recon_categories":
@@ -164,6 +171,8 @@ class Settings(Screen, ListMixin):
             self.clamp(len(self.items), self.VISIBLE)
             return True
         name, label, choices, _ = self.items[self.index]
+        if name == "gps_source" and app.top_board.gps_enabled:
+            choices = [(value, "PALPack GPIO" if value == "/dev/ttyS0" else text) for value, text in choices]
         if key.name not in ("ENTER", "LEFT", "RIGHT", "SPACE"):
             return super().handle(key, app)
         if key.repeat:

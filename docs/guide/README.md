@@ -27,6 +27,7 @@ A few words used everywhere in this guide:
 - [Valleytech top-port USB board](top-port-usb.md): wiring, the 10 µF capacitor and how Quartermaster enables the extra socket.
 - [CardConverter V2 integration](cardconverter-v2.md): C5 Flipper adapter work, the UART routing review and planned acceptance checks.
 - [BabelFin comparison and bench checks](babelfin.md): matching 18-pin routes, different auxiliary sockets and read-only host diagnostics.
+- [PALPack USB scanner and GPIO GPS](palpack.md): CardputerZero-only draft settings, wiring review and bench acceptance.
 - [Getting the most networks](more-networks.md): what helps, what does not, and how to compare two drives.
 - [Deep scan and the radio helper](deep-scan.md)
 - [Drive Alerts and Recon](alerts.md): warnings about cameras, trackers and more.

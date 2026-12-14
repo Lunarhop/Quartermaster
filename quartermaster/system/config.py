@@ -83,8 +83,8 @@ SECTIONS = [
     ]),
     ("GPS", [
         ("top_board", "Top board", [("standard", "Standard"), ("babelfin", "BabelFin"),
-                                     ("cardconverter-v2", "CardConverter V2")],
-         "Applies next launch. Adapters reserve shared pins; choose Adapter module separately. Power off to fit a board."),
+                                     ("cardconverter-v2", "CardConverter V2"), ("palpack", "PALPack")],
+         "Next launch. PALPack uses a USB scanner and GPIO GPS. Other adapters use Adapter module. Power off to fit."),
         ("top_board_status", "Top board status", None,
          "Active board, GPIO route and manual 5 V power. Adapter power starts off each launch."),
         ("top_module", "Adapter module", [("none", "None"), ("c5-node", "C5 Node")],

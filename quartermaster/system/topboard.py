@@ -1,4 +1,4 @@
-"""Opt-in ownership of the CardputerZero top connector for passive Flipper adapters.
+"""Opt-in ownership of the CardputerZero top connector for GPIO expansion boards.
 
 Selecting an adapter reserves shared resources; it is not detection or a serial driver.
 The selection is fixed for this process. Power is deliberately not a saved preference.
@@ -12,7 +12,8 @@ import stat
 from quartermaster.system import hardware
 
 
-BOARDS = (("standard", "Standard"), ("babelfin", "BabelFin"), ("cardconverter-v2", "CardConverter V2"))
+BOARDS = (("standard", "Standard"), ("babelfin", "BabelFin"), ("cardconverter-v2", "CardConverter V2"),
+          ("palpack", "PALPack"))
 MODULES = (("none", "None"), ("c5-node", "C5 Node"))
 
 
@@ -23,7 +24,8 @@ class TopBoard:
         self.active = self.selected != "standard"
         self.label = dict(BOARDS)[self.selected]
         self.module = module if module in dict(MODULES) else "none"
-        self.node_enabled = self.active and self.module == "c5-node"
+        self.gps_enabled = self.selected == "palpack"
+        self.node_enabled = self.active and not self.gps_enabled and self.module == "c5-node"
         self.uart = uart or hardware.top_port
         self.cmdline = Path(cmdline)
         self.switch = Path(switch) if switch is not None else hardware.TOP_USB
@@ -68,7 +70,14 @@ class TopBoard:
 
     def node_port(self):
         """Only offer a powered adapter's hardware UART, never Bluetooth or a kernel console."""
-        if not self.node_enabled or not self.ready or self._read(self.switch) != 0 or \
+        return self._serial_port() if self.node_enabled else None
+
+    def gps_port(self):
+        """PALPack uses the verified powered UART for GPS, with its scanner on USB."""
+        return self._serial_port() if self.gps_enabled else None
+
+    def _serial_port(self):
+        if not self.ready or self._read(self.switch) != 0 or \
                 (self._read(self.supply) or 0) <= 0:
             return None
         port = self.uart()

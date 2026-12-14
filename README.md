@@ -136,6 +136,7 @@ New to Quartermaster? The [user guide](docs/guide/README.md) explains everything
 - [Install and update](docs/guide/install.md) · [First start and the GPS](docs/guide/first-start.md) · [The wardrive screen and keys](docs/guide/wardrive.md) · [Settings](docs/guide/settings.md)
 - [Wi-Fi adapters](docs/guide/wifi-adapters.md) · [Power and USB hubs](docs/guide/power.md) · [Getting the most networks](docs/guide/more-networks.md) · [Deep scan](docs/guide/deep-scan.md)
 - [Top-port USB expansion board](docs/guide/top-port-usb.md) · [CardConverter V2 integration work](docs/guide/cardconverter-v2.md) · [BabelFin comparison and bench checks](docs/guide/babelfin.md)
+- [PALPack USB scanner and GPIO GPS](docs/guide/palpack.md): opt-in CardputerZero development profile.
 - [Drive Alerts and Recon](docs/guide/alerts.md) · [Nodes](docs/guide/nodes.md) · [Biscuit node](docs/guide/biscuit.md) · [JCMK node](docs/guide/jcmk.md) · [Aircraft and LoRa mesh](docs/guide/aircraft-and-lora.md) · [LoRa messaging and SDR checks in 1.5.3](docs/guide/radio-1.5.3.md) · [Uploads](docs/guide/uploads.md) · [Stats](docs/guide/stats.md)
 - [Files and logs](docs/guide/files.md) · [Troubleshooting](docs/guide/troubleshooting.md) · [License and credits](docs/guide/license.md)
 
@@ -943,7 +944,7 @@ Your nodes, flashing a node and the two node modes are not in Settings. They are
 | | Hidden networks | Log, Skip | Log |
 | | Ignored networks | Names or addresses that are never logged | |
 | GPS | GPS source | Auto, gpsd, USB, Cap / Grove (CardputerZero only), Off | Auto |
-| | Top board | Standard, BabelFin, CardConverter V2. Draft adapter support; applies next launch. [Details](docs/guide/babelfin.md#settings-in-the-draft-build). CardputerZero only | Standard |
+| | Top board | Standard, BabelFin, CardConverter V2, PALPack. Draft support; applies next launch. [Adapters](docs/guide/babelfin.md#settings-in-the-draft-build), [PALPack](docs/guide/palpack.md). CardputerZero only | Standard |
 | | Top board status | Active/pending board, GPIO routing and manual 5 V power. Verify module wiring before power. CardputerZero only | Power off at adapter launch |
 | | Adapter module | None, C5 Node. Quartermaster Node protocol at 921600 baud; separate from Stamp C5 and Marauder. CardputerZero adapter profiles only | None |
 | | GPS accuracy needed | Any fix, Fair, Good, Best | Any fix |

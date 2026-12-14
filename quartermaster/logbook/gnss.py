@@ -165,7 +165,7 @@ def _mark_gpsd(message):
 class GPS:
     """Thread-safe latest fix with explicit freshness."""
 
-    def __init__(self, source="auto", candidates=None, rails=None, power=True, allow_uart=True):
+    def __init__(self, source="auto", candidates=None, rails=None, power=True, allow_uart=True, uart_guard=None):
         """source: "auto", "gpsd", "off" or a serial port path. candidates() lists ports to probe.
 
         rails switches on the cap and Grove supplies before a port that is not USB is tried."""
@@ -174,6 +174,7 @@ class GPS:
         self.rails = rails
         self.power = power
         self.allow_uart = allow_uart
+        self.uart_guard = uart_guard
         self.source = "none"
         self.port = None
         self._fix = {}
@@ -304,7 +305,11 @@ class GPS:
             self.rails.restore("gps")
 
     def _ports(self):
-        if self.mode not in ("auto", "gpsd", "off"):
+        if self.uart_guard is not None and self.mode == "/dev/ttyS0":
+            # The UI's Cap/Grove choice denotes the top connector. Its Linux UART name can vary.
+            path = self.uart_guard()
+            ports = [{"path": path, "kind": "uart", "label": "GPIO GPS"}] if path else []
+        elif self.mode not in ("auto", "gpsd", "off"):
             ports = [{"path": self.mode, "label": "Custom port"}]
         elif self.candidates is None:
             from quartermaster.system.hardware import gps_candidates
@@ -313,7 +318,13 @@ class GPS:
             ports = self.candidates()
         if not self.allow_uart:
             ports = [port for port in ports if _USB_PORT.search(os.path.realpath(port["path"]))]
-        return ports
+        return [port for port in ports if self._uart_allowed(port["path"])] if self.uart_guard is not None else ports
+
+    def _uart_allowed(self, path):
+        if self.uart_guard is None or _USB_PORT.search(os.path.realpath(path)):
+            return True
+        allowed = self.uart_guard()
+        return bool(allowed and os.path.realpath(path) == os.path.realpath(allowed))
 
     def _gpsd(self, stopped):
         """Return True after a working gpsd session ends, False when unavailable."""
@@ -388,12 +399,14 @@ class GPS:
     def _try(self, serial, candidate, mode, stopped):
         """Read one port at each speed in turn. True once a receiver that answered there has gone quiet."""
         path = candidate["path"]
+        if not self._uart_allowed(path):
+            return False
         usb = candidate.get("kind") == "usb" or bool(_USB_PORT.search(path))
         open_serial = candidate.get("open_serial", serial.Serial)
         if not usb and self.power and self.rails is not None and self.rails.on():
             stopped.wait(WAKE_SECONDS)
         for baud in UART_BAUDS:
-            if stopped.is_set() or self.mode != mode:
+            if stopped.is_set() or self.mode != mode or not self._uart_allowed(path):
                 return False
             try:
                 with open_serial(path, baud, timeout=0.5, exclusive=True) as port:
@@ -402,6 +415,13 @@ class GPS:
                     lines = LineReader(port)
                     while not stopped.is_set() and self.mode == mode:
                         report = nmea_fix(lines.line())
+                        if not self._uart_allowed(path):
+                            # A manual power-off or route loss invalidates this GPIO receiver immediately.
+                            with self._lock:
+                                self._fix["valid"] = False
+                            hardware.mark_port(path, None)
+                            self._gone()
+                            return seen
                         if report is not None:
                             if not seen:
                                 hardware.mark_port(path, "gps")
