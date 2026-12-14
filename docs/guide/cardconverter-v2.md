@@ -1,6 +1,6 @@
 # CardConverter V2: integration work
 
-**Status: draft adapter settings and C5 Node transport. CardConverter V2 is not yet a tested Quartermaster accessory.** The first target is the **JustCallMeKoko C5 Flipper adapter** with its ESP32-C5 development board. No physical converter was available for this review. The [Rabbit-Labs BabelFin comparison and settings instructions](babelfin.md) describe the matching 18-pin reference, shared-pin reservation and manual power controls. Select **CardConverter V2** for this board. Module data defaults to **None**; the separate **C5 Node** profile needs the verified GPIO11/12 link and matching Node firmware. Released version 1.5.3 does not contain these new settings.
+**Status: experimental adapter settings from 1.5.4 and C5 Node transport. CardConverter V2 is not yet a tested Quartermaster accessory.** The first target is the **JustCallMeKoko C5 Flipper adapter** with its ESP32-C5 development board. No physical converter was available for this review. The [Rabbit-Labs BabelFin comparison and settings instructions](babelfin.md) describe the matching 18-pin reference, shared-pin reservation and manual power controls. Select **CardConverter V2** for this board. Module data defaults to **None**; the separate **C5 Node** profile needs the verified GPIO11/12 link and matching Node firmware. These settings are included in 1.5.4.
 
 [CardConverter V2 hardware and pinout](https://github.com/valleytechsolutions/CardConverter-V2) · [Hardware license](https://github.com/valleytechsolutions/CardConverter-V2/blob/main/LICENSE) · [JustCallMeKoko C5 target](https://github.com/justcallmekoko/ESP32Marauder/wiki/ESP32%E2%80%90C5%E2%80%90DevKitC%E2%80%901)
 
@@ -59,7 +59,7 @@ The C5 adapter's actual traces from Flipper contacts to ESP32 pins, fitted DevKi
 
 ## Implementation sequence
 
-The draft now implements explicit board/module selection, connector reservation, manual power and the C5 Node UART transport described in [BabelFin setup](babelfin.md#c5-node-bench-sequence). The steps below remain the hardware acceptance plan; successful CardConverter V2 operation is not established by passing host simulations.
+Version 1.5.4 implements explicit board/module selection, connector reservation, manual power and the C5 Node UART transport described in [BabelFin setup](babelfin.md#c5-node-bench-sequence). The steps below remain the hardware acceptance plan; successful CardConverter V2 operation is not established by passing host simulations.
 
 1. **Confirm the electrical profile.** Verify the complete UART path; record board revision, header continuity, ESP32 RX/TX, logic levels, regulator and jumper/power paths. Do this before connecting powered boards.
 2. **Add explicit accessory selection.** Proposed choices should distinguish the existing setup from CardConverter V2. Selecting the converter must request GPIO mode on HAT_P0/P1, suppress LoRa-cap SPI probes, reserve the UART and explain the GPS conflict. Apply this before discovery at startup; changing only an in-memory `on` flag is insufficient when the OS switch was left in USB mode by another app. If routing cannot be applied, leave discovery stopped and show the failure. Save the user's other preferences for restoration when they switch back.

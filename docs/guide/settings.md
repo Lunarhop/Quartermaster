@@ -72,9 +72,9 @@ Nodes are not in Settings. Since version 1.4.10 they have their own menu: press 
 | Setting | Choices | What it does |
 | --- | --- | --- |
 | GPS source | **Auto**, gpsd, USB (ttyUSB0), USB (ttyACM0), Cap / Grove, Off | Auto finds a USB, Cap LoRa or Grove GPS by itself. Off means nothing can be logged. |
-| Top board | **Standard**, BabelFin, CardConverter V2, PALPack | Draft build only. Applies next launch. Flipper adapters reserve the UART for the chosen module. PALPack uses a USB scanner and GPIO GPS, with manual power. Top USB and LoRa-cap probes pause in these profiles. Shut down before changing hardware. See [BabelFin](babelfin.md#settings-in-the-draft-build) and [PALPack](palpack.md). |
+| Top board | **Standard**, BabelFin, CardConverter V2, PALPack | Experimental board support from 1.5.4. Applies next launch. Flipper adapters reserve the UART for the chosen module. PALPack uses a USB scanner and GPIO GPS, with manual power. Top USB and LoRa-cap probes pause in these profiles. Shut down before changing hardware. See [BabelFin](babelfin.md#settings-in-154) and [PALPack](palpack.md). |
 | Top board status | Status and power controls | Draft build only. Active and pending board, GPIO/USB route and manual top-port power. Power starts off each launch; verify module wiring before enabling it. |
-| Adapter module | **None**, C5 Node | Draft build only. Applies next launch. C5 Node uses the hardware UART at 921600 baud with Quartermaster Node firmware, after deliberate power-on. Marauder is not supported. The separate Stamp C5 setting keeps its 115200 baud behavior in Standard mode. |
+| Adapter module | **None**, C5 Node | Experimental board support from 1.5.4. Applies next launch. C5 Node uses the hardware UART at 921600 baud with Quartermaster Node firmware, after deliberate power-on. Marauder is not supported. The separate Stamp C5 setting keeps its 115200 baud behavior in Standard mode. |
 | GPS accuracy needed | **Any fix**, Fair, Good, Best | Rows wait until the fix is at least this good. Fair, Good and Best mean an HDOP of 10, 5 and 2 or lower. (HDOP is a number for how precise the fix is. Lower is better.) |
 | Cap and Grove power | **When needed**, Leave off | Switches on 5 V power for a GPS on the cap or the Grove port. |
 | Top port TX/RX | **GPS**, Stamp C5 node | Stamp C5 node: a Stamp-C5 wired to 5V, GND, TX and RX of the top port joins **My nodes**, and can be the hub of wireless nodes. A Cap or Grove GPS is then not used. See [Nodes](nodes.md#a-stamp-c5-on-the-top-port). |
@@ -190,9 +190,9 @@ The Settings screen is a list. Each row shows a setting and its value, under sma
 
 What is different on a Pi:
 
-- Development builds add a **WAVESHARE DIY** section: **Display rotation** (0, 90, 180 or 270 degrees),
+- Version 1.5.4 adds a **WAVESHARE DIY** section: **Display rotation** (0, 90, 180 or 270 degrees),
   **Expansion board** (None or HG HAT for Zero 2 W) and **HG board status**. Rotation applies immediately;
-  expansion selection applies next launch. These are not in the published 1.5.3 images. See the
+  expansion selection applies next launch. HG support is experimental. See the
   [HG and rotation guide](../hg-hat.md). Neither CardputerZero nor R36MAX offers these controls.
 - **LoRa mesh**, **Cap and Grove power**, **Top port TX/RX**, **Top port USB**, **Top board**, **Top board status** and **Adapter module** are not there, and **GPS source** has no **Cap / Grove** choice. They are for CardputerZero connector hardware.
 - **Alert me about** has no **LoRaWAN networks**, because LoRaWAN needs the cap. It lists 20 kinds, and 4 of them are on by default.

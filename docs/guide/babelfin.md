@@ -1,8 +1,8 @@
 # BabelFin and CardConverter V2 bench work
 
-**Status: draft adapter settings and C5 Node transport; physical UART operation is not yet verified.** Rabbit-Labs BabelFin and the JustCallMeKoko C5 Flipper adapter are the first available bench combination. This branch adds explicit adapter and module selection, shared-pin reservation, manual power controls and a read-only diagnostic tool. The released Quartermaster 1.5.3 does not include these new settings. C5 data requires the separate **C5 Node** choice and Quartermaster Node firmware. CC1101/nRF24 drivers and Marauder support are not included.
+**Status: experimental adapter settings from 1.5.4 and C5 Node transport; physical UART operation is not yet verified.** Rabbit-Labs BabelFin and the JustCallMeKoko C5 Flipper adapter are the first available bench combination. Version 1.5.4 adds explicit adapter and module selection, shared-pin reservation, manual power controls and a read-only diagnostic tool. C5 data requires the separate **C5 Node** choice and Quartermaster Node firmware. CC1101/nRF24 drivers and Marauder support are not included.
 
-## Settings in the draft build
+## Settings in 1.5.4
 
 1. Open **Settings > Top board** and choose **BabelFin**. **Standard** is the default; it retains the existing USB-board, LoRa-cap and GPS behavior. **CardConverter V2** has a separate selection. An asterisk means the saved choice differs from the active choice.
 2. Stop Quartermaster and shut down the CardputerZero before fitting or changing boards. Do not attach an unverified C5 UART connection. Check the complete path described below first.
@@ -32,10 +32,10 @@ Quartermaster Node is the first data protocol for a C5 dedicated to Quartermaste
 1. With all boards disconnected from power, verify Zero GPIO14 TX reaches C5 GPIO12 RX and Zero GPIO15 RX reaches C5 GPIO11 TX through the actual adapter assembly. Check the documented power and jumper requirements of the C5 adapter. Matching printed TX/RX labels alone does not establish the complete path.
 2. Keep the C5 removed from BabelFin. Preserve anything needed from Marauder and keep the [manufacturer's C5 recovery/install instructions](https://github.com/justcallmekoko/ESP32Marauder/wiki/ESP32%E2%80%90C5%E2%80%90DevKitC%E2%80%901) available. Use only the C5's USB connection for flashing. Quartermaster's [Node > Flash a node](nodes.md) or the [Quartermaster Node web flasher](https://valleytechsolutions.github.io/Quartermaster/flasher/) can install the **ESP32-C5** target. Select **First install** when replacing Marauder; the two firmwares have different flash layouts. No adapter GPIO flashing is added here.
 3. First confirm that the newly flashed C5 appears under **Node > My nodes** on USB. This tests firmware identity independently of the GPIO connection. Do not keep both USB and adapter power attached unless the hardware explicitly supports it.
-4. In the draft CardputerZero build, select **Top board > BabelFin** and **Adapter module > C5 Node**. Stop Quartermaster, shut down, fit the verified assembly, then boot and launch Quartermaster.
+4. In CardputerZero version 1.5.4, select **Top board > BabelFin** and **Adapter module > C5 Node**. Stop Quartermaster, shut down, fit the verified assembly, then boot and launch Quartermaster.
 5. Open **Top board status**. Power starts off. Press **P**, confirm **Power on**, and wait for **Connected**. Quartermaster requires a hardware UART character device and refuses an explicit kernel-console UART. A missing UART or failed identity reply is shown as an error, never as a connected node.
 6. Open **Node > My nodes** and add the discovered C5. Choose whether it should scan Bluetooth along with Wi-Fi. Run a short wardrive with a working USB GPS, stop and save, then inspect the log. Check reconnects, alerts and UI responsiveness before sustained use.
-7. Return to **Standard** with power off and repeat USB-board and LoRa-cap regression checks before promoting this draft. For node firmware updates, remove the module and use USB again.
+7. Return to **Standard** with power off and repeat USB-board and LoRa-cap regression checks before relying on this experimental profile. For node firmware updates, remove the module and use USB again.
 
 The transport reuses the existing Node parser, queues, planner and log sinks. This avoids a second polling/scanning stack. Added UART traffic and an extra powered radio can still affect CPU load and battery life; sustained physical timing, dropped-record counts and GPS freshness remain acceptance tests. Simulations do not certify that 921600 baud is reliable through a particular adapter assembly.
 
@@ -103,7 +103,7 @@ An exit status of zero means a report was produced. It does not mean a board pas
 2. Check the published UART routes: header 13 to EXT 14, and header 14 to EXT 12. Also check for an unintended short between those contacts. Report measurements separately from the manufacturer's table.
 3. With the C5 adapter separately unpowered, trace header 13 and 14 to the DevKit's actual RX/TX contacts. Record GPIO numbers and firmware pin assignments. This establishes whether the complete connection meets TX-to-RX in both directions.
 4. Verify power and jumper requirements against the actual module before joining powered boards. Do not assume safe simultaneous USB and header power.
-5. After a compatible UART path is established, qualify the bounded C5 Node identity/status exchange before radio collection. The draft settings profile reserves the UART from Quartermaster GPS, keeps the shared pins in GPIO mode and prevents cap probes. Leave **Adapter module > None** until the hardware and matching firmware are ready.
+5. After a compatible UART path is established, qualify the bounded C5 Node identity/status exchange before radio collection. The settings profile reserves the UART from Quartermaster GPS, keeps the shared pins in GPIO mode and prevents cap probes. Leave **Adapter module > None** until the hardware and matching firmware are ready.
 6. Validate logging, alerts, USB GPS, saving and reconnect recovery, then compare sustained-load responsiveness with the existing setup. Keep the normal USB board and LoRa-cap regression checks from the [integration plan](cardconverter-v2.md).
 
 An accessory already running Marauder does not become a Quartermaster Node merely by fitting the connector. Use the C5 Node bench sequence above for firmware replacement, recovery and host setup.

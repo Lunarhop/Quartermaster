@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.5.4
+
+- **CardputerZero expansion boards.** Settings now offers optional BabelFin, CardConverter V2 and PALPack profiles. Standard remains the default. Board selection applies next launch, shared connector uses are reserved explicitly, and host power is controlled manually. Existing Standard-mode preferences are retained.
+- **PALPack on CardputerZero.** Use an existing USB ESP32-C5 Quartermaster Node with GPIO GPS. GPS access checks the hardware UART, routing, power and kernel-console ownership; a lost route invalidates the fix. Verify the assembled board's jumper and USB/header power arrangement before connecting it. PALPack is not available on the DIY profiles.
+- **Waveshare display rotation.** Both DIY displays offer 0, 90, 180 and 270 degrees in Settings. The picture keeps its native resolution and GPIO joystick directions follow it. USB keyboard arrows keep their normal meaning. CardputerZero has no rotation change.
+- **HG HAT on Raspberry Pi Zero 2 W.** An optional Waveshare DIY profile reads battery percentage, voltage, charging, external power and USB mode. Existing USB GPS and radio discovery remain in use; the guide explains I2C permissions and RTC setup. The implementation does not change USB roles, schedule RTC wake or command a power cut. Normal Linux shutdown is still required.
+- **Compatibility and validation.** Existing recording protection, alerts, radio modes, logging, nodes and uploads remain available. HG and rotation drivers are excluded from the CardputerZero package. Automated regression, package, store-policy and display checks cover the changes; physical expansion-board, power, GPS, RTC and display acceptance remains pending. The new board profiles are experimental and opt-in.
+
 ## 1.5.3
 
 - **Validation.** Automated regression, packaging and simulated radio/display checks passed. Physical message exchange, receiver power/recovery and Gh0st/Waveshare behavior still need confirmation on the connected hardware.

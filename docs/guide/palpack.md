@@ -1,7 +1,6 @@
 # PALPack on CardputerZero
 
-**Development support, CardputerZero only.** This profile is in the GPIO-board draft, not the
-published 1.5.3 package. It implements the first PALPack arrangement: **XIAO ESP32-C5 scanner
+**Experimental support from 1.5.4, CardputerZero only.** It implements the first PALPack arrangement: **XIAO ESP32-C5 scanner
 over USB, onboard GPS over the top connector's hardware UART**. Physical power, assembly,
 antenna and sustained-drive acceptance remain pending. The two Waveshare DIY profiles and
 R36MAX cannot activate this profile.
@@ -65,7 +64,7 @@ The SMA connectors need the correct pigtails and antennas for their destinations
 connection needs a suitable GNSS antenna; a Wi-Fi antenna is not interchangeable. Two SMA
 connectors do not provide two C5 radios. This integration adds no 6 GHz, LoRa or PPS timing.
 
-## Settings in the draft build
+## Settings in 1.5.4
 
 1. With no drive, Recon, node session or flash running, select **Settings > Top board > PALPack**.
    The star beside the choice means it will apply next launch. **Standard** remains the default.
