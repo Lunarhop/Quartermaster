@@ -107,7 +107,7 @@ def test_the_store_listing_declares_the_background_service():
                                           "background_service", "external_display"])
     assert all(isinstance(v, bool) for v in permissions.values())
     assert permissions["background_service"] is True
-    assert manifest["version"] == "1.5.3"
+    assert manifest["version"] == "1.5.4"
     from quartermaster import __version__
     assert __version__ == manifest["version"]
     assert "## 1.4.19" in (ROOT / "CHANGELOG.md").read_text()
@@ -132,7 +132,8 @@ def test_the_package_passes_the_store_checks(tmp_path):
         files = {m.name.lstrip("./"): m for m in members.getmembers() if not m.isdir()}
         assert "usr/share/APPLaunch/bin/quartermaster" in files
         assert "usr/share/APPLaunch/applications/quartermaster.desktop" in files
-        assert not any(name.endswith(("/hat.py", "/square.py", "/quartermaster@.service")) for name in files)
+        assert not any(name.endswith(("/hat.py", "/hat_link.py", "/square.py", "/orientation.py", "/hg_hat.py",
+                                      "/hg_screen.py", "/quartermaster@.service")) for name in files)
         assert "etc/quartermaster/display" not in files and "usr/bin/quartermaster" not in files
         for name, member in files.items():
             assert not member.mode & 0o6000, name
@@ -161,7 +162,7 @@ def test_the_package_passes_the_store_checks(tmp_path):
         assert not any(DANGEROUS.search(line) for line in path.read_text().splitlines())
     fields = subprocess.run(["dpkg-deb", "-f", str(deb), "Version", "Architecture"], capture_output=True,
                             text=True, check=True).stdout
-    assert "Version: 1.5.3" in fields and "Architecture: all" in fields
+    assert "Version: 1.5.4" in fields and "Architecture: all" in fields
     depends = subprocess.check_output(["dpkg-deb", "-f", str(deb), "Depends"], text=True)
     for package in ("firmware-realtek", "firmware-mediatek", "firmware-atheros"):
         assert package + " | gh0st-wifi" in depends.strip().split(", ")

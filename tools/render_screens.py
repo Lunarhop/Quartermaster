@@ -1032,6 +1032,35 @@ def tour(app, root, shot):
     shot("hardware")
     press(app, "ESC", "S")
     shot("settings")
+    from quartermaster.system.topboard import TopBoard
+    from quartermaster.ui.screens.topboard import TopBoardStatus
+    previous_board = app.top_board
+    previous_choice = app.cfg.get("top_board", "standard")
+    previous_module = app.cfg.get("top_module", "none")
+    sample_switch, sample_power = root / "sample-top-route", root / "sample-top-power"
+    sample_switch.write_text("0")
+    sample_power.write_text("0")
+    app.top_board = TopBoard("babelfin", switch=sample_switch, supply=sample_power)
+    app.cfg["top_board"] = "babelfin"
+    app.cfg["top_module"] = "none"
+    app.push(TopBoardStatus())
+    shot("top-board")
+    app.cfg["top_board"] = "standard"
+    shot("top-board-pending")
+    app.top_board.error = "Cannot select GPIO routing"
+    sample_switch.write_text("255")
+    shot("top-board-error")
+    app.top_board = TopBoard("babelfin", module="c5-node", switch=sample_switch, supply=sample_power)
+    sample_switch.write_text("0")
+    app.cfg.update(top_board="babelfin", top_module="c5-node")
+    shot("top-board-node")
+    app.top_board = TopBoard("palpack", switch=sample_switch, supply=sample_power)
+    app.cfg["top_board"] = "palpack"
+    shot("top-board-palpack")
+    app.pop()
+    app.top_board = previous_board
+    app.cfg["top_board"] = previous_choice
+    app.cfg["top_module"] = previous_module
     press(app, "ENTER")
     shot("picker")
     press(app, "ESC")

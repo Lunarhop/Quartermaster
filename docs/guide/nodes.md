@@ -131,13 +131,15 @@ The Hardware screen has a card for each node with the channels it scans.
 
 ## A Stamp-C5 on the top port
 
+The [CardConverter V2 integration plan](cardconverter-v2.md) covers the separate JustCallMeKoko C5 Flipper adapter target. Its UART routing and accessory profile are still under review; the Stamp-C5 option below does not establish converter compatibility.
+
 A Stamp-C5 can also be wired to the top port of the CardputerZero instead of USB, the way Evil-M5 wires its C5 slave: Stamp-C5 **G6** to the Cardputer's **TX** (G14), **G7** to its **RX** (G15), **5V** to **5V** and **GND** to **GND**. It needs node firmware 1.3.0 or newer. Flash it first over its USB-C port, then wire it.
 
 1. Set **Settings > Top port TX/RX** to **Stamp C5 node**. Quartermaster switches on the 5 V of the top port and talks to the Stamp-C5 at 115200 baud.
 2. It shows up as **New node found**, like a node on USB. Press **OK** to add it. Its screen says **on the top port**.
 3. To use it as the bridge to a cluster of wireless ESP32 nodes over ESP-NOW, open it in **Node > My nodes** and turn on **Hub for wireless nodes**, then add the wireless nodes as in [Wireless nodes](#wireless-nodes).
 
-The top port shares its UART with the Cap and the Grove port, so while it is set to **Stamp C5 node** a GPS on the cap or the Grove port is not used. A USB GPS works as before. Its firmware is updated over its USB-C port, not over the top port. The top port is slower than USB, so a big cluster sends its sightings a little later; nothing is lost while they wait.
+The top port shares its UART with the Cap and the Grove port, so while it is set to **Stamp C5 node** a GPS on the cap or the Grove port is not used. A USB GPS works as before. Its firmware is updated over its USB-C port, not over the top port. The top port is slower than USB, so a busy cluster can report sightings later. Buffers are finite: sustained traffic can drop observations, which the node counts in its status reports.
 
 ## Wireless nodes
 

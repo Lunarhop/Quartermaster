@@ -214,7 +214,7 @@ def test_the_pi_keys_in_the_guide_match_the_buttons_of_the_hat():
 def test_the_index_says_a_pi_has_nearly_the_same_settings():
     cardputer, pi = screens.Settings(), screens.Settings(diy=True)
     missing = {key for key, _, _, _ in cardputer.items if key} - {key for key, _, _, _ in pi.items if key}
-    assert missing == {"lora", "gps_power", "top_port", "top_usb"}
+    assert missing == {"lora", "gps_power", "top_port", "top_usb", "top_board", "top_board_status", "top_module"}
     assert "same screens and nearly the same settings" in read(GUIDE / "README.md")
     settings = diy_part(read(GUIDE / "settings.md"))
     for key, label, _, _ in cardputer.items:
