@@ -1,0 +1,57 @@
+name: Release distribution status
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Published application version, for example 1.5.4
+        required: true
+        type: string
+      download_images:
+        description: Download and hash both full images (about 1.2 GB)
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: release-status-${{ inputs.version }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: '3.13'
+      - name: Verify released artifacts and catalogs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          RELEASE_VERSION: ${{ inputs.version }}
+          DOWNLOAD_IMAGES: ${{ inputs.download_images }}
+        run: |
+          args=(--repo "$GITHUB_REPOSITORY" --version "$RELEASE_VERSION"
+                --json build/release-status.json --markdown build/release-status.md)
+          if [ "$DOWNLOAD_IMAGES" = true ]; then args+=(--download-images); fi
+          python tools/release_status.py "${args[@]}"
+      - name: Show the report, including pending external updates
+        if: always()
+        run: |
+          if [ -f build/release-status.md ]; then
+            cat build/release-status.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: release-distribution-status
+          path: |
+            build/release-status.json
+            build/release-status.md
+          if-no-files-found: warn
+          retention-days: 30
