@@ -150,6 +150,15 @@ SECTIONS = [
          "Skip the menu and start scanning."),
         ("splash", "Boot animation", ON_OFF, "Show the ship at launch."),
     ]),
+    ("WAVESHARE DIY", [
+        ("hat_rotation", "Display rotation", [(0, "0 degrees"), (90, "90 degrees"),
+                                             (180, "180 degrees"), (270, "270 degrees")],
+         "Clockwise from the normal view. The HAT joystick follows the picture; USB keyboard arrows stay the same."),
+        ("pi_hat", "Expansion board", [("none", "None"), ("hg", "HG HAT (Zero 2 W)")],
+         "Applies next launch. HG battery status needs I2C setup. GPS and Wi-Fi use USB HUB mode."),
+        ("hg_status", "HG board status", None,
+         "Battery, USB mode and RTC status. Reads the board without changing USB mode or scheduling a power cut."),
+    ]),
     ("KEYS AND ABOUT", [
         ("check_updates", "Check for updates", None, "Asks the AppStore and GitHub for a newer version. Nothing "
          "is downloaded."),

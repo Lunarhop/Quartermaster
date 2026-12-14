@@ -132,7 +132,8 @@ def test_the_package_passes_the_store_checks(tmp_path):
         files = {m.name.lstrip("./"): m for m in members.getmembers() if not m.isdir()}
         assert "usr/share/APPLaunch/bin/quartermaster" in files
         assert "usr/share/APPLaunch/applications/quartermaster.desktop" in files
-        assert not any(name.endswith(("/hat.py", "/square.py", "/quartermaster@.service")) for name in files)
+        assert not any(name.endswith(("/hat.py", "/hat_link.py", "/square.py", "/orientation.py", "/hg_hat.py",
+                                      "/hg_screen.py", "/quartermaster@.service")) for name in files)
         assert "etc/quartermaster/display" not in files and "usr/bin/quartermaster" not in files
         for name, member in files.items():
             assert not member.mode & 0o6000, name

@@ -22,8 +22,9 @@ class Settings(Screen, ListMixin):
     VISIBLE = 7
     WHILE_SCANNING = {key for section, entries in config.SECTIONS
                       if section in ("SCANNING", "DEEP SCAN", "LOGGING", "GPS")
-                      for key, _, _, _ in entries} - {"ignore"}
-    WHILE_RECON = {key for section, entries in config.SECTIONS if section == "DEEP SCAN" for key, _, _, _ in entries}
+                      for key, _, _, _ in entries} - {"ignore"} | {"pi_hat"}
+    WHILE_RECON = {key for section, entries in config.SECTIONS if section == "DEEP SCAN"
+                   for key, _, _, _ in entries} | {"pi_hat"}
     HELPER_EVERY = 5.0
     PI_HELP = {"gps_source": "Auto finds a USB receiver or uses gpsd.",
                "country": "Nodes use the Wi-Fi channels allowed in this country.",
@@ -42,11 +43,13 @@ class Settings(Screen, ListMixin):
                "drive_alerts": "Warns you about the devices you pick while you wardrive.",
                "drive_alert_again": "When a moving device may alert again. Fixed cameras alert once."}
 
-    def __init__(self, diy=False, *, updates=True):
+    def __init__(self, diy=False, *, updates=True, waveshare=False):
         self.index, self.top = 1, 0
         self._helper = None
         self.items = []
         for section, entries in config.SECTIONS:
+            if section == "WAVESHARE DIY" and not waveshare:
+                continue
             self.items.append((None, section, None, ""))
             if not diy:
                 self.items.extend(entries)
@@ -65,6 +68,12 @@ class Settings(Screen, ListMixin):
 
     @staticmethod
     def value(app, key):
+        if key == "hg_status":
+            return "Open"
+        if key == "pi_hat":
+            name = config.shown(key, app.cfg.get(key, "none"))
+            active = "hg" if app.diy_hat is not None and app.diy_hat.enabled else "none"
+            return name + (" *" if app.cfg.get(key, "none") != active else "")
         if key == "ignore":
             return plural(len(app.cfg.get("ignore", ())), "name")
         if key == "recon_categories":
@@ -156,7 +165,10 @@ class Settings(Screen, ListMixin):
             return super().handle(key, app)
         if key.repeat:
             return True
-        if name == "ignore":
+        if name == "hg_status":
+            from quartermaster.ui.hg_screen import HGStatus
+            app.push(HGStatus())
+        elif name == "ignore":
             app.push(IgnoreList())
         elif name == "recon_categories":
             from quartermaster.ui.recon_screens import Categories

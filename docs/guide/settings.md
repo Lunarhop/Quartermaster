@@ -187,6 +187,10 @@ The Settings screen is a list. Each row shows a setting and its value, under sma
 
 What is different on a Pi:
 
+- Development builds add a **WAVESHARE DIY** section: **Display rotation** (0, 90, 180 or 270 degrees),
+  **Expansion board** (None or HG HAT for Zero 2 W) and **HG board status**. Rotation applies immediately;
+  expansion selection applies next launch. These are not in the published 1.5.3 images. See the
+  [HG and rotation guide](../hg-hat.md). Neither CardputerZero nor R36MAX offers these controls.
 - **LoRa mesh**, **Cap and Grove power**, **Top port TX/RX** and **Top port USB** are not there, and **GPS source** has no **Cap / Grove** choice. They are for the Cap LoRa-1262 and the Grove port of the CardputerZero.
 - **Alert me about** has no **LoRaWAN networks**, because LoRaWAN needs the cap. It lists 20 kinds, and 4 of them are on by default.
 - **Country** sets the Wi-Fi channels that nodes use and that [Deep scan](deep-scan.md) listens on. There is no LoRa band to set. It does not change the Pi's own Wi-Fi country. See [First start](first-start.md#on-a-diy-raspberry-pi).
