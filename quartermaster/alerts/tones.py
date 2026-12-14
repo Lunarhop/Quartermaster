@@ -550,6 +550,21 @@ class Player:
         """Every try of the last tones failed: aplay is there, but the sound device is missing or busy."""
         return self.failures >= len(RETRY_SECONDS)
 
+    def start(self):
+        """Start an idle worker from the caller's thread, before a detector lowers its own priority."""
+        with self._lock:
+            if not self.available() or (self._stopping and self._thread is not None):
+                return False
+            self._start()
+            return True
+
+    def _start(self):
+        """The caller holds _lock. Starting early plays nothing and the idle worker waits without polling."""
+        if self._thread is None:
+            self._stopping = False
+            self._thread = threading.Thread(target=self._run, daemon=True, name="tones")
+            self._thread.start()
+
     def play(self, tone, volume="high", kind=None, priority=50, preview=False, each=False):
         """Ask for a tone. each: a new device, whose tone always plays, after the one playing if need be."""
         if not known(tone) or tone == "silent" or volume == "off" or not self.available():
@@ -562,10 +577,8 @@ class Player:
             accepted = self.queue.request("preview" if preview else (kind or tone), (tone, volume),
                                           PREVIEW if preview else priority, self.clock(), force=preview,
                                           each=each and not preview)
-            if accepted and self._thread is None:
-                self._stopping = False
-                self._thread = threading.Thread(target=self._run, daemon=True, name="tones")
-                self._thread.start()
+            if accepted:
+                self._start()
         if accepted:
             self._wake.set()
         return accepted

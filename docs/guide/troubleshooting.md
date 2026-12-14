@@ -183,6 +183,15 @@ A site's logo that stays a lettered badge is not a fault. The WiGLE and WDGWars 
 
 **Uploads do not go out.** Check the line over the Logs screen (**L**), then its upload sites (**S**). See [Uploads](uploads.md#common-upload-messages).
 
+**Uploads stay orange and the key test reports a clock or certificate-date problem.** Check the system clock and
+internet time synchronization before replacing your key. GPS time in the logs can be correct while the system
+clock is wrong. See [When uploads wait for the clock](uploads.md#when-uploads-wait-for-the-clock).
+
+**Alerts break up during a wardrive but previews sound clean.** Note the tone, volume, connected adapters and
+whether external power changes it. A test must include an active wardrive: an idle preview cannot check playback
+under scanning load. Playback now starts before the detector lowers its CPU priority, while detection itself
+continues to run in the background. The volume settings and emergency warning priorities are unchanged.
+
 **The AppStore shows "not found" right after a release.** This has been seen when a new version had just come out. Wait a few minutes and try again.
 
 **Some features do not work after installing with dpkg.** Install with `sudo apt install -y /tmp/quartermaster.deb`, or run `sudo apt install -f`. See [Install](install.md#use-apt-not-dpkg).

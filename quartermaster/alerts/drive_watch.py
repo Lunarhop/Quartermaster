@@ -353,6 +353,11 @@ class DriveWatch:
         self.started = self.monotonic()
         self._stop.clear()
         if self.threads and self._thread is None:
+            # Linux threads and their children inherit the creating thread's nice value. Start playback here,
+            # before the detector becomes a background worker, so busy scans cannot demote the first sound.
+            start_player = getattr(self.player, "start", None)
+            if start_player is not None:
+                start_player()
             self._thread = threading.Thread(target=self._run, daemon=True, name="drive-alerts")
             self._thread.start()
         self.prepare()

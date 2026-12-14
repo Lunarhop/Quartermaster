@@ -29,6 +29,8 @@ def headline(status, now, send="Press OK to send"):
     if not status["files"]:
         return "No finished logs yet", MUTED
     if status["waiting"]:
+        if any(info.get("clock_check") for info in status["services"].values()):
+            return "Check date/time for secure uploads", AMBER
         if status["next_try"]:
             wait = clock(max(0, status["next_try"] - now))[3:]
             return "%s waiting. Next try in %s" % (plural(status["waiting"], "upload"), wait), AMBER

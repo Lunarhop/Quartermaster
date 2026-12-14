@@ -106,13 +106,30 @@ Up to 1.4.23, Uploads was a screen of its own, with the tile **Uploads** and the
 | Message | Meaning |
 | --- | --- |
 | No internet connection | The Cardputer is offline. It tries again later. |
-| The clock is not set yet. Will try again | The Cardputer's clock is not set yet. It tries again later. |
+| Check date/time for secure uploads / Certificate date check failed | HTTPS could not verify a certificate's dates. Check the device clock and internet time synchronization. If the clock is correct, the site may need to renew its certificate. Logs stay queued. |
+| The clock is not set yet. Will try again | Older versions used this message for the same certificate-date failure. It does not prove the device clock is wrong. |
 | WiGLE did not accept the name and token | Check your WiGLE API name and token. |
 | WiGLE already had it / Wardrift already had it | Nothing to do. It counts as sent. |
 | Too large for Wardrift (10 MB limit) | Wardrift does not take files this large. |
 | Nothing to send. No node gave its own position | A mesh file with nothing WDGWars can take. |
 | Wardrift takes mesh nodes only from a node key | Wardrift refused mesh nodes with this kind of key. |
 | Wardrift is busy with another upload. Will try again | It retries by itself. |
+
+### When uploads wait for the clock
+
+A GPS timestamp in a wardrive log does not mean Linux's system clock is synchronized. HTTPS uses the system clock
+when checking the site's certificate. Open a waiting log or its upload site to see the reason before replacing a key.
+
+1. Stop and save the wardrive, then connect the device to the internet.
+2. In an SSH terminal, check `date -u` and `timedatectl status`. Compare the UTC date and time with a trusted clock.
+3. If the clock is wrong and automatic time is disabled, enable the OS's time service with
+   `sudo timedatectl set-ntp true`. Allow it to synchronize, then check `timedatectl status` again. If NTP is enabled
+   but never synchronizes, check the network and the OS time service; repeatedly pressing Upload cannot fix that.
+4. Test the saved key under **Settings > Keys**, then choose **Upload now**. Successfully delivered files are not
+   resent. A certificate-date failure leaves the log and saved key in place for another attempt.
+
+If the UTC clock is correct but the certificate-date failure remains, report the site and message. A server
+certificate can expire too. Keep HTTPS certificate verification enabled.
 
 ## On a DIY Raspberry Pi
 
