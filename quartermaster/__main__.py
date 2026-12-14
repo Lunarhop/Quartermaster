@@ -106,6 +106,9 @@ def main(argv=None):
             print("Cannot open %s display or controls: %s" % (args.display, exc), file=sys.stderr)
             return 2
         intro = None
+        if not cardputer and not handheld and cfg.get("hat_rotation", 0):
+            from quartermaster.ui.orientation import apply
+            apply(display, keyboard, cfg["hat_rotation"])
         # SDL display calls stay on the main thread, including any splash frames.
         if not handheld and not args.no_splash and cfg.get("splash", True):
             from quartermaster.ui.splash import Intro
@@ -143,10 +146,17 @@ def main(argv=None):
         cleanup.callback(worker.join, 3)
         cleanup.callback(stopped.set)
         updates = updates_check.check if cardputer else updates_check.check_pi
+        extra, watch = {}, {}
+        if not cardputer and not handheld and cfg.get("pi_hat") == "hg":
+            from quartermaster.system.hg_hat import HGHat
+            hat = HGHat(args.display, selected=True)
+            extra["diy_hat"], watch["battery_reader"] = hat, hat.battery
+        if board.active:
+            extra["top_board"] = board
         app = App(display, keyboard, gps, cfg, root=DEFAULT_ROOT, splash=not args.no_splash, intro=intro,
-                  hw=HardwareWatch(gps_ports=gps_ports),
+                  hw=HardwareWatch(gps_ports=gps_ports, **watch),
                   cap=sx1262.Cap(rails, cardputer=cardputer, reserved=board.active),
-                  updates=None if handheld else updates, **({"top_board": board} if board.active else {}))
+                  updates=None if handheld else updates, **extra)
         wigle.prune_empty(app.logs_dir)
 
         def stop(*_):

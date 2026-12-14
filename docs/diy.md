@@ -38,6 +38,17 @@ The photos by Waveshare show the bare HATs. [Screens](#screens) shows Quartermas
 
 The built-in Wi-Fi of a Zero W, Zero 2 W or 3B covers 2.4 GHz. A 3B+ or 4B also covers 5 GHz. For 6 GHz, add a USB adapter that covers it, and check the bands shown under **Hardware**. The [Wi-Fi adapters](guide/wifi-adapters.md) page of the user guide lists the adapters that work. See also the [Pi Zero 2 W specifications](https://www.raspberrypi.com/products/raspberry-pi-zero-2-w/).
 
+## Display rotation and HG expansion preview
+
+Development builds add **Settings > WAVESHARE DIY > Display rotation** with 0, 90, 180 and
+270 degrees. The GPIO joystick follows the picture; USB keyboard arrows keep their normal
+meaning. This applies only to the two Waveshare displays, not CardputerZero or R36MAX.
+
+The same development builds offer an optional **HG HAT (Zero 2 W)** expansion profile with
+battery and board status. Its USB GPS and radio use the existing discovery. See the
+[HG setup and acceptance guide](hg-hat.md) for I2C, RTC, power and USB-mode requirements.
+These additions are not in the published 1.5.3 images described below; hardware acceptance is pending.
+
 ## Easiest way: flash a ready image
 
 Each Raspberry Pi release has two ready SD card images, one for each HAT. They boot straight into Quartermaster. You do not need to type any commands.

@@ -72,9 +72,10 @@ def serial_ports(sys_tty=hardware.SYS_TTY, dev=Path("/dev"), by_id=hardware.BY_I
 class HardwareWatch:
     """Keeps the battery level and the lists of adapters, Bluetooth radios and GPS ports fresh off the screen thread."""
 
-    def __init__(self, interval=5.0, gps_ports=None):
+    def __init__(self, interval=5.0, gps_ports=None, battery_reader=None):
         self.interval = interval
         self._gps_ports = gps_ports
+        self._battery_reader = battery_reader
         self.adapters, self.bluetooth, self.gps_ports, self.stalled = [], [], [], []
         self.serial_ports = []
         self.sdr, self.decoder, self.sky_use = [], "", ""
@@ -88,11 +89,11 @@ class HardwareWatch:
         self._thread = None
 
     def refresh(self):
-        level, now = power.battery(), time.monotonic()
+        level, now = (self._battery_reader or power.battery)(), time.monotonic()
         # The fuel gauge misses a reading now and then, and the battery is still there.
         if level:
             self.battery, self._battery_read = level, now
-        elif now - self._battery_read > BATTERY_SILENCE:
+        elif self._battery_reader is not None or now - self._battery_read > BATTERY_SILENCE:
             self.battery = None
         if self.log_folder is not None:
             self.storage = storage_status(self.log_folder)
@@ -251,12 +252,15 @@ class App:
     def __init__(self, display, keyboard, gps, cfg, root=DEFAULT_ROOT, splash=True, wardrive=None, recon=None,
                  uploader=None, hw=None, accounts_path=None, config_path=None, tester=uploads.test,
                  setup=SetupServer, nodes=None, flasher_class=flasher.Flasher, updates=updates_check.check, cap=None,
-                 viewer=None, intro=None, stats=None, fox=None, stick=None, launcher_link=None, top_board=None):
+                 viewer=None, intro=None, stats=None, fox=None, stick=None, launcher_link=None, top_board=None,
+                 diy_hat=None):
         self.display, self.keyboard, self.gps, self.cfg = display, keyboard, gps, cfg
         self._restored = cfg.pop("config_restored", None)
         set_theme(cfg.get("theme"))
         self.square = None
         profile = getattr(display, "profile", "cardputer")
+        self.waveshare = profile in ("st7735-128", "st7789-240")
+        self.diy_hat = diy_hat if self.waveshare else None
         if profile in ("st7735-128", "st7789-240", "r36max"):
             from quartermaster.ui.square import SquareUI
             self.square = SquareUI(display.width, handheld=profile == "r36max")
@@ -432,7 +436,8 @@ class App:
             return self.start_wardrive()
         factory = {"Recon": recon_screens.Recon, "Logs": screens.Logs, "Radio": RadioMenu,
                    "Hardware": screens.Hardware,
-                   "Settings": lambda: screens.Settings(diy=bool(self.square), updates=self.updates is not None),
+                   "Settings": lambda: screens.Settings(diy=bool(self.square), updates=self.updates is not None,
+                                                        waveshare=self.waveshare),
                    "Keys": screens.Keys, "Node": NodeMenu, "Stats": StatsPages}
         self.home()
         self.push(factory[name]())
@@ -534,6 +539,24 @@ class App:
                                       (key == "gps_power" and self.top_board.gps_enabled) or
                                       (key == "gps_source" and value == "/dev/ttyS0" and not self.top_board.gps_enabled)):
             return self.toast("Paused by %s. See Top board status." % self.top_board.label, AMBER, 5)
+        if key == "pi_hat":
+            if not self.waveshare or value not in ("none", "hg"):
+                return
+            if self.wardriving or self.recon_running or self.flashing():
+                return self.toast("Stop scanning and flashing before changing the expansion board", AMBER, 5)
+            previous = self.cfg.get(key, "none")
+            self.cfg[key] = value
+            if not self.save():
+                self.cfg[key] = previous
+                return
+            self.toast("Expansion board saved. Applies next launch.", GOLD, 5)
+            self.stale()
+            return
+        if key == "hat_rotation":
+            if not self.waveshare:
+                return
+            from quartermaster.ui import orientation
+            orientation.apply(self.display, self.keyboard, value)
         self.cfg[key] = value
         if key == "country":
             self.cfg["country_set"] = True
