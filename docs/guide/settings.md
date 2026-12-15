@@ -29,6 +29,7 @@ Defaults are shown in **bold**.
 | Aircraft (ADS-B) | **Auto**, On, Off | Logs aircraft with an RTL-SDR stick. Auto listens when one is plugged in. See [Aircraft](aircraft-and-lora.md). The [aircraft viewer](aircraft-and-lora.md#aircraft-viewer) on the Hardware screen works with any choice when no wardrive runs. |
 | LoRa mesh | **Auto**, On, Off | Logs Meshtastic and MeshCore nodes with a Cap LoRa-1262. Auto listens when one is found. |
 | Country | **United States**, 43 other countries, or Anywhere else | Where you are. Nodes use the Wi-Fi channels, and the cap the LoRa band, allowed there. |
+| USB load warning | **1,000 mA**, 1,500 mA | Sets the warning for the estimated total USB draw on CardputerZero. The port capacity, hub warnings and Power guard stay the same. See [Power](power.md#usb-load-warning). |
 
 ## Deep scan
 
@@ -85,6 +86,7 @@ Nodes are not in Settings. Since version 1.4.10 they have their own menu: press 
 | Setting | Choices | What it does |
 | --- | --- | --- |
 | Home Wi-Fi | A list of networks | Joins a network with the built-in Wi-Fi, such as your home network, so logs can upload. **OK** on a network asks for its password and joins it. Saved networks join by themselves later. **D** forgets one that Quartermaster saved. Joining never runs during a wardrive, and a USB adapter is never used for it. See [Uploads](uploads.md#joining-your-home-wi-fi). |
+| System clock | Open | Compares the device clock with fresh GPS time and shows network time and synchronization. Press **R** to recheck. When network time is off, stop recording and press **OK** to review the request to enable it. See [Clock recovery](uploads.md#wigle-clock-error). |
 | Send logs | **Automatic**, Only when asked | Automatic sends finished logs whenever the Cardputer is online. See [Uploads](uploads.md). |
 
 ## Drive Alerts
@@ -190,6 +192,7 @@ The Settings screen is a list. Each row shows a setting and its value, under sma
 
 What is different on a Pi:
 
+- **USB load warning** and **System clock** are available only on CardputerZero in this preview.
 - Version 1.5.4 adds a **WAVESHARE DIY** section: **Display rotation** (0, 90, 180 or 270 degrees),
   **Expansion board** (None or HG HAT for Zero 2 W) and **HG board status**. Rotation applies immediately;
   expansion selection applies next launch. HG support is experimental. See the

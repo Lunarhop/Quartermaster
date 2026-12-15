@@ -117,6 +117,10 @@ Up to 1.4.23, Uploads was a screen of its own, with the tile **Uploads** and the
 
 ## WiGLE clock error
 
+On CardputerZero, open **Settings > System clock** under **Uploads**. You can also press **I** in **Logs**, **Sites** or **Keys**. Both times are shown in UTC so a time zone difference does not trigger a warning. An amber **TIME!** in the status bar means the device clock and a GPS fix no older than five seconds disagree by more than two minutes. Check both against a trusted clock. Quartermaster never sets the device clock from GPS.
+
+If **Network time (NTP)** is **Off**, stop recording and connect to the internet. Press **OK**, select **Enable** and confirm. This asks the OS to keep network time on. The default choice is **Cancel**. Press **R** to check again. Wait for **Synchronized** to say **Yes** and verify the date before retrying. If the OS denies the request, use the launcher or PuTTY steps below. A clock correction does not rewrite saved logs.
+
 If a saved log stays orange (**Waiting**), open **Settings > Keys**, highlight the saved WiGLE key and press **T**. If the test says **“The clock is not set yet. Will try again”**, check the device date before changing the key. HTTPS checks certificate dates against the system clock. A GPS timestamp in a log can be correct while that clock is wrong.
 
 1. Save and stop any recording. Connect the device to the internet.

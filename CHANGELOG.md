@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.5.5~rc1
+
+- **CardputerZero test release.** The stores and DIY downloads remain on their existing releases.
+- **System clock.** Compare the device and GPS dates in Settings under Uploads. An amber **TIME!** flags a difference over two minutes with a fresh GPS timestamp. Press **R** to recheck. With recording stopped, confirm **Enable** to ask the OS to turn on network time. A successful request and a synchronized clock are shown separately.
+- **Upload recovery.** Certificate date errors stay visible for queued logs. On CardputerZero, press **I** in Logs, Sites or Keys to open System clock. Verification stays enabled and a failed upload can be retried.
+- **USB load warning.** Choose 1,000 mA (default) or 1,500 mA in Settings under Scanning. This changes the advisory for estimated load. Power guard, hub warnings and low-battery protection stay active as configured.
+- **Alert playback.** Start the audio worker at normal priority before the background alert worker starts. This addresses a cause of skips under load. Loud playback still needs testing on the built-in speaker.
+- **Gh0st OS.** Hardware distinguishes Bluetooth settings and controller blocks when Linux reports them. No radio is switched on automatically.
+
 ## 1.5.4
 
 - **CardputerZero expansion boards.** Settings now offers optional BabelFin, CardConverter V2 and PALPack profiles. Standard remains the default. Board selection applies next launch, shared connector uses are reserved explicitly, and host power is controlled manually. Existing Standard-mode preferences are retained.

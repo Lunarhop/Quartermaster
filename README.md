@@ -47,7 +47,9 @@ Plug in your radios and a GPS, press one key, and drive. Quartermaster finds you
 
 Quartermaster runs on the M5Stack CardputerZero and on a Raspberry Pi with a Waveshare LCD HAT, a small screen with a joystick and three buttons. Find your device in the table below, or see the [experimental R36MAX port](#on-an-r36max-with-rocknix) for ROCKNIX.
 
-Each platform has its own release, so version numbers can differ. This page is for Quartermaster 1.5.4. The **About** screen shows which version you have, and the [changelog](CHANGELOG.md) says what each version brought. About is the last line of **Settings**. In versions before 1.4.0 it is a tile on the menu.
+Each platform has its own release, so version numbers can differ. This page is for Quartermaster 1.5.5~rc1. **This preview is for CardputerZero testing only.** The store and the **Latest** download still offer stable builds. Both DIY images remain at 1.5.4.
+
+The **About** screen shows which version you have, and the [changelog](CHANGELOG.md) says what each version brought. About is the last line of **Settings**. In versions before 1.4.0 it is a tile on the menu.
 
 <table>
   <tr>
@@ -181,7 +183,7 @@ Restart the Cardputer once after the first install, then open **Quartermaster** 
 
 **Settings > Check for updates** tells you when a newer version is out. It only asks the AppStore and GitHub, and never downloads anything.
 
-The AppStore and the one command can give you an older version than 1.5.4. Then some things on this page are not on your Cardputer yet, such as the **Stats** tile, the themes, the **Node** tile, **Power guard**, **Stop, don't save**, the aircraft viewer and the **Radio** tile. The **About** screen shows which version you have.
+The AppStore and the one command can give you an older version than 1.5.5~rc1. Check **About** for your installed version. Older releases may lack features such as **Power guard**, **Stop, don't save** or the aircraft viewer.
 
 ### On a DIY Raspberry Pi
 
@@ -615,7 +617,9 @@ The Hardware screen adds up what is plugged in, from a table of typical draw for
 | ESP32 node | 150 mA | 350 mA |
 | USB GPS (CP210x) | 50 mA | 50 mA |
 
-It counts the Cardputer's port, about 1,000 mA, and takes about 900 mA as the most each unpowered hub on it can pass on (the hub itself counts as about 50 mA). Devices on a hub with its own power supply are not counted. Some powered hubs say they have no power of their own: set **USB hub power** to **Hub has power** in Settings > Scanning for those. When the total is over, the Hardware screen says "Too many adapters for USB power" and to use a powered USB hub. When a node sits on a crowded unpowered hub, it suggests running the node on its own battery: nodes work wirelessly too.
+On CardputerZero, **Settings > USB load warning** under **Scanning** sets the warning for the estimated total. It defaults to **1,000 mA**. With **1,500 mA** selected, Hardware still shows an estimate such as 1,250 mA without the startup pop-up. This changes only the advisory. The physical power available, the separate 900 mA estimate for each unpowered hub and responses to power faults stay the same. See [Power and USB hubs](docs/guide/power.md#usb-load-warning).
+
+Devices on a powered hub are excluded from the estimate. If the hub reports itself as unpowered, select **Hub has power** in **Settings > USB hub power** only while its own supply is connected.
 
 Power guard is on by default, under Settings > Scanning. During a wardrive it:
 
@@ -932,6 +936,7 @@ Your nodes, flashing a node and the two node modes are not in Settings. They are
 | | Aircraft (ADS-B) | Auto, On, Off | Auto |
 | | LoRa mesh | Auto, On, Off. CardputerZero only | Auto |
 | | Country | 44 countries, or Anywhere else | United States |
+| | USB load warning | 1,000 mA or 1,500 mA for the estimated total. CardputerZero only | 1,000 mA |
 | Deep scan | Deep scan | Off, On | Off |
 | | Listen pattern | Balanced, Flock first | Balanced |
 | | All adapters listen | Auto, Off | Auto |
@@ -953,6 +958,7 @@ Your nodes, flashing a node and the two node modes are not in Settings. They are
 | | Top port TX/RX | GPS, Stamp C5 node. CardputerZero only | GPS |
 | | Top port USB | Off, On: D+ and D- of the top port are a USB port ([USB board on the top port](docs/guide/power.md#a-usb-port-on-the-top-port)). CardputerZero only | Off |
 | Uploads | Home Wi-Fi | Join a network with the built-in Wi-Fi so logs can upload | |
+| | System clock | Check GPS and network time, or request synchronization. CardputerZero only | |
 | | Send logs | Automatic, Only when asked | Automatic |
 | Drive alerts | Alerts while wardriving | On, Off | On |
 | | Alert me about | Each kind of device: alert on or off, tone on or off, and its tone | Flock cameras, Axon body cams, Meta glasses, My alerts, KARR car alarms |
@@ -1031,7 +1037,7 @@ On a very long drive, Quartermaster keeps at most 25,000 devices in memory, or 3
 Every log starts with a header that names the app:
 
 ```
-WigleWifi-1.6,appRelease=Quartermaster 1.5.4,model=CardputerZero,release=...,device=Quartermaster,display=320x170,board=M5Stack CardputerZero,brand=Valleytech Solutions,star=Sol,body=3,subBody=0
+WigleWifi-1.6,appRelease=Quartermaster 1.5.5~rc1,model=CardputerZero,release=...,device=Quartermaster,display=320x170,board=M5Stack CardputerZero,brand=Valleytech Solutions,star=Sol,body=3,subBody=0
 ```
 
 On a DIY Pi, `model` and `board` name the Pi, such as Raspberry Pi Zero 2 W Rev 1.0, and `display` is `128x128` or `240x240`.

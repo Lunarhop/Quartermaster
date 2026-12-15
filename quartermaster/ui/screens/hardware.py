@@ -10,7 +10,7 @@ from quartermaster.ui.gfx import (AMBER, BAND_COLOR, BG, CONTENT_BOTTOM, CYAN, F
                                   MUTED, SURFACE, TEXT, W, font)
 from quartermaster.ui.screens.base import TOP, Screen, plural
 from quartermaster.ui.screens.nodes import board_name, channels_text, default_name, link_text, old_firmware
-from quartermaster.ui.screens.wardrive import gps_help, gps_text
+from quartermaster.ui.screens.wardrive import gps_help, gps_text, quiet_usb_estimate
 
 
 class Hardware(Screen):
@@ -148,8 +148,13 @@ class Hardware(Screen):
         if guard.get("line"):
             cards.append({"tag": "USB", "color": MUTED, "title": guard["line"],
                           "detail": "Estimate. Listening adapters draw less."})
-        for title, detail, problem in powerguard.load_cards(guard.get("load") or getattr(app.hw, "power", None),
-                                                            diy=bool(getattr(app, "square", None))):
+        load = guard.get("load") or getattr(app.hw, "power", None)
+        rows = powerguard.load_cards(load, diy=bool(getattr(app, "square", None)))
+        if rows and quiet_usb_estimate(app, load):
+            # The first row is the total estimate. Keep each hub's separate warning below it.
+            rows[0] = ("Estimated USB load {:,} mA".format(load["ma"]),
+                       "Above the 1,000 mA guide. Warning above 1,500 mA.", False)
+        for title, detail, problem in rows:
             card = {"tag": "PWR", "color": AMBER if problem else MUTED, "title": title, "detail": detail}
             if problem:
                 card.update(edge=AMBER, detail_color=AMBER)

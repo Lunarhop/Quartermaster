@@ -55,7 +55,8 @@ class Settings(Screen, ListMixin):
                 self.items.extend(entries)
                 continue
             for key, label, choices, help_line in entries:
-                if key in ("lora", "gps_power", "top_port", "top_usb", "top_board", "top_board_status", "top_module") or \
+                if key in ("lora", "gps_power", "top_port", "top_usb", "top_board", "top_board_status", "top_module",
+                           "usb_warn_ma", "system_clock") or \
                         (key == "check_updates" and not updates):
                     continue
                 if key == "gps_source":
@@ -69,6 +70,9 @@ class Settings(Screen, ListMixin):
 
     @staticmethod
     def value(app, key):
+        if key == "system_clock":
+            from quartermaster.ui.screens.system_clock import clock_label
+            return clock_label(app)
         if key == "top_board_status":
             return "Open"
         if key == "top_board":
@@ -186,7 +190,10 @@ class Settings(Screen, ListMixin):
             return super().handle(key, app)
         if key.repeat:
             return True
-        if name == "top_board_status":
+        if name == "system_clock":
+            from quartermaster.ui.screens.system_clock import SystemClock
+            app.push(SystemClock())
+        elif name == "top_board_status":
             from quartermaster.ui.screens.topboard import TopBoardStatus
             app.push(TopBoardStatus())
         elif name == "hg_status":

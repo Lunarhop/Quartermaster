@@ -51,6 +51,8 @@ SECTIONS = [
          "when one is plugged in."),
         ("country", "Country", COUNTRIES, "Where you are. Nodes use the Wi-Fi channels and LoRa the band allowed "
          "here."),
+        ("usb_warn_ma", "USB load warning", [(1000, "1,000 mA"), (1500, "1,500 mA")],
+         "Warn above this estimated USB load. Port capacity and Power guard protections stay the same."),
     ]),
     ("DEEP SCAN", [
         ("deep_scan", "Deep scan", [(False, "Off"), (True, "On")],
@@ -103,6 +105,8 @@ SECTIONS = [
     ]),
     ("UPLOADS", [
         ("home_wifi", "Home Wi-Fi", None, "Joins a network with the built-in Wi-Fi so logs can upload."),
+        ("system_clock", "System clock", None,
+         "Check the device date against GPS and enable network time for secure uploads."),
         ("auto_upload", "Send logs", [(True, "Automatic"), (False, "Only when asked")],
          "Automatic sends finished logs whenever the Cardputer is online."),
     ]),

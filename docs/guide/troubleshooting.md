@@ -156,6 +156,7 @@ See the message tables in [Aircraft and LoRa mesh](aircraft-and-lora.md).
 | No internet connection | The Cardputer is offline. Join Wi-Fi in the CardputerZero settings, then press **R**. The page keeps the numbers it read last. |
 | No answer in time | The site was too slow. Quartermaster asks again after a minute. |
 | The clock is not set yet | [Check the system clock and network time](uploads.md#wigle-clock-error). A certificate date error can also cause this message. |
+| TIME! or Check date/time for secure uploads | On CardputerZero, press **I** in Logs or go to **Settings > System clock**. [Compare the dates and check network time](uploads.md#wigle-clock-error). A site can also have an expired certificate. |
 | WiGLE did not accept the name and token | Check your WiGLE API name and token under **Settings > Keys**. |
 | WDGWars did not accept the key | Check your WDGWars API key under **Settings > Keys**. WiGLE can say the same: check its API name and token. |
 | WiGLE asks to wait a while | WiGLE allows each account only a few questions a day. Quartermaster asks again in 15 minutes. WDGWars and Wardrift can say the same. |

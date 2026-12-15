@@ -24,6 +24,7 @@ from quartermaster.online.setup_server import SetupServer
 from quartermaster.online.stats import Stats, path_for
 from quartermaster.sdr import runner as stick_runner
 from quartermaster.system import config, faults, hardware, launcher, power, powerguard, selfupdate
+from quartermaster.system.clock_health import ClockHealth, gps_discrepancy
 from quartermaster.ui import fox_screen, icons, lora_screens, recon_screens, screens
 from quartermaster.ui.gfx import (ALARM_FILL, AMBER, FOOTER_H, GOLD, GREEN, H, LINE, MUTED, RED, STATUS_H, SURFACE,
                                   TEXT, W, Canvas, clock, dim, font, set_theme)
@@ -322,6 +323,7 @@ class App:
         self.hw = hw or HardwareWatch()
         self.hw.log_folder = self.logs_dir
         self.recording_alerts = RecordingAlerts()
+        self.clock_health = ClockHealth() if profile == "cardputer" else None
         self.hw.hub_power = lambda: bool(self.cfg.get("hub_power"))
         self.tester = tester
         self.stats = stats if stats is not None else Stats(path_for(accounts_path))
@@ -1445,6 +1447,9 @@ class App:
         label = "GPS %s" % (fix.get("satellites") or "OK") if fix.get("valid") else \
             ("NO GPS" if fix.get("source", "none") == "none" else "GPS --")
         parts.append(self.counted(c, None, label, GREEN if fix.get("valid") else AMBER))
+        # Reuse the displayed fix. No clock service calls or extra GPS reads while recording.
+        if self.clock_health and gps_discrepancy(fix, time.time()) is not None:
+            parts.append(self.counted(c, None, "TIME!", AMBER))
         status = self.upload_status()
         if status["uploading"] or (status["waiting"] and status["keys"]):
             parts.append(self.counted(c, "cloud", str(status["waiting"]), GOLD if status["uploading"] else MUTED))

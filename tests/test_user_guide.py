@@ -1,4 +1,3 @@
-import json
 from pathlib import Path
 import re
 
@@ -8,12 +7,12 @@ from quartermaster.aircraft import adsb
 from quartermaster.nodes import esp32, flasher
 from quartermaster.radio import helper_client
 from quartermaster.ui import hat, screens
+from tests.release_versions import PI_VERSION, VERSION
 from tests.test_pi_words import HARDWARE, LISTS, PAGES, PHONE, UPLOADS
 from tools import imager_os_list
 
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "docs" / "guide"
-VERSION = json.loads((ROOT / "app-builder.json").read_text(encoding="utf-8"))["version"]
 DIY = "## On a DIY Raspberry Pi"
 DIY_PAGES = ("install", "first-start", "wardrive", "settings", "files", "uploads", "alerts", "aircraft-and-lora",
              "power", "troubleshooting", "wifi-adapters", "deep-scan", "more-networks", "nodes", "biscuit", "stats")
@@ -86,8 +85,8 @@ def test_the_index_says_which_device_it_is_written_for_and_points_to_the_diy_ver
     text = read(GUIDE / "README.md")
     assert "Quartermaster %s on the M5Stack CardputerZero" % VERSION in text
     assert "](../diy.md)" in text
-    for words in ("**On a DIY Raspberry Pi**", "`quartermaster-pi`", "quartermaster-pi_%s_all.deb" % VERSION,
-                  "**Latest**", "releases/tag/pi-v%s" % VERSION, "**K1**", "**K2**", "**K3**"):
+    for words in ("**On a DIY Raspberry Pi**", "`quartermaster-pi`", "quartermaster-pi_%s_all.deb" % PI_VERSION,
+                  "**Latest**", "releases/tag/pi-v%s" % PI_VERSION, "**K1**", "**K2**", "**K3**"):
         assert words in text, words
 
 
@@ -102,8 +101,8 @@ def test_each_page_that_differs_ends_with_one_diy_section(name):
 def test_pi_links_name_this_pi_release_and_never_the_latest_release():
     for page in pages():
         text = read(page)
-        assert set(re.findall(r"pi-v(\d+\.\d+\.\d+)", text)) <= {VERSION}, page.name
-        assert set(re.findall(r"quartermaster-pi[_-](\d+\.\d+\.\d+)", text)) <= {VERSION}, page.name
+        assert set(re.findall(r"pi-v(\d+\.\d+\.\d+)", text)) <= {PI_VERSION}, page.name
+        assert set(re.findall(r"quartermaster-pi[_-](\d+\.\d+\.\d+)", text)) <= {PI_VERSION}, page.name
         assert set(re.findall(r"releases/latest\S*", text)) <= {"releases/latest/download/quartermaster.deb"}
         assert "releases/latest" not in diy_part(text), page.name
 
@@ -111,12 +110,12 @@ def test_pi_links_name_this_pi_release_and_never_the_latest_release():
 def test_the_install_page_names_both_pi_images_as_imager_shows_them():
     text = diy_part(read(GUIDE / "install.md"))
     for hat_profile in imager_os_list.HATS:
-        image = imager_os_list.image_name(hat_profile, VERSION) + ".img.xz"
-        meta = {"hat": hat_profile, "version": VERSION, "file": image, "extract_sha256": "ab" * 32,
+        image = imager_os_list.image_name(hat_profile, PI_VERSION) + ".img.xz"
+        meta = {"hat": hat_profile, "version": PI_VERSION, "file": image, "extract_sha256": "ab" * 32,
                 "image_download_sha256": "ab" * 32, "extract_size": 1, "image_download_size": 1,
                 "release_date": "2026-01-01", "init_format": "systemd"}
         assert "`%s`" % image in text
-        assert '"%s"' % imager_os_list.entry(meta, "owner/repo", "pi-v" + VERSION)["name"] in text
+        assert '"%s"' % imager_os_list.entry(meta, "owner/repo", "pi-v" + PI_VERSION)["name"] in text
     assert "`quartermaster.rpi-imager-manifest`" in text
     assert "sudo apt remove quartermaster-pi\n" in text
 
@@ -214,7 +213,8 @@ def test_the_pi_keys_in_the_guide_match_the_buttons_of_the_hat():
 def test_the_index_says_a_pi_has_nearly_the_same_settings():
     cardputer, pi = screens.Settings(), screens.Settings(diy=True)
     missing = {key for key, _, _, _ in cardputer.items if key} - {key for key, _, _, _ in pi.items if key}
-    assert missing == {"lora", "gps_power", "top_port", "top_usb", "top_board", "top_board_status", "top_module"}
+    assert missing == {"lora", "gps_power", "top_port", "top_usb", "top_board", "top_board_status", "top_module",
+                       "usb_warn_ma", "system_clock"}
     assert "same screens and nearly the same settings" in read(GUIDE / "README.md")
     settings = diy_part(read(GUIDE / "settings.md"))
     for key, label, _, _ in cardputer.items:
@@ -227,10 +227,10 @@ def test_the_install_page_names_the_pi_release_as_github_shows_it():
     assert '--title "Quartermaster $VERSION DIY for Raspberry Pi"' in workflow and "--prerelease" in workflow
     text = diy_part(read(GUIDE / "install.md"))
     assert ("The release [Quartermaster %s DIY for Raspberry Pi](https://github.com/valleytechsolutions/Quartermaster/"
-            "releases/tag/pi-v%s)" % (VERSION, VERSION)) in text
+            "releases/tag/pi-v%s)" % (PI_VERSION, PI_VERSION)) in text
     assert "A new Pi release is marked **Pre-release** until it has been tested." in text
     for page in pages():
-        assert "Quartermaster Pi %s release" % VERSION not in read(page), page.name
+        assert "Quartermaster Pi %s release" % PI_VERSION not in read(page), page.name
 
 
 def test_updating_a_pi_points_to_the_steps_that_keep_one_copy_of_quartermaster():
@@ -255,10 +255,10 @@ def test_the_pi_commands_for_the_radio_helper_and_a_reinstall_do_what_they_say()
         assert "install the Pi package again" not in text, name
     trouble = diy_part(read(GUIDE / "troubleshooting.md"))
     assert ("`sha256sum --check SHA256SUMS && sudo apt install --reinstall ./quartermaster-pi_%s_all.deb`"
-            % VERSION) in trouble
+            % PI_VERSION) in trouble
     manual = read(ROOT / "docs" / "diy.md").split("\n## Assemble and install manually\n", 1)[1]
     step3 = manual.split("\n3. ", 1)[1].split("\n4. ", 1)[0]
-    assert "sha256sum --check SHA256SUMS && sudo apt install ./quartermaster-pi_%s_all.deb\n" % VERSION in step3
+    assert "sha256sum --check SHA256SUMS && sudo apt install ./quartermaster-pi_%s_all.deb\n" % PI_VERSION in step3
 
 
 def test_the_guide_uses_no_long_dashes():

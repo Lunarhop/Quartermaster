@@ -15,6 +15,8 @@ def test_line(app, service):
     state, detail = app.tests.get(service, ("", ""))
     if not state:
         return None
+    if not app.square and detail == uploads.CERTIFICATE_DATE:
+        return "Certificate date error. Press I to check the clock.", AMBER
     color = {"busy": MUTED, uploads.DONE: GREEN, uploads.AUTH: RED}.get(state, AMBER)
     return detail, color
 
@@ -47,7 +49,19 @@ def upload_line(c, app, status, send="Press OK to send"):
     """The line over Logs and over its upload sites: where the uploads stand, and whether they go by themselves."""
     text, color = headline(status, app.uploader.clock(), send)
     c.text((8, TOP - 2), text, font("bold", 10), color, width=W - 100)
-    c.text_right(W - 8, TOP - 1, "Automatic" if status["auto"] else "Manual", font("ui", 9), MUTED)
+    if not app.square and status["waiting"] and not status["current"] and any(
+            site.get("clock_check") for site in status["services"].values()):
+        c.text_right(W - 8, TOP - 1, "I  Clock", font("bold", 9), GOLD)
+    else:
+        c.text_right(W - 8, TOP - 1, "Automatic" if status["auto"] else "Manual", font("ui", 9), MUTED)
+
+
+def open_clock(key, app):
+    if key != "I" or app.square:
+        return False
+    from quartermaster.ui.screens.system_clock import SystemClock
+    app.push(SystemClock())
+    return True
 
 
 class Uploads(Screen):
@@ -88,6 +102,8 @@ class Uploads(Screen):
             c.text_right(W - 10, y + 18, c.fit(line[0], W - 30 - x, font("ui", 8)), font("ui", 8), line[1])
 
     def handle(self, key, app):
+        if open_clock(key, app):
+            return True
         if key == "ENTER":
             app.upload_now()
         elif key == "T":
@@ -152,6 +168,8 @@ class Keys(Screen, ListMixin):
             c.text((10, y + 5 + i * 13), text, font("ui", 9), color, width=W - 20)
 
     def handle(self, key, app):
+        if open_clock(key, app):
+            return True
         if self.move(key, len(accounts.FIELDS) + 1, self.VISIBLE):
             return True
         if self.index == 0:
