@@ -760,6 +760,11 @@ It scans 6 GHz only, and goes back to 2.4 GHz channel 6 for a moment every secon
 
 With an RTL-SDR stick (RTL2832U) on USB, Quartermaster also logs the aircraft around you, on both versions, for WDGWars and Wardrift. WiGLE does not take aircraft, so they are never sent there.
 
+The 1.5.6~rc2 test build also offers **Settings > Aircraft source > HackRF (experimental)** for compatible HackRF
+and PortaPack HRF-mode receivers. It requires optional `hackrf_transfer` and FlightAware `dump1090-fa` tools and
+adds CPU/USB load. Existing RTL/system reception remains the default. See the
+[HackRF setup and limits](docs/guide/aircraft-and-lora.md#hackrf-and-portapack-hrf-mode-experimental).
+
 1. Nothing to install: the radio tools, rtl-sdr, come with Quartermaster. They add no service, so nothing runs until a wardrive listens, you open the aircraft viewer, you listen in **Radio > Listen** or you check the stick in **Radio > Stick**.
 2. Restart the Cardputer once after the first install. This keeps the TV driver off the stick and gives you access to it. A ready Pi image needs no restart for this.
 3. Plug in the stick. **Settings > Aircraft (ADS-B)** is on **Auto**, so Quartermaster listens whenever the stick is plugged in, also when you plug it in during a wardrive. **On** always listens and says when the stick is missing. **Off** never listens.
@@ -942,6 +947,8 @@ Your nodes, flashing a node and the two node modes are not in Settings. They are
 | | Random BLE addresses | Log, Skip | Log |
 | | Bluetooth check | 0.5 s, 1 s, 2 s, 5 s | 1 s |
 | | Aircraft (ADS-B) | Auto, On, Off | Auto |
+| | Aircraft source | Default (RTL / system), HackRF (experimental) | Default (RTL / system) |
+| | HackRF receiver | Only connected HackRF, or a selected USB serial | Only connected HackRF |
 | | LoRa mesh | Auto, On, Off. CardputerZero only | Auto |
 | | Country | 44 countries, or Anywhere else | United States |
 | | USB load warning | 1,000 mA or 1,500 mA for the estimated total. CardputerZero only | 1,000 mA |

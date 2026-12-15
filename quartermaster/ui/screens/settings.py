@@ -3,6 +3,7 @@
 import time
 
 from quartermaster import __version__
+from quartermaster.aircraft import hackrf
 from quartermaster.alerts import recon
 from quartermaster.online import accounts
 from quartermaster.system import config, hardware
@@ -33,7 +34,7 @@ class Settings(Screen, ListMixin):
                "alert_place": "Where alerts appear. Hold K3 for alert controls.",
                "power_guard": "Starts USB radios one by one and eases extra ones when power runs short, so the GPS "
                               "keeps going.",
-               "adsb": "Auto listens when an RTL-SDR stick is plugged in. Aircraft go to WDGWars and Wardrift only.",
+               "adsb": "Auto listens when the selected receiver is plugged in. Aircraft go to WDGWars and Wardrift only.",
                "deep_scan": "Off: normal scans. On: passive listening on eligible USB radios. "
                             "Internal and connected Wi-Fi stay managed.",
                "deep_scan_all": "With USB monitor mode On, All USB listens with capable USB radios. "
@@ -70,6 +71,9 @@ class Settings(Screen, ListMixin):
 
     @staticmethod
     def value(app, key):
+        if key == "adsb_hackrf_serial":
+            serial = app.cfg.get(key, "")
+            return "…" + serial[-8:] if serial else "Only connected HackRF"
         if key == "system_clock":
             from quartermaster.ui.screens.system_clock import clock_label
             return clock_label(app)
@@ -147,6 +151,8 @@ class Settings(Screen, ListMixin):
 
     def locked(self, app, key):
         """The mode that holds this setting until it stops, or ""."""
+        if key in ("adsb_source", "adsb_hackrf_serial") and app.sky is not None:
+            return "the aircraft viewer"
         if app.wardriving and key in self.WHILE_SCANNING:
             return "the wardrive"
         return "Recon" if app.recon_running and key in self.WHILE_RECON else ""
@@ -229,6 +235,14 @@ class Settings(Screen, ListMixin):
         elif name == "diagnostics":
             from quartermaster.ui.screens.performance import Diagnostics
             app.push(Diagnostics())
+        elif name == "adsb_hackrf_serial" and not self.locked(app, name):
+            choices = [("", "Only connected HackRF", "Requires exactly one HackRF")]
+            choices += [(item["serial"], "HackRF …" + item["serial"][-8:], item["label"])
+                        for item in hackrf.devices()]
+            selected = app.cfg.get(name, "")
+            if selected and selected not in {row[0] for row in choices}:
+                choices.append((selected, "…" + selected[-8:] + " (unplugged)", "Saved receiver"))
+            app.push(Picker(label, choices, selected, lambda value: app.change(name, value)))
         elif name == "deep_scan_adapter" and not self.locked(app, name):
             choices = [("auto", "Auto", "Picks a spare adapter")]
             for adapter in hardware.wifi_adapters():

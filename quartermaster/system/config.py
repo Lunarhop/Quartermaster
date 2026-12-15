@@ -44,8 +44,12 @@ SECTIONS = [
         ("ble_interval", "Bluetooth check", [(0.5, "0.5 s"), (1.0, "1 s"), (2.0, "2 s"), (5.0, "5 s")],
          "How often Bluetooth results are read."),
         ("adsb", "Aircraft (ADS-B)", [("auto", "Auto"), (True, "On"), (False, "Off")],
-         "Logs aircraft with an RTL-SDR stick. Auto listens when one is plugged in. Sent to WDGWars and Wardrift "
+         "Logs aircraft with the selected receiver. Auto listens when it is plugged in. Sent to WDGWars and Wardrift "
          "only."),
+        ("adsb_source", "Aircraft source", [("auto", "Default (RTL / system)"), ("hackrf", "HackRF (experimental)")],
+         "Default keeps RTL-SDR and existing system feeds. HackRF uses USB HRF mode at 2.4 MS/s; extra CPU and USB load."),
+        ("adsb_hackrf_serial", "HackRF receiver", [("", "Only connected HackRF")],
+         "Choose the receiver for aircraft. With more than one HackRF, select its serial. No RF amplifier or antenna power."),
         ("lora", "LoRa mesh", [("auto", "Auto"), (True, "On"), (False, "Off")],
          "Logs Meshtastic and MeshCore nodes with a LoRa cap or USB stick, for WDGWars and Wardrift. Auto listens "
          "when one is plugged in."),
@@ -332,6 +336,9 @@ def load(path=PATH):
         cfg["lora_listen"] = data["lora_listen"]
     if data.get("lora_source") in ("auto", "cap", "usb"):
         cfg["lora_source"] = data["lora_source"]
+    serial = data.get("adsb_hackrf_serial")
+    if isinstance(serial, str) and re.fullmatch(r"[0-9a-fA-F]{32}", serial):
+        cfg["adsb_hackrf_serial"] = serial.lower()
     # Sending on LoRa is off unless the file says a plain true, and the power is one of the three offered.
     cfg["lora_tx"] = data.get("lora_tx") is True
     if data.get("lora_tx_dbm") in (10, 17, 22) and type(data["lora_tx_dbm"]) is int:

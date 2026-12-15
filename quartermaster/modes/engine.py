@@ -11,7 +11,7 @@ import shutil
 import threading
 import time
 
-from quartermaster.aircraft import adsb
+from quartermaster.aircraft import adsb, hackrf
 from quartermaster.alerts.drive_watch import DriveWatch
 from quartermaster.logbook import wigle
 from quartermaster.logbook.gnss import gps_epoch
@@ -510,19 +510,25 @@ class Wardrive:
             replan(self._lora_plan())
 
     def _sky_wanted(self):
-        """Whether aircraft are listened for now: On always, Auto while an RTL-SDR stick is plugged in."""
+        """On always; Auto when the selected receiver is plugged in. HackRF is explicitly opt-in."""
         mode = self.cfg.get("adsb", "auto")
         if mode == "auto":
             try:
+                if self.cfg.get("adsb_source") == "hackrf":
+                    found = (self.sdr or hackrf.devices)()
+                    return bool(hackrf.select_device(found, self.cfg.get("adsb_hackrf_serial", "")))
                 return bool((self.sdr or hardware.rtl_sdr_dongles)())
-            except OSError:
+            except (OSError, hackrf.Unavailable, ValueError):
                 return False
         return mode is True
 
     def _listen_sky(self):
+        source = {}
+        if self.cfg.get("adsb_source") == "hackrf":
+            source = dict(source="hackrf", serial=self.cfg.get("adsb_hackrf_serial", ""))
         self.aircraft = self.receiver(self.logs, self.gps, clock=self.clock, log=lambda: self.log_path,
                                       max_hdop=self.cfg.get("gps_max_hdop") or None,
-                                      epoch=lambda fix: gps_epoch(fix, self.clock()), gate=self._counting)
+                                      epoch=lambda fix: gps_epoch(fix, self.clock()), gate=self._counting, **source)
         self.aircraft.start(gps_epoch(self.gps.snapshot(), self.clock()))
 
     def _follow_sky(self):

@@ -26,7 +26,9 @@ Defaults are shown in **bold**.
 | Bluetooth radio | **Auto**, USB only, Built-in only | Picks the BlueZ controller for wardriving and Recon. Nodes use their own Bluetooth radios. |
 | Random BLE addresses | **Log**, Skip | Phones change their Bluetooth address often. Skip keeps logs smaller. |
 | Bluetooth check | 0.5 s, **1 s**, 2 s, 5 s | How often Bluetooth results are read. |
-| Aircraft (ADS-B) | **Auto**, On, Off | Logs aircraft with an RTL-SDR stick. Auto listens when one is plugged in. See [Aircraft](aircraft-and-lora.md). The [aircraft viewer](aircraft-and-lora.md#aircraft-viewer) on the Hardware screen works with any choice when no wardrive runs. |
+| Aircraft (ADS-B) | **Auto**, On, Off | Logs aircraft with the selected receiver. Auto listens when it is plugged in. See [Aircraft](aircraft-and-lora.md). The [aircraft viewer](aircraft-and-lora.md#aircraft-viewer) on the Hardware screen works with any choice when no wardrive runs. |
+| Aircraft source | **Default (RTL / system)**, HackRF (experimental) | The test build can explicitly select a compatible HackRF/PortaPack in HRF mode. Optional tools and extra CPU/USB load apply. See [HackRF setup](aircraft-and-lora.md#hackrf-and-portapack-hrf-mode-experimental). |
+| HackRF receiver | **Only connected HackRF**, selected USB serial | Select one serial when several are attached. A saved choice remains selected while unplugged. Stop the wardrive and close Aircraft before changing it. |
 | LoRa mesh | **Auto**, On, Off | Logs Meshtastic and MeshCore nodes with a Cap LoRa-1262. Auto listens when one is found. |
 | Country | **United States**, 43 other countries, or Anywhere else | Where you are. Nodes use the Wi-Fi channels, and the cap the LoRa band, allowed there. |
 | USB load warning | **1,000 mA**, 1,500 mA | Sets the warning for the estimated total USB draw on CardputerZero. The port capacity, hub warnings and Power guard stay the same. See [Power](power.md#usb-load-warning). |

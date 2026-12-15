@@ -39,6 +39,54 @@ What the Hardware screen says about the stick:
 | It stopped. Trying again soon. | It restarts by itself. |
 | Removed. Listens again once it is back. | The cap was pulled off during a wardrive. Put it back and LoRa listens again within about 5 seconds. |
 
+## HackRF and PortaPack HRF mode (experimental)
+
+The **1.5.6~rc2 test build** adds an optional HackRF aircraft source. It receives 1090 MHz ADS-B through the
+existing aircraft decoder, wardrive log and viewer. The default **Aircraft source > Default (RTL / system)**
+keeps the existing RTL-SDR and system-feed behavior. The published stable package and DIY images do not gain
+this feature until they are updated separately.
+
+1. Connect the HackRF to a Linux host. On a PortaPack, enter **HRF / HackRF USB mode**; the standalone ADS-B
+   application on the PortaPack does not expose the host receiver. HackRF Pro and H4M Pro must present a
+   compatible HackRF USB identity and a complete USB serial number.
+2. Install the optional **hackrf** host tools and a compatible **FlightAware dump1090-fa** build for your host.
+   Quartermaster looks for `hackrf_transfer` and `dump1090-fa` (or a FlightAware build named `dump1090`).
+   Distribution packages differ; use the distribution or FlightAware installation instructions if the decoder
+   is absent. An arbitrary `dump1090` fork is not interchangeable. Quartermaster checks the required file input,
+   raw output and version capabilities before opening USB.
+3. Stop the wardrive and close the aircraft viewer. In **Settings > Aircraft source**, select
+   **HackRF (experimental)**. Under **HackRF receiver**, choose the connected serial, or use **Only connected
+   HackRF** when exactly one is attached. A saved serial is retained when unplugged and is never silently
+   replaced by another receiver.
+4. Leave **Aircraft (ADS-B)** on **Auto**, or select **On** to see status even when unplugged. Open
+   **Radio > Aircraft** to listen, or start a normal wardrive to record uploadable AIR logs. A usable GPS fix
+   and **Stop + save** retain the existing wardrive requirements.
+5. During a wardrive, the viewer shares the same receiver and frames. Close the viewer without ending the
+   wardrive; reception continues. Save and stop before a Spectrum check. Both features share a serial lock,
+   and other programs holding USB are reported rather than terminated.
+
+This profile uses **2.4 MS/s**, or **4.8 MB/s of IQ bytes**, at 1090 MHz. Signed samples are converted in bounded
+memory chunks to the unsigned samples expected by the decoder; no IQ file is written. The RF amplifier and
+antenna power stay off. The decoder uses CRC checks without two-bit error correction, and Quartermaster keeps
+its existing valid-frame admission rules. A missing, incompatible, busy or disconnected receiver is shown
+explicitly; selecting HackRF does not silently switch to an unrelated RTL receiver or system feed.
+
+The 2.4 MS/s profile follows the working low-rate integration, but HackRF's hardware documentation recommends
+at least 8 MS/s because of ADC and analog-filter behavior. It is not a claim of maximum sensitivity.
+Higher-rate sampling with filtered decimation would add load and is not part of this profile.
+See the [HackRF sampling-rate guidance](https://hackrf.readthedocs.io/en/latest/sampling_rate.html) and
+[FlightAware decoder source](https://github.com/flightaware/dump1090).
+
+On a **CardputerZero or Zero 2 W**, this receiver adds CPU work and USB traffic alongside Wi-Fi, Bluetooth and
+GPS. Software tests do not establish RF reception, power stability or wardrive throughput. Use an appropriate
+1090 MHz antenna and suitable USB power, and compare the saved performance report, GPS freshness, screen/audio
+responsiveness and network collection before relying on it. Switch **Aircraft source** back to **Default** to
+return to the existing receiver path. Optional tools do not become mandatory dependencies for regular users.
+
+Hackberry Lite needs a build pinned to a core that includes this backend; Desktop has a separate Linux adapter.
+The CardputerZero package alone does not update either application. Their own development guides identify the
+matching integration and test status. Native Windows reception is not provided by this Linux backend.
+
 ## Aircraft viewer
 
 The viewer shows the aircraft the stick hears right now. It works with or without a wardrive.

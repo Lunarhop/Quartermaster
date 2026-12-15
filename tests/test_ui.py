@@ -2444,7 +2444,7 @@ def test_the_aircraft_setting_starts_on_auto_and_waits_for_the_wardrive_to_stop(
     settings.index = next(i for i, item in enumerate(settings.items) if item[0] == "adsb")
     press(app)
     text = screen_text(app, drawn)
-    assert "Aircraft (ADS-B)\nAuto" in text and "Auto listens when one is plugged in." in text.replace("\n", " ")
+    assert "Aircraft (ADS-B)\nAuto" in text and "Auto listens when it is plugged in." in text.replace("\n", " ")
     press(app, "RIGHT")
     assert app.cfg["adsb"] is True and config.load(tmp_path / "config.json")["adsb"] is True
     press(app, "RIGHT")

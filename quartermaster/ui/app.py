@@ -8,7 +8,7 @@ import time
 
 from PIL import Image
 
-from quartermaster.aircraft import adsb, skyview
+from quartermaster.aircraft import adsb, hackrf, skyview
 from quartermaster.alerts import drive_watch, tones
 from quartermaster.lora import mesh, radios, session as lora_session, sx1262, topusb
 from quartermaster.modes import engine
@@ -81,6 +81,7 @@ class HardwareWatch:
         self.gh0st_bt_blocks = {} if updates_check.on_gh0st() else None
         self.serial_ports = []
         self.sdr, self.decoder, self.sky_use = [], "", ""
+        self.hackrfs, self.hackrf_tools = [], None
         self.power = None
         self.hub_power = lambda: False
         self.battery, self._battery_read = None, 0.0
@@ -108,6 +109,8 @@ class HardwareWatch:
             self.serial_ports = serial_ports()
             self.sdr, self.decoder = hardware.rtl_sdr_dongles(), adsb.find_decoder()
             self.sky_use = adsb.in_use() if self.sdr else ""
+            self.hackrfs = hackrf.devices()
+            self.hackrf_tools = adsb.find_hackrf_tools() if self.hackrfs else None
             found = hardware.stalled_usb_adapters()
             self.power = powerguard.usb_load(hubs_powered=self.hub_power())
         except OSError:
@@ -296,7 +299,8 @@ class App:
         self.fox_factory = fox or (lambda c, device: FoxHunt(c, device, self.gps))
         self.fox = None
         self.viewer_factory = viewer or (lambda: skyview.Viewer(
-            root, gps, drive=lambda: self.drive if self.wardriving else None, diy=bool(self.square)))
+            root, gps, drive=lambda: self.drive if self.wardriving else None, diy=bool(self.square),
+            source=self.cfg.get("adsb_source", "auto"), serial=self.cfg.get("adsb_hackrf_serial", "")))
         self.sky = None
         self.stick_factory = stick or stick_runner.Broker
         self.sticks = None              # what runs a tool on the RTL-SDR stick, made when the first one is asked for
@@ -523,6 +527,18 @@ class App:
             return False
 
     def change(self, key, value):
+        if key in ("adsb_source", "adsb_hackrf_serial"):
+            if self.wardriving or self.sky is not None:
+                return self.toast("Stop the wardrive and close Aircraft before changing its receiver", AMBER, 5)
+            if key == "adsb_source" and value not in ("auto", "hackrf"):
+                return
+            if key == "adsb_hackrf_serial" and not isinstance(value, str):
+                return
+            if key == "adsb_hackrf_serial" and value:
+                try:
+                    value = hackrf.serial_number(value)
+                except ValueError:
+                    return self.toast("Choose a connected HackRF receiver", AMBER, 5)
         if key in ("top_board", "top_module"):
             from quartermaster.system.topboard import BOARDS, MODULES
             options = BOARDS if key == "top_board" else MODULES
