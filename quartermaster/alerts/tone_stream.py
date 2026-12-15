@@ -28,6 +28,7 @@ class Stream:
         self.route, self.opened = route, opened
         self.rate = rate
         self.fading = False
+        self.draining = False
         self.closed = False
         self.broken = False
         # One 4 KiB page is about 93 ms of mono PCM. Never queue a whole siren ahead of a key press.
@@ -57,7 +58,7 @@ class Stream:
         """Return True once this clip has been written. Fade the unplayed part on a preview change."""
         if self.closed:
             return False
-        if replace and not self.fading and self.remaining:
+        if replace and not self.draining and not self.fading and self.remaining:
             import numpy as np
             n = min(len(self.remaining) // 2, int(self.rate * 0.012))
             tail = np.frombuffer(self.remaining, dtype="<i2", count=n)
@@ -73,7 +74,19 @@ class Stream:
                 self.close()
                 return False
             self.remaining = self.remaining[n:]
+        if self.draining and not self.remaining:
+            self.close()
+            return False
         return not self.remaining
+
+    def finish(self):
+        """Pad only the final PipeWire buffer. Closing at the last note can truncate its fade."""
+        if self.route is None:
+            self.close()
+        else:
+            self.draining = True
+            self.remaining = memoryview(bytes(int(self.rate * 0.080) * 2))
+            self.feed()
 
     def close(self):
         if not self.closed:

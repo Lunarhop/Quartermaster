@@ -45,6 +45,10 @@ def drain(player, child):
         if chunk == b"":
             child.code = 0
             player.step()
+            if "--raw" in child.argv:
+                tail = int(tones.RATE * 0.080) * 2
+                assert len(data) > tail and not any(data[-tail:])
+                del data[-tail:]
             return bytes(data)
         if chunk:
             data.extend(chunk)

@@ -598,7 +598,7 @@ class Player:
                 previous = self.queue.pending.pop("preview", None)
                 # Cancel a pending switch back to the current sound and ignore rapid duplicate presses.
                 # A later press of P can still replay a tone deliberately.
-                if (self._stream and self._stream.remaining and not self._stream.fading
+                if (self._stream and self._stream.remaining and not self._stream.fading and not self._stream.draining
                         and (previous or self.clock() - self._child_at < 0.35)
                         and self._child_job == ("preview", PREVIEW, (tone, volume))):
                     return True
@@ -775,7 +775,7 @@ class Player:
                 if not self._stream.feed(replace=switch):
                     return None
                 if best is None or self.failed or now < self.retry_at or now - self._stream.opened >= GAIN_SECONDS:
-                    self._stream.close()  # Let the backend drain normally.
+                    self._stream.finish()
                     return None
                 reuse = self._stream
             elif running:
@@ -795,7 +795,7 @@ class Player:
                 if reuse is not self._stream:
                     return None
                 if sound[0] in DEVICE_TONES:
-                    reuse.close()  # Dedicated warning sounds keep their own levels.
+                    reuse.finish()  # Dedicated warning sounds keep their own levels.
                     return None
             kind, priority, (tone, volume) = self.queue.take(now)
             request = self._request = (kind, priority, (tone, volume), at, each)
