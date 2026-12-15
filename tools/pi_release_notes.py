@@ -114,6 +114,9 @@ def notes(repo, tag, ref, assets=None):
     guide = "https://github.com/%s/blob/%s/docs/diy.md" % (repo, tag)
     changes = "https://github.com/%s/blob/%s/CHANGELOG.md#%s" % (repo, tag, version.replace(".", ""))
     added = "" if assets is not None else "The images are added to this release shortly after it is published. "
+    actions = ("returns Home. Hold **K3** for the screen's actions."
+               if tuple(int(part) for part in version.split(".")) >= (1, 5, 3)
+               else "opens the actions of the screen.")
     return "\n".join([
         "**This is the DIY version of Quartermaster**, for a Raspberry Pi with a Waveshare 1.44inch or 1.3inch LCD HAT."
         " Looking for the M5Stack CardputerZero version? Install it from the CardputerZero AppStore, or get it from"
@@ -151,8 +154,7 @@ def notes(repo, tag, ref, assets=None):
         "- The images log in as user `pi` with password `pi` and have SSH on: `ssh pi@quartermaster.local`. Change"
         " the password with `passwd` after your first login. A user set in Raspberry Pi Imager replaces this login,"
         " so then log in as that user. A hostname set there replaces `quartermaster`.",
-        "- Move the joystick through the menu. Click it or press **K1** to select. **K2** goes back, and **K3** opens"
-        " the actions of the screen.",
+        "- Move the joystick through the menu. Click it or press **K1** to select. **K2** goes back, and **K3** " + actions,
         folders(version),
         "",
         "### What is new",
