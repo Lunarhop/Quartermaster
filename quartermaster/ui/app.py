@@ -77,6 +77,7 @@ class HardwareWatch:
         self._gps_ports = gps_ports
         self._battery_reader = battery_reader
         self.adapters, self.bluetooth, self.gps_ports, self.stalled = [], [], [], []
+        self.gh0st_bt_blocks = {} if updates_check.on_gh0st() else None
         self.serial_ports = []
         self.sdr, self.decoder, self.sky_use = [], "", ""
         self.power = None
@@ -100,6 +101,8 @@ class HardwareWatch:
         try:
             self.adapters = hardware.wifi_adapters()
             self.bluetooth = hardware.bluetooth_adapters()
+            if self.gh0st_bt_blocks is not None:
+                self.gh0st_bt_blocks = hardware.bluetooth_blocks()
             self.gps_ports = (self._gps_ports or hardware.gps_candidates)()
             self.serial_ports = serial_ports()
             self.sdr, self.decoder = hardware.rtl_sdr_dongles(), adsb.find_decoder()

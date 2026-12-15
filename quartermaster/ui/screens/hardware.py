@@ -80,9 +80,11 @@ class Hardware(Screen):
             cards.append(card)
         cards.extend(self.power_cards(app, guard))
         known = app.nodes.known()
+        blocks = getattr(app.hw, "gh0st_bt_blocks", None)
         if not app.hw.adapters and not any(node["connected"] for node in known):
             cards.append({"tag": "WIFI", "color": AMBER, "title": "No Wi-Fi adapter found",
-                          "detail": "Bluetooth still scans. Plug in a USB adapter any time."})
+                          "detail": "Plug in a USB Wi-Fi adapter any time." if blocks is not None else
+                                    "Bluetooth still scans. Plug in a USB adapter any time."})
         cards.extend(self.node_card(node) for node in known)
         for node in app.nodes.found():
             cards.append({"tag": "NEW", "color": GOLD, "title": "New node found  " + default_name(node),
@@ -105,7 +107,9 @@ class Hardware(Screen):
                       "right": "HDOP %.1f" % fix["hdop"] if fix.get("valid") and isinstance(
                           fix.get("hdop"), (int, float)) else ""})
         for radio in app.hw.bluetooth or [None]:
-            if radio is None:
+            if blocks is not None:
+                cards.append(self.gh0st_bluetooth_card(radio, app.cfg, blocks))
+            elif radio is None:
                 cards.append({"tag": "BT", "color": AMBER, "title": "No Bluetooth adapter found",
                               "detail": "Bluetooth devices cannot be logged."})
             else:
@@ -113,6 +117,29 @@ class Hardware(Screen):
                               "detail": "Bluetooth scanning is enabled" if app.cfg.get("ble", True)
                               else "Bluetooth scan is off in Settings"})
         return cards
+
+    @staticmethod
+    def gh0st_bluetooth_card(radio, cfg, blocks):
+        """Distinguish the app preference from Gh0st OS radio blocks without changing either."""
+        if radio is None:
+            return {"tag": "BT", "title": "No Bluetooth adapter found", "color": AMBER,
+                    "detail": "Check Gh0st OS > Settings > Bluetooth"}
+        name, external = radio["name"], radio["external"]
+        source = cfg.get("ble_source", "auto")
+        card = {"tag": "BT", "title": "%s  %s" % (name, radio["label"]), "color": MUTED}
+        if not cfg.get("ble", True):
+            card["detail"] = "Bluetooth scan is off in Quartermaster"
+        elif source == "external" and not external:
+            card["detail"] = "Not selected. Bluetooth radio is USB only"
+        elif source == "internal" and external:
+            card["detail"] = "Not selected. Bluetooth radio is Built-in only"
+        elif name in blocks:
+            detail = ("Bluetooth blocked by hardware" if blocks[name] == "hard"
+                      else "Off in Gh0st OS. Check Settings > Bluetooth")
+            card.update(color=AMBER, detail_color=AMBER, detail=detail)
+        else:
+            card.update(color=CYAN, detail="Enabled in Quartermaster settings")
+        return card
 
     @staticmethod
     def power_cards(app, guard):
