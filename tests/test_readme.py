@@ -1,5 +1,4 @@
 import inspect
-import json
 from pathlib import Path
 import re
 from types import SimpleNamespace
@@ -11,12 +10,12 @@ from quartermaster.lora import sx1262
 from quartermaster.system import config
 from quartermaster.ui import hat, keys, screens
 from quartermaster.ui.square import SquareUI
+from tests.release_versions import PI_VERSION, VERSION
 from tools import build_deb, imager_os_list, pi_release_notes
 
 ROOT = Path(__file__).resolve().parents[1]
 README = ROOT / "README.md"
 IMAGE_SCRIPT = ROOT / "tools" / "build_image.sh"
-VERSION = json.loads((ROOT / "app-builder.json").read_text(encoding="utf-8"))["version"]
 REPO = "https://github.com/valleytechsolutions/Quartermaster"
 LINK = re.compile(r"\]\(([^)\s]+)\)|(?:href|src|srcset)=\"([^\"]+)\"")
 INTO_README = re.compile(re.escape(REPO) + r"(?:/blob/[^/\s)]+/README\.md)?#([\w-]+)")
@@ -129,11 +128,11 @@ def shell_value(name):
 def imager_names():
     names = []
     for hat_profile in imager_os_list.HATS:
-        image = imager_os_list.image_name(hat_profile, VERSION) + ".img.xz"
-        meta = {"hat": hat_profile, "version": VERSION, "file": image, "extract_sha256": "ab" * 32,
+        image = imager_os_list.image_name(hat_profile, PI_VERSION) + ".img.xz"
+        meta = {"hat": hat_profile, "version": PI_VERSION, "file": image, "extract_sha256": "ab" * 32,
                 "image_download_sha256": "ab" * 32, "extract_size": 1, "image_download_size": 1,
                 "release_date": "2026-01-01", "init_format": "systemd"}
-        names.append((image, imager_os_list.entry(meta, "owner/repo", "pi-v" + VERSION)["name"]))
+        names.append((image, imager_os_list.entry(meta, "owner/repo", "pi-v" + PI_VERSION)["name"]))
     return names
 
 
@@ -153,7 +152,7 @@ def test_the_readme_says_which_quartermaster_to_get_before_anything_else():
     for index, (column, size) in enumerate(zip(hats, ("128", "240"))):
         assert "<code>%s</code>" % images[index][0] in column and images[1 - index][0] not in column
         for words in ('src="docs/screens/diy/%s/' % size, pi_release_notes.IMAGER[0],
-                      REPO + "/releases/tag/pi-v%s\"" % VERSION, "<code>quartermaster-pi</code>", "K1", "K2", "K3",
+                      REPO + "/releases/tag/pi-v%s\"" % PI_VERSION, "<code>quartermaster-pi</code>", "K1", "K2", "K3",
                       "USB keyboard", "gpsd", '"Raspberry Pi DIY"', 'href="docs/diy.md"'):
             assert words in column, (size, words)
         assert "releases/latest" not in column
@@ -195,9 +194,9 @@ def test_the_install_section_keeps_the_two_versions_apart():
     assert "releases/latest" not in diy
     for image, listed in imager_names():
         assert "`%s`" % image in diy and "**%s**" % listed in diy, image
-    manifest = REPO + "/releases/download/pi-v%s/%s)" % (VERSION, pi_release_notes.IMAGER[0])
-    for words in ("`pi-v`", "**Latest**", REPO + "/releases/tag/pi-v%s)" % VERSION, manifest,
-                  "**Quartermaster %s**" % VERSION, "`passwd`", "`sudo apt remove quartermaster-pi`",
+    manifest = REPO + "/releases/download/pi-v%s/%s)" % (PI_VERSION, pi_release_notes.IMAGER[0])
+    for words in ("`pi-v`", "**Latest**", REPO + "/releases/tag/pi-v%s)" % PI_VERSION, manifest,
+                  "**Quartermaster %s**" % PI_VERSION, "`passwd`", "`sudo apt remove quartermaster-pi`",
                   "](docs/diy.md#easiest-way-flash-a-ready-image)", "](docs/diy.md#assemble-and-install-manually)"):
         assert words in diy, words
     user, password, host = (shell_value(name) for name in ("login_user", "login_password", "host_name"))

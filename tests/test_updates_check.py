@@ -98,6 +98,21 @@ def test_versions_compare_in_debian_order():
     assert updates_check.version_key("v1.0.4") == (0, (1, 0, 4), (0,))
 
 
+def test_an_installed_preview_can_upgrade_to_stable_but_is_never_offered_as_an_update():
+    preview = "1.5.5~rc1"
+    prior = registry(dict(OURS, version="1.5.4"))
+    assert check(preview, Web(store=prior, github={"tag_name": "v1.5.4"}))[:2] == (LATEST, preview)
+    assert check(preview, Web(store=prior, github={"tag_name": "v1.5.5"}))[:2] == (GITHUB, "1.5.5")
+    stable = registry(dict(OURS, version="1.5.5"))
+    assert check(preview, Web(store=stable))[:2] == (STORE, "1.5.5")
+    assert updates_check.newer("1.5.5-1", "1.5.5~rc12")
+    assert not updates_check.newer("1.5.5", "1.5.5~rc")
+    assert not updates_check.newer("1.5.4-2", preview)
+    assert not updates_check.newer("1.5.5~rc2", preview)
+    assert check("1.5.4", Web(store=registry(dict(OURS, version=preview)),
+                              github={"tag_name": "v" + preview}))[0] == UNKNOWN
+
+
 def test_the_request_names_quartermaster_and_nothing_else(monkeypatch):
     seen = []
 

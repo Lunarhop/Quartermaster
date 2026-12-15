@@ -8,6 +8,7 @@ import sys
 
 import pytest
 
+from tests.release_versions import PI_VERSION
 from tools import pi_release_notes
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -107,8 +108,7 @@ def test_the_notes_name_the_folders_that_the_image_of_their_version_lets_the_log
     else:
         assert line == "- Saved drives are in `~/quartermaster/logs`."
     assert "log_folders=(logs recon aircraft listen)" in (ROOT / "tools" / "build_image.sh").read_text()
-    version = json.loads((ROOT / "app-builder.json").read_text())["version"]
-    assert tuple(int(part) for part in version.split(".")) >= pi_release_notes.LISTEN_FROM
+    assert tuple(int(part) for part in PI_VERSION.split(".")) >= pi_release_notes.LISTEN_FROM
 
 
 def anchor(heading):
@@ -128,7 +128,7 @@ def test_the_notes_link_the_changes_of_their_version_and_the_updating_steps_at_t
 
 
 def test_the_changes_and_updating_links_lead_to_a_heading_of_this_version():
-    version = json.loads((ROOT / "app-builder.json").read_text())["version"]
+    version = PI_VERSION
     headings = [line[3:] for line in (ROOT / "CHANGELOG.md").read_text().splitlines() if line.startswith("## ")]
     assert version in headings and anchor(version) == version.replace(".", "")
     guide = (ROOT / "docs" / "diy.md").read_text()
