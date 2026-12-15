@@ -1,8 +1,21 @@
 """A bounded, nonblocking raw audio pipe for consecutive CardputerZero alert sounds."""
 
 import os
+import select
+import struct
 import subprocess
 import wave
+
+
+# Cap the amount queued, independent of the kernel's allocation size.
+AHEAD_BYTES = 4096
+LEAD_SECONDS = 0.010
+
+
+def queued_bytes(fd):
+    import fcntl
+    import termios
+    return struct.unpack("I", fcntl.ioctl(fd, termios.FIONREAD, bytes(4)))[0]
 
 
 def samples(path, rate):
@@ -31,13 +44,17 @@ class Stream:
         self.draining = False
         self.closed = False
         self.broken = False
-        # One 4 KiB page is about 93 ms of mono PCM. Never queue a whole siren ahead of a key press.
+        # Linux cannot always refill a partially consumed pipe page. Keep a second page available
+        # while limiting the actual backlog to about 93 ms so preview changes stay responsive.
         # Configure both ends before spawning. A failed setup must not leave a second player behind.
         read_fd, self.fd = os.pipe()
         try:
             try:
-                fcntl.fcntl(self.fd, fcntl.F_SETPIPE_SZ, 4096)
+                fcntl.fcntl(self.fd, fcntl.F_SETPIPE_SZ, 2 * os.sysconf("SC_PAGESIZE"))
+                queued_bytes(self.fd)
                 os.set_blocking(self.fd, False)
+                self.errors = select.poll()
+                self.errors.register(self.fd, select.POLLERR)
                 self.child = popen(argv, stdin=read_fd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                                    start_new_session=True)
             finally:
@@ -50,7 +67,7 @@ class Stream:
     def begin(self, pcm, first=False):
         # Give the audio server a short silent lead-in only when opening a new stream.
         if first:
-            pcm = bytes(int(self.rate * 0.055) * 2) + pcm
+            pcm = bytes(int(self.rate * LEAD_SECONDS) * 2) + pcm
         self.remaining = memoryview(pcm)
         self.fading = False
 
@@ -66,7 +83,13 @@ class Stream:
             self.fading = True
         if self.remaining:
             try:
-                n = os.write(self.fd, self.remaining)
+                room = AHEAD_BYTES - queued_bytes(self.fd)
+                if room <= 0:
+                    # A living child can close its input while a full pipe still reports unread data.
+                    if self.errors.poll(0):
+                        raise BrokenPipeError
+                    return False
+                n = os.write(self.fd, self.remaining[:room])
             except BlockingIOError:
                 return False
             except OSError:

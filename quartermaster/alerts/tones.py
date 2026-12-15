@@ -26,10 +26,12 @@ LOUDNESS = {"high": 1.0, "kinda": 0.70, "medium": 0.45, "low": 0.20, "off": 0.0}
 PEAK = 0.95             # the loudest a tone may peak, kept just under full scale so it never clips
 VOLUMES = {name: round(PEAK * share ** (1 / 0.6), 4) for name, share in LOUDNESS.items()}
 PLAIN_VOLUMES = {"high": 0.7, "kinda": 0.55, "medium": 0.4, "low": 0.2, "off": 0.0}
-# Keep the PipeWire Medium and quieter samples intact. Leave headroom on the two louder steps.
-CARDPUTER_VOLUMES = dict(VOLUMES, high=0.44, kinda=0.34)
-# Maximum ordinary alert peak before sink attenuation is 0.44 * 1.6 = 0.704, leaving room for resampling.
-ALERT_MAX_GAIN = 1.6
+# The built-in speaker was checked with this PCM scale at a 60% system slider and unity stream
+# gain. Keep the same samples, never boost the stream, and attenuate above that slider position.
+CARDPUTER_BASE = dict(VOLUMES, high=0.44, kinda=0.34)
+ALERT_PCM_SCALE = 1.16
+ALERT_REFERENCE = 0.60 ** 3
+CARDPUTER_VOLUMES = {name: level * ALERT_PCM_SCALE for name, level in CARDPUTER_BASE.items()}
 # A boosted player that ends this soon after it started could not play: aplay plays from then on.
 EARLY_SECONDS = 2.0
 PIPEWIRE_AGAIN_SECONDS = 120.0     # after pw-play failed, aplay plays the tones this long, then pw-play again
@@ -50,7 +52,7 @@ MAX_GAIN, GAIN_SECONDS, GAIN_TIMEOUT = 10.0, 10.0, 2.0
 SPEAKER_CLEAN = 0.5
 # aplay cannot set per-stream gain. Bake in the full-slider target so a failed pw-play cannot
 # suddenly switch to a louder alert. At lower system volume the fallback will also be quieter.
-CARDPUTER_PLAIN_VOLUMES = {name: level * SPEAKER_CLEAN for name, level in CARDPUTER_VOLUMES.items()}
+CARDPUTER_PLAIN_VOLUMES = {name: level * ALERT_REFERENCE for name, level in CARDPUTER_VOLUMES.items()}
 
 
 def _seg(f0, f1, ms, kind="sine", level=1.0, curve="lin"):
@@ -331,16 +333,23 @@ def render(tone, volume="high", *, cardputer=False, plain=False):
     """The tone as signed 16-bit samples at RATE. Use the plain levels for aplay."""
     import numpy as np
     alert = cardputer and tone not in DEVICE_TONES
-    if alert:
-        levels = CARDPUTER_PLAIN_VOLUMES if plain else CARDPUTER_VOLUMES
-    else:
-        levels = PLAIN_VOLUMES if plain else VOLUMES
+    levels = CARDPUTER_BASE if alert else PLAIN_VOLUMES if plain else VOLUMES
     peak = 32767 * levels.get(volume, levels["high"])
+
+    def encode(samples):
+        pcm = np.clip(samples * peak, -32767, 32767).astype("<i2")
+        if alert:
+            # Calibrate the signed samples before the backend sees them, including custom sounds.
+            pcm = (pcm * ALERT_PCM_SCALE).astype("<i2")
+            if plain:
+                pcm = (pcm * ALERT_REFERENCE).astype("<i2")
+        return pcm
+
     if isinstance(tone, str) and tone.startswith(MY):
         path = my_path(tone)
         if path is None:
             raise ValueError("not a sound of yours")
-        return np.clip(read_sound(path) * peak, -32767, 32767).astype("<i2")
+        return encode(read_sound(path))
     noise = np.random.default_rng(7)
     out, phase = [], 0.0
     if tone == "yesohmy":
@@ -456,7 +465,7 @@ def render(tone, volume="high", *, cardputer=False, plain=False):
                 envelope[-fade:] = 1.0
         out.append(wave_ * envelope * level)
     samples = np.concatenate(out) if out else np.zeros(0)
-    return np.clip(samples * peak, -32767, 32767).astype("<i2")
+    return encode(samples)
 
 
 def wav_bytes(tone, volume="high", *, cardputer=False, plain=False):
@@ -808,7 +817,9 @@ class Player:
             pcm = tone_stream.samples(path, RATE) if streaming else None
             gain = None
             if route:
-                gain = route[1] if tone in DEVICE_TONES else min(route[1], ALERT_MAX_GAIN)
+                # The shared speaker probe targets SPEAKER_CLEAN. Ordinary alerts have a separate
+                # reference and follow the system slider below it. Device warnings keep their gain.
+                gain = route[1] if tone in DEVICE_TONES else min(1.0, route[1] * ALERT_REFERENCE / SPEAKER_CLEAN)
                 argv = [route[0], "--media-role=Notification", "--volume=%.3f" % gain, str(path)]
             else:
                 argv = [self.command, "-q", str(path)]
@@ -884,7 +895,7 @@ class Player:
         directory = self.directory or Path(os.environ.get("XDG_RUNTIME_DIR") or tempfile.gettempdir()) / (
             "quartermaster-tones-%d-v5" % os.getuid())       # a new name whenever a tone changes
         if self.cardputer:
-            directory = directory / "cardputer-v4"
+            directory = directory / "cardputer-v5"
         # Off the CardputerZero aplay always plays, so its tones are the plain ones under their own names.
         stem = tone
         mine = my_path(tone)

@@ -99,7 +99,7 @@ In **Alert me about**, your sounds come after the built-in tones, just before **
 
 - **Settings > Alert tones** turns off Drive Alerts audio. Alerts still show on screen.
 - **Settings > Tone volume** applies to previews, Drive Alerts and Recon. Choose Loud, Kinda loud, Medium (the default), Quiet or Silent. Silent keeps the on-screen alerts. The system speaker volume and mute still apply.
-- On CardputerZero, the two loudest steps have lower peaks and a smoother Siren. The player limits how much it boosts ordinary tones when the speaker volume is low. If PipeWire playback fails, the fallback player follows system volume directly and can sound quieter. The battery, storage and GPS warnings keep their own levels.
+- On CardputerZero, start with the launcher speaker at **60%**. Quartermaster uses this as a reference for ordinary tones. Reducing the launcher volume makes them quieter. Raising it above 60% can trigger automatic attenuation. The fallback player follows the system volume directly and can sound quieter. Battery, storage and GPS warnings keep their own levels.
 - If no speaker is found, a note says "No speaker found: alerts show on screen only".
 
 ### The banner

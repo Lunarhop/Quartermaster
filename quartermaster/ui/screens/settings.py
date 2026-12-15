@@ -206,7 +206,7 @@ class Settings(Screen, ListMixin):
             app.push(Categories())
         elif name == "drive_alert_types":
             from quartermaster.ui.recon_screens import AlertTypes
-            app.push(AlertTypes())
+            app.push(AlertTypes(app))
         elif name == "drive_watch":
             from quartermaster.ui.recon_screens import MyAlerts
             app.push(MyAlerts())

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.5~rc4
+
+- **CardputerZero audio test.** Ordinary alert tones use a level calibrated on a built-in speaker with the launcher at 60%. The player applies no extra boost below that setting and limits the output above it. Some tones will be quieter than RC3. Battery, storage and GPS warning levels are unchanged.
+- **Playback timing.** Shorten the initial silence by 45 milliseconds and keep the audio pipe refillable during partial reads. Opening Alert me about prepares common previews in the background. Changing tones queues the preview before saving the choice.
+- The final package still needs a listening test on the device. The stores and DIY downloads are unchanged.
+
 ## 1.5.5~rc3
 
 - **CardputerZero audio test.** Consecutive ordinary tones share a buffered player. Changing previews fades the previous sound and skips intermediate selections when browsing quickly. Battery and write failure warnings can still interrupt immediately.

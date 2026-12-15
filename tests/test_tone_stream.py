@@ -6,7 +6,7 @@ import sys
 import numpy as np
 import pytest
 
-from quartermaster.alerts import tones
+from quartermaster.alerts import tone_stream, tones
 from tests.fakes import Clock
 from tests.test_drive_watch import Child
 
@@ -73,7 +73,7 @@ def test_a_burst_uses_one_stream_and_contains_every_sample(speaker, volume, plai
     if plain:
         assert first.argv[0] == "aplay" and "raw" in first.argv
     else:
-        assert "--raw" in first.argv and "--volume=1.600" in first.argv
+        assert "--raw" in first.argv and "--volume=1.000" in first.argv
     # A later route probe cannot change the WAV levels for an already-open stream.
     player._route = ("pw-play", 1.0) if plain else None
     sound = drain(player, first)
@@ -110,7 +110,7 @@ def test_switch_fades_out_then_plays_the_whole_new_preview(speaker):
     next_tone = tones.render("yelp", cardputer=True).tobytes()
     assert data.endswith(next_tone)
     tail = np.frombuffer(data[:-len(next_tone)], dtype="<i2")
-    begin = len(prefix) // 2 - int(0.055 * tones.RATE)
+    begin = len(prefix) // 2 - int(tone_stream.LEAD_SECONDS * tones.RATE)
     expected = tones.render("siren", cardputer=True)[begin:begin + len(tail)]
     assert len(tail) == int(tones.RATE * 0.012)
     np.testing.assert_allclose(tail, expected * np.linspace(1, 0, len(tail)), rtol=0, atol=1)
@@ -171,3 +171,38 @@ def test_raw_setup_error_falls_back_without_launching_an_orphan(speaker, monkeyp
     assert player.play("yelp") and player.step() == "yelp"
     assert len(children) == 1 and children[0].argv[-1].endswith("yelp-high.wav")
     assert not player._use_stream
+
+
+@pytest.mark.parametrize("frames", [220, 440, 470, 882, 1764])
+def test_partial_period_reads_can_refill_before_the_pipe_empties(speaker, frames):
+    player, children = speaker
+    assert player.play("siren", preview=True)
+    assert player.step() == "preview"
+    reader = children[0].reader
+    # Consume the first three seconds at the speaker rate, waking the writer every 10 ms.
+    tick = 0.01
+    data = bytearray()
+    for consumed in range(0, 3 * tones.RATE, frames):
+        while tick <= consumed / tones.RATE:
+            player.clock.advance(0.01)
+            player.step()
+            tick += 0.01
+        assert tone_stream.queued_bytes(player._stream.fd) <= 4096
+        part = reader.read(frames * 2)
+        assert part is not None and len(part) == frames * 2
+        data.extend(part)
+    lead = bytes(int(tones.RATE * tone_stream.LEAD_SECONDS) * 2)
+    expected = lead + tones.render("siren", cardputer=True).tobytes()
+    assert data == expected[:len(data)]
+
+
+@pytest.mark.parametrize("slider,expected", [(0.20, 1.0), (0.60, 1.0), (0.80, 0.422), (1.0, 0.216)])
+def test_cardputer_stream_caps_the_output_at_the_reference_slider(speaker, slider, expected):
+    player, children = speaker
+    player.gain = lambda: ("pw-play", min(10, 0.5 / slider ** 3))
+    assert player.play("siren", "high", preview=True) and player.step() == "preview"
+    child = children[0]
+    assert "--volume=%.3f" % expected in child.argv
+    assert 0.5104 * slider ** 3 * expected < 0.111
+    data = drain(player, child)
+    assert data.endswith(tones.render("siren", "high", cardputer=True).tobytes())
