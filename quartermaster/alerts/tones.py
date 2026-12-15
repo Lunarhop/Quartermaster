@@ -553,32 +553,34 @@ class Player:
     def start(self):
         """Start an idle worker from the caller's thread, before a detector lowers its own priority."""
         with self._lock:
-            if not self.available() or (self._stopping and self._thread is not None):
-                return False
-            self._start()
-            return True
+            return self.available() and self._start()
 
     def _start(self):
         """The caller holds _lock. Starting early plays nothing and the idle worker waits without polling."""
-        if self._thread is None:
-            self._stopping = False
-            self._thread = threading.Thread(target=self._run, daemon=True, name="tones")
-            self._thread.start()
+        if self._thread is not None:
+            return not self._stopping
+        self._stopping = False
+        try:
+            thread = threading.Thread(target=self._run, daemon=True, name="tones")
+            thread.start()
+        except (RuntimeError, OSError):
+            # Leave the player restartable. Never queue sounds for, or join, an unstarted worker.
+            return False
+        self._thread = thread
+        return True
 
     def play(self, tone, volume="high", kind=None, priority=50, preview=False, each=False):
         """Ask for a tone. each: a new device, whose tone always plays, after the one playing if need be."""
         if not known(tone) or tone == "silent" or volume == "off" or not self.available():
             return False
         with self._lock:
-            if self._stopping and self._thread is not None:
+            if not self._start():
                 return False
             if preview:
                 self.queue.pending.pop("preview", None)
             accepted = self.queue.request("preview" if preview else (kind or tone), (tone, volume),
                                           PREVIEW if preview else priority, self.clock(), force=preview,
                                           each=each and not preview)
-            if accepted:
-                self._start()
         if accepted:
             self._wake.set()
         return accepted
@@ -604,8 +606,11 @@ class Player:
                 except Exception:
                     from quartermaster.system import faults
                     faults.note("Alert tone")
-        thread = threading.Thread(target=make, daemon=True, name="tones-ahead")
-        thread.start()
+        try:
+            thread = threading.Thread(target=make, daemon=True, name="tones-ahead")
+            thread.start()
+        except (RuntimeError, OSError):
+            return None  # Optional warm-up. The player can still render a tone on demand.
         return thread
 
     def stop(self):

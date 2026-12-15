@@ -299,6 +299,7 @@ class SsidConflicts:
 class DriveWatch:
     def __init__(self, cfg, gps, root, player=None, clock=time.time, monotonic=time.monotonic, threads=True):
         self.gps, self.root, self.clock, self.monotonic = gps, Path(root), clock, monotonic
+        self._owns_player = player is None
         self.player = player if player is not None else tones.Player()
         self.threads = threads
         self.urgent, self.rest = deque(), deque()
@@ -358,8 +359,14 @@ class DriveWatch:
             start_player = getattr(self.player, "start", None)
             if start_player is not None:
                 start_player()
-            self._thread = threading.Thread(target=self._run, daemon=True, name="drive-alerts")
-            self._thread.start()
+            try:
+                thread = threading.Thread(target=self._run, daemon=True, name="drive-alerts")
+                thread.start()
+            except (RuntimeError, OSError):
+                if self._owns_player:
+                    self.player.stop()
+                raise
+            self._thread = thread
         self.prepare()
 
     def prepare(self):
@@ -394,6 +401,9 @@ class DriveWatch:
                 self._thread = thread
         if self._thread is None:
             self.drain()
+        # The app's shared player must keep battery and storage warnings alive after a drive ends.
+        if self._owns_player:
+            self.player.stop()
         with self._lock:
             if self._log is not None:
                 try:
