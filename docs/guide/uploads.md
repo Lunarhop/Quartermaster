@@ -106,13 +106,30 @@ Up to 1.4.23, Uploads was a screen of its own, with the tile **Uploads** and the
 | Message | Meaning |
 | --- | --- |
 | No internet connection | The Cardputer is offline. It tries again later. |
-| The clock is not set yet. Will try again | The Cardputer's clock is not set yet. It tries again later. |
+| The clock is not set yet. Will try again | The certificate date check failed. [Check the system clock and retry](#wigle-clock-error). |
 | WiGLE did not accept the name and token | Check your WiGLE API name and token. |
 | WiGLE already had it / Wardrift already had it | Nothing to do. It counts as sent. |
 | Too large for Wardrift (10 MB limit) | Wardrift does not take files this large. |
 | Nothing to send. No node gave its own position | A mesh file with nothing WDGWars can take. |
 | Wardrift takes mesh nodes only from a node key | Wardrift refused mesh nodes with this kind of key. |
 | Wardrift is busy with another upload. Will try again | It retries by itself. |
+
+## WiGLE clock error
+
+If a saved log stays orange (**Waiting**), open **Settings > Keys**, highlight the saved WiGLE key and press **T**. If the test says **“The clock is not set yet. Will try again”**, check the device date before changing the key. HTTPS checks certificate dates against the system clock. A GPS timestamp in a log can be correct while that clock is wrong.
+
+1. Save and stop any recording. Connect the device to the internet.
+2. Compare the device date and time with a trusted clock. On the stock CardputerZero, check **Settings > Date & Time > Network Time** in the launcher. Turn it on if it is off. In PuTTY or another SSH terminal, run `timedatectl status` to check the clock and synchronization.
+3. If network time is inactive, this command enables the installed time service and checks its progress after 15 seconds.
+
+   ```sh
+   sudo timedatectl set-ntp true && sleep 15 && timedatectl status
+   ```
+
+4. Look for the correct date and time, **System clock synchronized: yes** and **NTP service: active**. If it still says **no**, wait a minute and run `timedatectl status` again. If it stays unsynchronized, check the internet connection and the OS time service.
+5. Test the saved WiGLE key again. Open **Logs** (**L**). If the file is still waiting, press **U** once to upload. Press **S** for **Sites** or open the log to confirm WiGLE received it. On a Waveshare Pi, hold **K3** in Logs for **Upload now** or **Sites**.
+
+A certificate-date failure leaves the log queued. If the date is correct and the same error persists, the site's certificate may be out of date. Keep certificate verification on. Report the exact message and app version without sharing keys or logs.
 
 ## On a DIY Raspberry Pi
 
