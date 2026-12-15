@@ -97,8 +97,8 @@ Keep that setting for a baseline drive and compare similar routes before adoptin
 the earlier combination of ordinary scanning and spare monitor adapters.
 
 Existing saved choices remain unchanged. **Auto** retains the previous combination of ordinary scans and spare
-monitor adapters. **Off** retains the previous single-monitor behavior. The latest stable stores and DIY image
-downloads do not yet include All USB.
+monitor adapters. **Off** retains the previous single-monitor behavior. All USB is included in the 1.5.5
+CardputerZero and DIY downloads, with the physical field-test limits described above.
 
 ### When the processor gets busy
 
