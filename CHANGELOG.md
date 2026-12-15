@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.5.5
+
+- **Smoother CardputerZero alerts.** Ordinary alert tones use the speaker level confirmed in device testing, without extra output boost. Consecutive tones share a buffered player, preview changes fade smoothly, and opening the alert settings prepares previews in the background. Siren and Yelp retain their full sweeps. System volume and mute still apply; battery, storage and GPS warning levels are preserved.
+- **System clock and uploads.** Settings under Uploads shows clock health and warns when fresh GPS time differs by more than two minutes. With recording stopped, the user can confirm enabling network time and check whether synchronization succeeds. Certificate date errors stay visible for queued uploads, with a shortcut to System clock. Saved keys, logs and certificate verification are retained.
+- **Bluetooth status on Gh0st OS.** Hardware distinguishes the app's scanning preference from controller blocks reported by Linux. The user remains in control of OS radio settings.
+- **USB load advisory.** Settings offers estimated-load warnings at 1,000 mA (default) or 1,500 mA. Power guard, hub warnings and low-battery protection keep their existing behavior.
+- **Experimental full-channel USB monitoring.** With Deep scan On, All adapters listen set to All USB and Monitor adapter set to Auto, eligible USB adapters join passive monitoring during Wardrive or Recon, including hotplug. Every enabled 2.4, 5 and 6 GHz frequency reported by the kernel is scheduled, including non-preferred 6 GHz channels. Matching adapters share channels and alternate assignments across rounds. Internal Wi-Fi and adapters carrying a connection or default route keep their mode.
+- **Coverage and fallback.** Channel rounds stay within the helper limit and prioritize channels omitted from the previous round. Missing channel information or excessive CPU load returns full-channel monitoring to ordinary scanning. Recognize 5935 MHz as 6 GHz channel 2 when enabled by the kernel. Channel availability depends on the adapter, driver and configured country.
+- **Compatibility.** Deep scan remains off by default, and an upgrade preserves saved scanning preferences. The existing ordinary scanner remains available on every adapter. Full-channel monitoring requires field acceptance and can produce different network counts; no mode can guarantee hearing every network. CardputerZero and both Waveshare DIY packages share this version. Optional expansion boards, DIY rotation and HG support retain their platform boundaries and experimental status.
+
 ## 1.5.5~rc6
 
 - **Full USB monitor coverage.** All USB schedules every enabled 2.4, 5 and 6 GHz frequency reported by each adapter, including non-preferred 6 GHz channels. Channel lists respect the kernel's enabled frequencies. Matching tri-band adapters share the work and alternate channel assignments so each antenna hears each channel over successive rounds.
