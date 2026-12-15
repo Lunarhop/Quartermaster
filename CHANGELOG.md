@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.5~rc3
+
+- **CardputerZero audio test.** Consecutive ordinary tones share a buffered player. Changing previews fades the previous sound and skips intermediate selections when browsing quickly. Battery and write failure warnings can still interrupt immediately.
+- **Yelp.** The four sweeps run together without the seven internal fades. Siren and the volume levels retain the RC2 settings.
+- If the audio backend cannot stream, the player retries with the previous WAV playback method. This preview requires an on-device listening test before release.
+
 ## 1.5.5~rc2
 
 - **CardputerZero audio test.** Loud and Kinda loud now use lower peaks in previews, Drive Alerts and Recon. Siren keeps both sweeps and uses a smoother sound on those two steps.

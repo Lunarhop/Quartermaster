@@ -1,4 +1,4 @@
-"""Alert tones: a small library of synthesized sounds, played one at a time with aplay off every scan thread.
+"""Alert tones played one at a time on a dedicated audio thread.
 
 The tone queue rules come from Dragon Detector (MIT, Valleytech Custom Solutions).
 """
@@ -17,6 +17,8 @@ import tempfile
 import threading
 import time
 import wave
+
+from . import tone_stream
 
 RATE = 22050
 # Original tone curve, also used for dedicated device warnings.
@@ -41,6 +43,7 @@ WRITE_PRIORITY = PREVIEW + 1
 BATTERY_PRIORITY = WRITE_PRIORITY + 1
 RETRY_SECONDS = (2.0, 10.0, 60.0)
 PLAY_TIMEOUT, END_TIMEOUT = 10.0, 0.1
+PREVIEW_SETTLE = 0.14  # Keep playing through quick back-and-forth choices.
 # Upper bound on compensation for device warnings and other audio users of speaker_gain.
 MAX_GAIN, GAIN_SECONDS, GAIN_TIMEOUT = 10.0, 10.0, 2.0
 # Target after software speaker attenuation, before the alert-specific gain limit.
@@ -344,7 +347,8 @@ def render(tone, volume="high", *, cardputer=False, plain=False):
         voice = Path(__file__).resolve().parents[1] / "assets" / "sounds" / "yes-oh-my-god.wav"
         with wave.open(str(voice), "rb") as source:
             out.append(np.frombuffer(source.readframes(source.getnframes()), dtype="<i2") / 32768.0)
-    for f0, f1, ms, kind, level, curve in TONES[tone][1]:
+    segments = TONES[tone][1]
+    for index, (f0, f1, ms, kind, level, curve) in enumerate(segments):
         n = int(RATE * ms / 1000)
         if n <= 0:
             continue
@@ -444,6 +448,12 @@ def render(tone, volume="high", *, cardputer=False, plain=False):
         fade = max(1, min(int(RATE * 0.004), n // 2))
         ramp = np.arange(n)
         envelope = np.minimum(1.0, np.minimum(ramp / fade, (n - ramp) / fade))
+        if cardputer and tone == "yelp":
+            # The sweeps share a continuous phase. Fade only the start and end of the whole Yelp.
+            if index:
+                envelope[:fade] = 1.0
+            if index < len(segments) - 1:
+                envelope[-fade:] = 1.0
         out.append(wave_ * envelope * level)
     samples = np.concatenate(out) if out else np.zeros(0)
     return np.clip(samples * peak, -32767, 32767).astype("<i2")
@@ -523,9 +533,10 @@ class ToneQueue:
 
 
 class Player:
-    """Plays tones with aplay on a thread of its own, one at a time. Asking never waits for anything."""
+    """Queue tones for the audio thread. CardputerZero can share one stream across a burst."""
 
-    def __init__(self, directory=None, popen=subprocess.Popen, clock=time.monotonic, *, cardputer=False, gain=None):
+    def __init__(self, directory=None, popen=subprocess.Popen, clock=time.monotonic, *, cardputer=False, gain=None,
+                 streaming=True):
         self.command = find_player()
         self.directory = Path(directory) if directory else None
         self.cardputer = cardputer
@@ -546,6 +557,8 @@ class Player:
         self._request = None
         self._generation = 0
         self._retiring = None
+        self._use_stream = cardputer and streaming
+        self._stream = None
 
     def available(self):
         return bool(self.command) and not self.failed
@@ -582,7 +595,13 @@ class Player:
             if not self._start():
                 return False
             if preview:
-                self.queue.pending.pop("preview", None)
+                previous = self.queue.pending.pop("preview", None)
+                # Cancel a pending switch back to the current sound and ignore rapid duplicate presses.
+                # A later press of P can still replay a tone deliberately.
+                if (self._stream and self._stream.remaining and not self._stream.fading
+                        and (previous or self.clock() - self._child_at < 0.35)
+                        and self._child_job == ("preview", PREVIEW, (tone, volume))):
+                    return True
             accepted = self.queue.request("preview" if preview else (kind or tone), (tone, volume),
                                           PREVIEW if preview else priority, self.clock(), force=preview,
                                           each=each and not preview)
@@ -643,6 +662,9 @@ class Player:
 
     def _end_child(self):
         child, self._child = self._child, None
+        if self._stream is not None:
+            self._stream.close()
+            self._stream = None
         self._request = None
         if child is not None and child.poll() is None:
             self._retiring = child
@@ -679,7 +701,8 @@ class Player:
             while not self._stopping:
                 with self._lock:
                     active = self.queue.pending or self._child is not None or self._retiring is not None
-                self._wake.wait(0.05 if active else None)
+                interval = 0.01 if self._stream is not None else 0.05
+                self._wake.wait(interval if active else None)
                 self._wake.clear()
                 try:
                     self.step()
@@ -712,19 +735,30 @@ class Player:
 
     def step(self):
         """Start the next tone when the speaker is free. Returns the kind started, if any."""
+        reuse = None
         with self._lock:
             now = self.clock()
             if self._stopping:
                 return None
             child = self._child
             running = child is not None and child.poll() is None
-            if running and now - self._child_at >= PLAY_TIMEOUT:
+            if running and (now - self._child_at >= PLAY_TIMEOUT or (self._stream and self._stream.broken)):
+                if self._stream is not None:
+                    self._use_stream = False
+                    self._retry(self._request, now)
                 self._end_child()
                 child, running = None, False
             if child is not None and not running:
                 self._child = None
+                stream, self._stream = self._stream, None
                 request, self._request = self._request, None
-                if child.poll():
+                if stream is not None and (child.poll() or stream.broken or not stream.closed):
+                    # A player without raw support can still play the cached WAV. Retry the current
+                    # request through the original file path without replaying completed clips.
+                    stream.close()
+                    self._use_stream = False
+                    self._retry(request, now)
+                elif child.poll():
                     if self._child_boosted and now - self._child_at < EARLY_SECONDS:
                         # pw-play could not play: the same tone plays again at once with aplay, and so do the next
                         # ones until PipeWire is tried again. A tone is never lost to it.
@@ -735,7 +769,16 @@ class Player:
                 else:
                     self.failures = 0
             best = self.queue.best(now)
-            if running:
+            if running and self._stream and (best is None or best <= PREVIEW):
+                preview = self.queue.pending.get("preview")
+                switch = preview is not None and now - preview[1] >= PREVIEW_SETTLE
+                if not self._stream.feed(replace=switch):
+                    return None
+                if best is None or self.failed or now < self.retry_at or now - self._stream.opened >= GAIN_SECONDS:
+                    self._stream.close()  # Let the backend drain normally.
+                    return None
+                reuse = self._stream
+            elif running:
                 if best is None or self.failed or now < self.retry_at or best < PREVIEW or best < self._child_priority:
                     return None
                 self._end_child()
@@ -747,14 +790,23 @@ class Player:
             if self._stopping or self.failed or now < self.retry_at or self.queue.best(now) is None:
                 return None
             best = max(self.queue.pending, key=lambda key: self.queue.pending[key][0])
-            _, at, _, _, each = self.queue.pending[best]
+            _, at, sound, _, each = self.queue.pending[best]
+            if reuse is not None:
+                if reuse is not self._stream:
+                    return None
+                if sound[0] in DEVICE_TONES:
+                    reuse.close()  # Dedicated warning sounds keep their own levels.
+                    return None
             kind, priority, (tone, volume) = self.queue.take(now)
             request = self._request = (kind, priority, (tone, volume), at, each)
             generation = self._generation
         route = None
         try:
-            route = self.route()
+            route = reuse.route if reuse is not None else self.route()
             path = self.path(tone, volume, plain=not route)
+            streaming = self._use_stream and tone not in DEVICE_TONES
+            pcm = tone_stream.samples(path, RATE) if streaming else None
+            gain = None
             if route:
                 gain = route[1] if tone in DEVICE_TONES else min(route[1], ALERT_MAX_GAIN)
                 argv = [route[0], "--media-role=Notification", "--volume=%.3f" % gain, str(path)]
@@ -764,14 +816,34 @@ class Player:
                 # Preparing a custom sound or checking PipeWire can take time. Quiet and Stop still apply.
                 if self._stopping or generation != self._generation:
                     return None
+                if self.cardputer and kind == "preview" and "preview" in self.queue.pending:
+                    self._request = None  # A newer selection arrived while preparing this sound.
+                    return None
+                if self.cardputer and (self.queue.best(self.clock()) or 0) > max(priority, PREVIEW):
+                    self._retry(request, self.clock())
+                    self._request = None
+                    return None
                 if self.clock() - at > (EACH_EXPIRE_SECONDS if each else EXPIRE_SECONDS):
                     self._request = None
                     return None
-                child = self.popen(argv, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+                if streaming:
+                    if reuse is None:
+                        try:
+                            raw = tone_stream.command(argv[0], gain, RATE)
+                            self._stream = tone_stream.Stream(self.popen, raw, RATE, route, self.clock())
+                        except (OSError, ValueError, ImportError, AttributeError, subprocess.SubprocessError):
+                            self._use_stream = False
+                    if self._stream is not None:
+                        self._stream.begin(pcm, first=reuse is None)
+                        self._stream.feed()
+                if self._stream is not None:
+                    child = self._stream.child
+                else:
+                    child = self.popen(argv, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
                 self._child, self._child_priority, self._child_boosted = child, priority, bool(route)
                 self._child_at, self._child_job = self.clock(), (kind, priority, (tone, volume))
                 self.played += 1
-        except ValueError:
+        except (ValueError, wave.Error, EOFError):
             with self._lock:
                 if self._request is request:
                     self._request = None
@@ -812,7 +884,7 @@ class Player:
         directory = self.directory or Path(os.environ.get("XDG_RUNTIME_DIR") or tempfile.gettempdir()) / (
             "quartermaster-tones-%d-v5" % os.getuid())       # a new name whenever a tone changes
         if self.cardputer:
-            directory = directory / "cardputer-v3"
+            directory = directory / "cardputer-v4"
         # Off the CardputerZero aplay always plays, so its tones are the plain ones under their own names.
         stem = tone
         mine = my_path(tone)

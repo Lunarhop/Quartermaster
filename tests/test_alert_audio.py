@@ -28,7 +28,7 @@ def test_cardputer_alert_steps_and_headroom(tone, plain):
         if plain:
             full = tones.render(tone, volume, cardputer=True)
             np.testing.assert_allclose(sound, full * 0.5, rtol=0, atol=1)
-        elif volume in ("off", "low", "medium"):
+        elif volume in ("off", "low", "medium") and tone != "yelp":
             np.testing.assert_array_equal(sound, tones.render(tone, volume))
         rms = np.mean(sound.astype(float) ** 2) ** 0.5
         if volume == "off":
@@ -102,13 +102,13 @@ def test_existing_wav_cache_does_not_override_cardputer_gain(tmp_path, monkeypat
 
 @pytest.mark.parametrize("requested,expected", [(0.5, 0.5), (2.315, 1.6), (10.0, 1.6)])
 @pytest.mark.parametrize("preview", [True, False])
-def test_siren_uses_the_same_gain_for_preview_and_normal_playback(tmp_path, monkeypatch, requested, expected, preview):
+def test_file_fallback_uses_the_same_siren_gain_for_preview_and_normal_playback(tmp_path, monkeypatch, requested, expected, preview):
     from tests.test_drive_watch import Child
     monkeypatch.setattr(tones, "find_player", lambda: "aplay")
-    old = tmp_path / "cardputer-v2" / "siren-high.wav"
+    old = tmp_path / "cardputer-v3" / "siren-high.wav"
     old.parent.mkdir()
     old.write_bytes(tones.wav_bytes("siren", "high"))
-    player = tones.Player(tmp_path, Child, cardputer=True, gain=lambda: ("pw-play", requested))
+    player = tones.Player(tmp_path, Child, cardputer=True, streaming=False, gain=lambda: ("pw-play", requested))
     player._thread = object()
     assert player.play("siren", "high", preview=preview)
     assert player.step() == ("preview" if preview else "siren")
@@ -186,12 +186,12 @@ def test_a_boosted_tone_plays_with_pw_play_and_falls_back_to_aplay_when_that_fai
         checks.append(clock.now)
         return "/usr/bin/pw-play", 1 / 0.216
     clock = Clock()
-    player = tones.Player(tmp_path, popen, clock, cardputer=True, gain=gain)
+    player = tones.Player(tmp_path, popen, clock, cardputer=True, streaming=False, gain=gain)
     player._thread = object()
     assert player.play("beep", kind="recon") and player.step() == "recon"
     argv = started[0].argv
     assert argv[:3] == ["/usr/bin/pw-play", "--media-role=Notification", "--volume=1.600"]
-    assert argv[3].replace("\\", "/").endswith("/cardputer-v3/beep-high.wav")
+    assert argv[3].replace("\\", "/").endswith("/cardputer-v4/beep-high.wav")
     started[0].code = 0
     clock.advance(tones.REPEAT_SECONDS)
     assert player.play("beep", kind="recon") and player.step() == "recon" and len(checks) == 1
@@ -201,10 +201,10 @@ def test_a_boosted_tone_plays_with_pw_play_and_falls_back_to_aplay_when_that_fai
     started[2].code = 1                              # pw-play could not play
     assert player.play("ping", kind="glasses") and player.step() == "glasses"      # at once, no waiting
     assert started[3].argv[:2] == ["/usr/bin/aplay", "-q"] and len(checks) == 2
-    assert started[3].argv[-1].replace("\\", "/").endswith("/cardputer-v3/ping-high-plain.wav")
+    assert started[3].argv[-1].replace("\\", "/").endswith("/cardputer-v4/ping-high-plain.wav")
     started[3].code = 0
     assert player.step() == "recon" and started[4].argv[:2] == ["/usr/bin/aplay", "-q"]   # the lost beep again
-    assert started[4].argv[-1].replace("\\", "/").endswith("/cardputer-v3/beep-high-plain.wav")
+    assert started[4].argv[-1].replace("\\", "/").endswith("/cardputer-v4/beep-high-plain.wav")
     started[4].code = 0
     clock.advance(tones.PIPEWIRE_AGAIN_SECONDS)
     assert player.play("beep", kind="recon") and player.step() == "recon"
@@ -228,7 +228,7 @@ def test_aplay_uses_full_slider_target_only_on_cardputer(tmp_path, monkeypatch):
         return started[-1]
     for cardputer in (False, True):
         started.clear()
-        player = tones.Player(tmp_path / str(cardputer), popen, Clock(), cardputer=cardputer, gain=lambda: None)
+        player = tones.Player(tmp_path / str(cardputer), popen, Clock(), cardputer=cardputer, streaming=False, gain=lambda: None)
         player._thread = object()
         assert player.play("ping", "medium", kind="glasses") and player.step() == "glasses"
         argv = started[0].argv
@@ -256,7 +256,7 @@ def test_a_boosted_tone_that_ends_badly_late_does_not_give_up_pw_play(tmp_path, 
         started.append(Child(argv))
         return started[-1]
     clock = Clock()
-    player = tones.Player(tmp_path, popen, clock, cardputer=True, gain=lambda: ("/usr/bin/pw-play", 2.0))
+    player = tones.Player(tmp_path, popen, clock, cardputer=True, streaming=False, gain=lambda: ("/usr/bin/pw-play", 2.0))
     player._thread = object()
     assert player.play("beep", kind="recon") and player.step() == "recon"
     clock.advance(tones.EARLY_SECONDS + 0.5)

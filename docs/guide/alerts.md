@@ -54,6 +54,8 @@ Open **Settings > Alert me about**:
 | **T** | Turn the tone of this kind off (the alert still shows) |
 | **D** | Restore the defaults |
 
+On CardputerZero, changing tones quickly lets the current preview play until you settle on a selection. It then fades into the new choice. Rapid repeat presses are ignored while the same preview starts. Press **P** again after it starts to replay it. Ordinary queued sounds can share one player. Battery and recording failure alarms can still interrupt them.
+
 Fresh settings use **Crow caw** for Flock cameras, **Siren** for Axon body cams, **Ping** for Meta glasses, **Oo la la** for adult devices and **Blip** for the other kinds. An upgrade keeps every saved tone, including Chirp. The one exception: if adult devices still have **Wolf whistle**, their old tone, 1.4.19 gives them **Oo la la**. To change just the Flock tone, highlight **Flock cameras** in **Alert me about** and select **Crow caw**.
 
 There are 22 tones to choose from, and **Silent**:
