@@ -2,8 +2,8 @@
 
 [Back to the guide](README.md)
 
-These additions are in the **1.5.6~rc1 CardputerZero test prerelease**. Published 1.5.5 store packages and DIY images
-do not contain them. The [test download](https://github.com/valleytechsolutions/Quartermaster/releases/tag/cardputer-1.5.6-rc1)
+These additions are in the **1.5.6~rc2 CardputerZero test prerelease**. Published 1.5.5 store packages and DIY images
+do not contain them. The [test download](https://github.com/valleytechsolutions/Quartermaster/releases/tag/cardputer-1.5.6-rc2)
 is separate from the stable release and needs physical acceptance testing.
 
 ## Turn USB monitor mode on or off
@@ -108,6 +108,11 @@ or the existing Wi-Fi/Bluetooth recording rules.
 Acceptance confirms the service's receipt, not that it has processed the data or granted credit. Aircraft need their
 own decoded positions; Quartermaster does not substitute the wardriver's GPS position for a plane's position. Check
 the aircraft log and the site's response when investigating missing credit.
+
+The rc2 test build also keeps unconfirmed mesh responses retryable and validates returned batch counts. Wardrift
+mesh details distinguish confirmed submitted nodes from the reported accepted count, which can be zero or
+unavailable. Batch progress and acceptance information survive retries. In Logs, **Tab > Aircraft** or **Tab > Mesh**
+finds the corresponding saved recordings; the aircraft and LoRa screens also link directly to these lists.
 
 ## Reproduce the CPU measurement
 

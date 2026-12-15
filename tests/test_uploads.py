@@ -34,6 +34,8 @@ class Site:
                 site.requests.append({"method": self.command, "path": self.path,
                                       "headers": {k.lower(): v for k, v in self.headers.items()}, "body": body})
                 status, payload = site.replies.get((self.command, self.path), (404, {"message": "not found"}))
+                if callable(payload):
+                    payload = payload(site.requests[-1])
                 data = payload if isinstance(payload, bytes) else json.dumps(payload).encode()
                 self.send_response(status)
                 self.send_header("Content-Length", str(len(data)))
@@ -53,7 +55,10 @@ class Site:
     def accept_everything(self):
         self.replies.update({
             ("POST", "/api/v2/file/upload"): (200, {"success": True, "results": {"transids": [{"transId": "T-1"}]}}),
-            ("POST", "/api/v2/upload-csv"): (202, {"ok": True, "job_id": 77}),
+            ("POST", "/api/v2/upload-csv"): (200, {"ok": True}),
+            ("POST", "/api/upload"): (200, lambda request: {
+                "ok": True, "aircraft_imported": len(json.loads(base64.b64decode(
+                    json.loads(request["body"])["data"])).get("aircraft", []))}),
             ("POST", "/v1/ingest/signals"): (200, {"item_count": 2})})
 
     def close(self):
@@ -97,8 +102,9 @@ def test_wigle_upload_is_a_multipart_file_with_basic_auth(site, tmp_path):
 def test_wdgwars_upload_and_its_answers(site, tmp_path):
     log = make_log(tmp_path)
     site.accept_everything()
+    site.replies[("POST", "/api/v2/upload-csv")] = (202, {"ok": True, "job_id": 77})
     outcome = uploads.upload("wdgwars", log, KEYS, site.endpoints)
-    assert outcome.state == uploads.DONE and outcome.ref == "77"
+    assert outcome.state == uploads.RETRY and outcome.ref == "77" and outcome.job == 77
     assert site.requests[0]["headers"]["x-api-key"] == "f" * 64 and log.read_bytes() in site.requests[0]["body"]
     site.replies[("POST", "/api/v2/upload-csv")] = (409, {"error": "duplicate_upload", "duplicate_at": "2026"})
     assert uploads.upload("wdgwars", log, KEYS, site.endpoints).state == uploads.DUPLICATE
@@ -260,22 +266,25 @@ def make_aircraft(directory, now, name="quartermaster_20261118-110640.aircraft.j
     return directory / name
 
 
-def test_wdgwars_takes_the_aircraft_file_gzipped_on_its_csv_route(site, tmp_path):
+def test_wdgwars_takes_aircraft_as_signed_records_without_changing_the_saved_file(site, tmp_path):
+    import hashlib
+    import hmac
     path = make_aircraft(tmp_path, NOW)
+    before = path.read_bytes()
     site.accept_everything()
     outcome = uploads.upload("wdgwars", path, KEYS, site.endpoints)
-    assert outcome.state == uploads.DONE and outcome.ref == "77"
+    assert outcome.state == uploads.DONE and "2 new" in outcome.detail
     request = site.requests[0]
-    assert request["path"] == "/api/v2/upload-csv" and request["headers"]["x-api-key"] == KEYS["wdgwars_key"]
-    boundary = request["headers"]["content-type"].split("boundary=")[1]
-    head, _, rest = request["body"].partition(b"\r\n\r\n")
-    assert head == ('--%s\r\nContent-Disposition: form-data; name="file"; filename="%s"\r\n'
-                    'Content-Type: application/gzip' % (boundary, path.name)).encode()
-    assert rest == path.read_bytes() + ("\r\n--%s--\r\n" % boundary).encode()
-    assert json.loads(gzip.decompress(path.read_bytes()))["now"] == NOW
-    site.replies[("POST", "/api/v2/upload-csv")] = (409, {"error": "duplicate_upload"})
+    assert request["path"] == "/api/upload" and request["headers"]["x-api-key"] == KEYS["wdgwars_key"]
+    assert request["headers"]["content-type"] == "application/json"
+    envelope = json.loads(request["body"])
+    assert envelope["sig"] == hmac.new(KEYS["wdgwars_key"].encode(),
+                                       (envelope["nonce"] + envelope["data"]).encode(), hashlib.sha256).hexdigest()
+    assert json.loads(base64.b64decode(envelope["data"])) == {"aircraft": adsb.wdgwars_records(adsb.load(path))}
+    assert path.read_bytes() == before
+    site.replies[("POST", "/api/upload")] = (200, {"ok": True, "aircraft_imported": 0, "aircraft_already_seen": 2})
     assert uploads.upload("wdgwars", path, KEYS, site.endpoints).state == uploads.DUPLICATE
-    site.replies[("POST", "/api/v2/upload-csv")] = (200, {"ok": False, "error": "bad json"})
+    site.replies[("POST", "/api/upload")] = (200, {"ok": False, "error": "bad json"})
     assert uploads.upload("wdgwars", path, KEYS, site.endpoints).state == uploads.REJECTED
 
 
@@ -283,7 +292,8 @@ def test_wardrift_takes_aircraft_as_gzipped_json_with_the_times_counted_from_the
     made = time.time() - 3600
     path = make_aircraft(tmp_path, made)
     stored = adsb.load(path)
-    site.replies[("POST", "/v1/ingest/signals")] = (200, {"item_count": 2})
+    site.replies[("POST", "/v1/ingest/signals")] = (
+        200, lambda request: {"item_count": len(json.loads(gzip.decompress(request["body"]))["aircraft"])})
     before = time.time()
     outcome = uploads.upload("wardrift", path, KEYS, site.endpoints)
     assert outcome.state == uploads.DONE and outcome.detail == "Wardrift has it (2 aircraft)"
@@ -307,14 +317,15 @@ def test_wardrift_gets_at_most_5000_aircraft_a_request_and_says_when_they_are_to
         site, tmp_path, monkeypatch):
     monkeypatch.setattr(adsb, "WARDRIFT_BATCH", 2)
     path = make_aircraft(tmp_path, time.time() - 4 * 86400, count=5)
-    site.replies[("POST", "/v1/ingest/signals")] = (200, {"item_count": 2})
+    site.replies[("POST", "/v1/ingest/signals")] = (
+        200, lambda request: {"item_count": len(json.loads(gzip.decompress(request["body"]))["aircraft"])})
     outcome = uploads.upload("wardrift", path, KEYS, site.endpoints)
     assert [len(json.loads(gzip.decompress(r["body"]))["aircraft"]) for r in site.requests] == [2, 2, 1]
     assert [r["headers"]["x-file-name"] for r in site.requests] == [
         "quartermaster_20261118-110640.aircraft.json.gz", "quartermaster_20261118-110640-part2.aircraft.json.gz",
         "quartermaster_20261118-110640-part3.aircraft.json.gz"]
     assert outcome.state == uploads.DONE and outcome.detail == \
-        "Wardrift has it (6 aircraft). Over 3 days old, so it earns no points"
+        "Wardrift has it (5 aircraft). Over 3 days old, so it earns no points"
     fresh = make_aircraft(tmp_path, time.time() - 71 * 3600, name="quartermaster_20261118-120000.aircraft.json.gz")
     assert "points" not in uploads.upload("wardrift", fresh, KEYS, site.endpoints).detail
 
@@ -343,10 +354,11 @@ def test_aircraft_are_never_sent_to_wigle(site, tmp_path):
     up = uploader(tmp_path, site)
     assert up.logs() == [path, log]
     assert up.run_pass() is False
-    sent = sorted((r["path"], r["headers"].get("x-file-name") or r["body"].split(b'filename="')[1].split(b'"')[0]
+    sent = sorted((r["path"], path.name if r["path"] == "/api/upload" else
+                   r["headers"].get("x-file-name") or r["body"].split(b'filename="')[1].split(b'"')[0]
                    .decode()) for r in site.requests)
     assert sent == sorted([("/api/v2/file/upload", log.name), ("/api/v2/upload-csv", log.name),
-                           ("/v1/ingest/signals", log.name), ("/api/v2/upload-csv", path.name),
+                           ("/v1/ingest/signals", log.name), ("/api/upload", path.name),
                            ("/v1/ingest/signals", path.name)])
     assert up.marks(path.name) == {"wigle": "none", "wdgwars": "done", "wardrift": "done"}
     assert up.ledger.entry(path.name, "wigle") == {}

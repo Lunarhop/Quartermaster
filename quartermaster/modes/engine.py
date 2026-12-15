@@ -288,6 +288,7 @@ class Wardrive:
     def _begin(self):
         if shutil.disk_usage(self.logs).free < MIN_FREE_BYTES:
             raise RuntimeError("Storage is almost full (under 32 MB free)")
+        self._taken.update(wigle.companion_log_names(self.logs))
         if self.lora_only:
             if not self._mesh_wanted(checked=False):
                 raise RuntimeError("The %s is not ready" % getattr(self.cap, "label", "LoRa cap"))

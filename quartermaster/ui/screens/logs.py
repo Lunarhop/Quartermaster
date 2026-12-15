@@ -19,6 +19,22 @@ STAMP = re.compile(r"quartermaster_(\d{8})-(\d{6})")
 
 
 SITE_SHORT = {"wigle": "WiGLE", "wdgwars": "WDG", "wardrift": "DRIFT"}
+LOG_TYPES = ("all", "wifi", "aircraft", "mesh")
+TYPE_NAMES = {"all": "All", "wifi": "Wi-Fi / BT", "aircraft": "Aircraft", "mesh": "Mesh"}
+
+
+def upload_entry(app, entry):
+    """Upload a saved file only when it has a configured destination and still needs sending."""
+    ready = accounts.ready(app.accounts())
+    if ready and entry["path"] == app.active_log():
+        return app.toast("Still recording. It is sent after the wardrive stops.", AMBER)
+    relevant = set(ready).intersection(uploads.sites(entry["name"]))
+    if not relevant and (entry.get("aircraft") or entry.get("mesh")):
+        return app.toast("Add a WDGWars or Wardrift key under Settings > Keys", AMBER, 5)
+    marks = app.uploader.marks(entry["name"], app.accounts())
+    if relevant and not any(marks[site] in ("waiting", "rejected") for site in relevant):
+        return app.toast("Nothing to send for this log", AMBER)
+    app.upload_now(entry["name"])
 
 
 def log_epoch(name):
@@ -63,26 +79,53 @@ class Logs(Screen, ListMixin):
     COLUMNS = (222, 256, 290)
     LIST_TOP = TOP + 24
 
-    def __init__(self):
+    def __init__(self, kind="all"):
         self.index = self.top = 0
+        self.kind = kind if kind in LOG_TYPES else "all"
+        self.title = "LOGS" if self.kind == "all" else TYPE_NAMES[self.kind].upper() + " LOGS"
+
+    def files(self, app):
+        files = app.log_files()
+        if self.kind == "all":
+            return files
+        if self.kind == "wifi":
+            return [entry for entry in files if not (entry.get("aircraft") or entry.get("mesh"))]
+        return [entry for entry in files if entry.get(self.kind)]
+
+    def empty_words(self):
+        if self.kind == "aircraft":
+            return ("No aircraft wardrive logs", "Record a wardrive with GPS and aircraft, then Stop + save. "
+                    "Viewer captures are separate local files.")
+        if self.kind == "mesh":
+            return ("No mesh wardrive logs", "Record a wardrive or LoRa wardrive with GPS and decoded nodes, "
+                    "then Stop + save. Packet and chat views are not upload logs.")
+        if self.kind == "wifi":
+            return "No Wi-Fi / BT logs yet", "Record a wardrive with GPS, then Stop + save."
+        return ("No wardrives saved yet",
+                "Start a wardrive from the menu. Each one is saved as a WiGLE file in quartermaster/logs.")
 
     def hints(self, app):
-        if not app.log_files():
-            return [("S", "Sites"), ("Esc", "Back")]
-        return [("OK", "Details"), ("U", "Upload now"), ("S", "Sites"), ("F/X", "Move"), ("Esc", "Back")]
+        if not self.files(app):
+            return [("Tab", "Type"), ("S", "Sites"), ("Esc", "Back")]
+        return [("OK", "Details"), ("U", "Upload now"), ("Tab", "Type"), ("S", "Sites"), ("Esc", "Back")]
 
     def render(self, c, app):
-        files = app.log_files()
+        files = self.files(app)
         status = app.upload_status()
         # The wait for the next try counts down by the second. Nothing else here changes that fast.
         self.refresh = 1.0 if status["next_try"] and not status["current"] else 2.0
         if not files:
-            empty_state(c, "folder", "No wardrives saved yet",
-                        "Start a wardrive from the menu. Each one is saved as a WiGLE file in quartermaster/logs.")
+            empty_state(c, "folder", *self.empty_words())
             return
-        upload_line(c, app, status, "" if app.square else "Press U to send")
+        if self.kind == "all":
+            upload_line(c, app, status, "" if app.square else "Press U to send")
+        else:
+            sites = "WiGLE + WDGWars + Wardrift" if self.kind == "wifi" else "WDGWars + Wardrift"
+            c.text((8, TOP - 2), sites, font("bold", 10), MUTED, width=W - 100)
+            c.text_right(W - 8, TOP - 1, "Automatic" if status["auto"] else "Manual", font("ui", 9), MUTED)
         c.line((8, TOP + 11, W - 8, TOP + 11))
         c.text((11, TOP + 14), plural(len(files), "log"), font("bold", 7), FAINT)
+        c.text((116, TOP + 14), TYPE_NAMES[self.kind], font("bold", 7), GOLD)
         for x, service in zip(self.COLUMNS, uploads.SERVICES):
             c.text_center(x, TOP + 14, SITE_SHORT[service], font("bold", 7), FAINT)
         self.clamp(len(files), self.VISIBLE)
@@ -108,14 +151,21 @@ class Logs(Screen, ListMixin):
     def handle(self, key, app):
         if open_clock(key, app):
             return True
-        files = app.log_files()
+        if key.name == "TAB":
+            if not key.repeat:
+                self.__init__(LOG_TYPES[(LOG_TYPES.index(self.kind) + 1) % len(LOG_TYPES)])
+            return True
+        files = self.files(app)
         self.clamp(len(files), self.VISIBLE)
         if self.move(key, len(files), self.VISIBLE):
             return True
         if key == "ENTER" and files:
             app.push(LogDetail(files[self.index]))
         elif key == "U" and files:
-            app.upload_now()
+            if self.kind == "all":
+                app.upload_now()
+            else:
+                upload_entry(app, files[self.index])
         elif key == "S":
             app.push(Uploads())
         else:
@@ -125,7 +175,7 @@ class Logs(Screen, ListMixin):
 
 class LogDetail(Details):
     def __init__(self, entry):
-        super().__init__("LOG")
+        super().__init__("AIRCRAFT LOG" if entry.get("aircraft") else "MESH LOG" if entry.get("mesh") else "LOG")
         self.entry = entry
         self.counts = None
 
@@ -175,6 +225,7 @@ class LogDetail(Details):
             rows.append(("", "Aircraft go to WDGWars and Wardrift only.", FAINT))
         elif heard:
             rows.append(("", "Mesh nodes go to WDGWars and Wardrift only.", FAINT))
+            rows.append(("", "WDGWars needs each node's own advertised position.", FAINT))
         else:
             rows.append(("", "Download it from Settings > Keys > Phone setup.", FAINT))
         return rows
@@ -192,14 +243,7 @@ class LogDetail(Details):
             else:
                 app.push(LogReport(self.entry))
         elif key == "U":
-            ready = accounts.ready(app.accounts())
-            marks = app.uploader.marks(self.entry["name"], app.accounts()).values()
-            if ready and self.entry["path"] == app.active_log():
-                app.toast("Still recording. It is sent after the wardrive stops.", AMBER)
-            elif ready and "waiting" not in marks and "rejected" not in marks:
-                app.toast("Nothing to send for this log", AMBER)
-            else:
-                app.upload_now(self.entry["name"])
+            upload_entry(app, self.entry)
         elif key == "D":
             if self.entry["path"] == app.active_log():
                 app.toast("Stop the wardrive before deleting its log", AMBER)

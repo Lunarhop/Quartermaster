@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.5.6~rc2
+
+- **CardputerZero test prerelease.** Stable stores and published 1.5.5 DIY images remain unchanged. Live reception and service processing still need device acceptance.
+- **Aircraft and mesh uploads are easier to find.** Logs can filter All, Wi-Fi/Bluetooth, Aircraft or Mesh. Aircraft, local Captures and LoRa screens link directly to the relevant saved wardrive logs. Local track/frame captures remain separate, with explanations when no uploadable logs exist. Upload actions name the required services when only a WiGLE key is configured.
+- **Companion recordings are preserved.** A new Wi-Fi recording reserves existing AIR/MESH basenames, preventing a same-timestamp recording from overwriting an older companion-only log. Stop and discard dialogs correctly account for aircraft and mesh records even without a Wi-Fi CSV.
+- **Upload receipts and retries.** Unconfirmed or malformed successful HTTP replies stay retryable. Invalid counts cannot advance a batch. Wardrift recognizes its current CSV and aircraft receipts, distinguishes credited aircraft from accepted records and confirmed mesh nodes from accepted telemetry reports, and preserves batch totals across retries. Explicit refusals remain visible and source files are retained.
+- **WDGWars processing status.** Queued imports retain their job ID and are checked on later upload passes without resending the file. Completion and parser failures are shown explicitly; a queued response no longer counts as finished processing.
+- **WDGWars aircraft format.** AIR logs use the signed aircraft API with each aircraft's own coordinates and saved observation time. Confirmed batches are saved before sending the next; partial or malformed receipts do not mark the whole file delivered. Earlier queued receipts resume their server job instead of submitting the file again.
+- **MeshCore path evidence.** Known relay paths remain preferred when later packets have an unknown hop count, including paths longer than seven hops.
+- **Aircraft track view.** A fitted north-up ground track replaces the receiver-centred rings, with a measured scale bar, first/latest positions, position age and receiver context. Missing-position intervals stay disconnected. True ground track controls the direction marker; no flight path is predicted. CardputerZero and both native Waveshare layouts retain scrollable position histories.
+
 ## 1.5.6~rc1
 
 - **CardputerZero test prerelease.** Stable stores and published 1.5.5 DIY images remain unchanged. Physical reception, normal device operation and live upload processing still need acceptance testing.

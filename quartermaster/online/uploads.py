@@ -1,11 +1,14 @@
 """Send finished logs to WiGLE, WDGWars and Wardrift, and remember what each site already has.
 
-Every file is sent over verified HTTPS: logs as plain WigleWifi CSV, aircraft as
-gzipped JSON, mesh nodes as JSON. A file counts as delivered to a site once that
-site accepts it or says it already has it. Anything else is kept and tried again
-later. Aircraft and mesh files go to WDGWars and Wardrift only.
+Every file is sent over verified HTTPS: logs as WigleWifi CSV, aircraft as signed
+records to WDGWars or gzipped JSON to Wardrift, and mesh nodes as JSON. A file counts
+as delivered once the site confirms its records or says it already has them.
+WDGWars queued jobs remain pending until processing finishes; subsequent passes
+check the job instead of resending it. Unconfirmed delivery is retried later.
+Aircraft and mesh files go to WDGWars and Wardrift only.
 """
 
+import base64
 import errno
 import fnmatch
 import json
@@ -31,6 +34,7 @@ ENDPOINTS = {"wigle": "https://api.wigle.net", "wdgwars": "https://wdgwars.pl", 
 SERVICES = tuple(ENDPOINTS)
 AIRCRAFT_SERVICES = ("wdgwars", "wardrift")
 WARDRIFT_MAX_BYTES = 10 * 1024 * 1024
+WDGWARS_AIRCRAFT_BATCH = 1000
 USER_AGENT = "Quartermaster/%s (CardputerZero)" % __version__
 # Wardrift's mesh route turns away anything that does not look like a browser.
 BROWSER_AGENT = ("Mozilla/5.0 (X11; Linux aarch64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 "
@@ -57,11 +61,12 @@ def log_paths(folder):
 
 class Outcome:
     """What a site did with a file. sent: confirmed mesh nodes, or confirmed Wardrift aircraft parts."""
-    __slots__ = ("state", "detail", "ref", "sent", "counts")
+    __slots__ = ("state", "detail", "ref", "sent", "counts", "job")
 
-    def __init__(self, state, detail="", ref="", sent=0, counts=None):
+    def __init__(self, state, detail="", ref="", sent=0, counts=None, job=None):
         self.state, self.detail, self.ref, self.sent = state, str(detail)[:160], str(ref)[:64], sent
         self.counts = counts
+        self.job = job
 
     def __repr__(self):
         return "Outcome(%r, %r, %r)" % (self.state, self.detail, self.ref)
@@ -204,7 +209,43 @@ def _wigle_test(accounts, base):
     return Outcome(RETRY, "WiGLE could not check the key (%d)" % status) if outcome.state == REJECTED else outcome
 
 
-def _wdgwars_upload(path, accounts, base, file_type="text/csv"):
+def _wdgwars_job(accounts, base, job):
+    """Check one queued job without resending its file or trusting a returned polling URL."""
+    if type(job) is not int or job <= 0:
+        return Outcome(RETRY, "The saved WDGWars job ID is invalid. Check the site before retrying", job=job)
+    response = _guarded(lambda: _request("GET", base + "/api/v2/upload-job/%d" % job,
+                                        {"X-API-Key": accounts["wdgwars_key"]}, timeout=30))
+    if isinstance(response, Outcome):
+        response.ref, response.job = str(job), job
+        return response
+    status, body = response
+    data = _json(body)
+    if status in (401, 403):
+        return Outcome(AUTH, "WDGWars did not accept the key; job %d is still pending" % job, job, job=job)
+    unknown = Outcome(RETRY, "WDGWars job %d is unconfirmed; will check again" % job, job, job=job)
+    if status != 200 or data.get("ok") is not True:
+        return unknown
+    if "job_id" in data and (type(data["job_id"]) is not int or data["job_id"] != job):
+        return unknown
+    state, result = data.get("status"), data.get("result")
+    if state == "failed":
+        reason = _reason(data) or (_reason(result) if isinstance(result, dict) else "") or "no reason given"
+        return Outcome(REJECTED, "WDGWars job %d failed: %s" % (job, reason), job)
+    if data.get("error"):
+        return unknown
+    if state in ("queued", "processing"):
+        return Outcome(RETRY, "WDGWars job %d is %s; will check again" % (job, state), job, job=job)
+    if state != "done" or not isinstance(result, dict):
+        return unknown
+    if result.get("ok") is False or result.get("success") is False or result.get("error"):
+        return Outcome(REJECTED, "WDGWars job %d failed: %s" % (job, _reason(result) or "no reason given"), job)
+    return Outcome(DONE, "WDGWars finished processing (job %d); check the site for imported records" % job,
+                   job, counts={"result": result})
+
+
+def _wdgwars_upload(path, accounts, base, file_type="text/csv", job=None):
+    if job is not None:
+        return _wdgwars_job(accounts, base, job)
     headers = {"X-API-Key": accounts["wdgwars_key"]}
     for route in ("/api/v2/upload-csv", "/api/upload-csv"):
         content_type, parts = _multipart(path, file_type)
@@ -217,7 +258,10 @@ def _wdgwars_upload(path, accounts, base, file_type="text/csv"):
         return Outcome(DUPLICATE, "WDGWars already had it")
     if status in (200, 201, 202) and data.get("ok") is True and not data.get("error"):
         job = data.get("job_id")
-        return Outcome(DONE, "WDGWars has it" + (" (job %s)" % job if job else ""), job or "")
+        if type(job) is int and job > 0:
+            return Outcome(RETRY, "WDGWars queued it (job %d); processing is pending" % job, job, job=job)
+        if status != 202 and "job_id" not in data:
+            return Outcome(DONE, "WDGWars has it")
     if status in (200, 201, 202):
         if data.get("ok") is not False and not data.get("error"):
             return Outcome(RETRY, "WDGWars answered without a valid receipt. Delivery is unconfirmed; will retry")
@@ -247,7 +291,13 @@ def _wardrift_receipt(data, kind):
         return Outcome(REJECTED, "Wardrift refused the file: %s" % (_reason(data) or "no reason given"))
     if data.get("duplicate") is True:
         return Outcome(DUPLICATE, "Wardrift already had it")
-    count = data.get("item_count")
+    if "item_count" not in data and kind == "aircraft":
+        credited = data.get("adsb_count")
+        if type(credited) is int and credited >= 0:
+            return Outcome(DONE, "Wardrift confirmed upload (%d aircraft credited)" % credited)
+    count = data.get("item_count", data.get("accepted") if kind == "signals" else None)
+    if "item_count" not in data and kind == "signals" and count is True:
+        return Outcome(DONE, "Wardrift accepted the upload")
     if type(count) is not int or count < 0:
         return Outcome(RETRY, "Wardrift answered without a valid receipt. Delivery is unconfirmed; will retry")
     if count == 0:
@@ -275,7 +325,7 @@ def _wardrift_upload(path, accounts, base):
     return _refused("Wardrift", status, data)
 
 
-def _wardrift_aircraft(path, accounts, base, sent=0, progress=None):
+def _wardrift_aircraft(path, accounts, base, sent=0, progress=None, counts=None):
     """Aircraft go to Wardrift as gzipped JSON with their times counted back from now, in parts of 5000 at most."""
     try:
         data = adsb.load(path)
@@ -283,8 +333,22 @@ def _wardrift_aircraft(path, accounts, base, sent=0, progress=None):
         return Outcome(REJECTED, "The aircraft file cannot be read")
     now = time.time()
     headers = {"X-API-Key": accounts["wardrift_key"], "Content-Type": "application/gzip"}
-    counted, duplicates, parts = 0, 0, 0
     confirmed = max(int(sent or 0), 0)
+    known = counts if isinstance(counts, dict) else {}
+    counted, counted_parts, duplicates = (known.get(field) for field in ("accepted", "parts", "duplicates"))
+    if any(type(value) is not int or value < 0 for value in (counted, counted_parts, duplicates)) or \
+            not duplicates <= counted_parts <= confirmed:
+        counted = counted_parts = duplicates = 0
+    credited, credited_parts = (known.get(field, 0) for field in ("credited", "credited_parts"))
+    if any(type(value) is not int or value < 0 for value in (credited, credited_parts)) or \
+            credited_parts > counted_parts - duplicates:
+        credited = credited_parts = 0
+    parts = 0
+
+    def totals():
+        return dict(accepted=counted, parts=counted_parts, duplicates=duplicates,
+                    credited=credited, credited_parts=credited_parts)
+
     for number, body in enumerate(adsb.batches(data, now), 1):
         if number <= confirmed:
             parts += 1
@@ -300,16 +364,21 @@ def _wardrift_aircraft(path, accounts, base, sent=0, progress=None):
             answer = _json(reply)
             receipt = _wardrift_receipt(answer, "aircraft") if status == 200 else _refused("Wardrift", status, answer)
         if receipt.state not in (DONE, DUPLICATE):
-            receipt.sent = parts
+            receipt.sent, receipt.counts = parts, totals()
             if parts:
                 receipt.detail = "Part %d not completed; earlier parts may be accepted. %s" % (parts + 1,
                                                                                            receipt.detail)
             return receipt
         parts += 1
+        counted_parts += 1
         duplicates += receipt.state == DUPLICATE
         if receipt.state == DONE:
-            counted += answer["item_count"]
-        paused = _checkpoint(progress, parts)
+            if "item_count" in answer:
+                counted += answer["item_count"]
+            else:
+                credited += answer["adsb_count"]
+                credited_parts += 1
+        paused = _checkpoint(progress, parts, totals())
         if paused is not None:
             return paused
     if not parts:
@@ -318,7 +387,15 @@ def _wardrift_aircraft(path, accounts, base, sent=0, progress=None):
                   if isinstance(item, dict) and isinstance(item.get("seen"), (int, float))), default=data["now"])
     if duplicates == parts:
         return Outcome(DUPLICATE, "Wardrift already had it")
-    detail = "Wardrift has it" + (" (%d aircraft)" % counted if counted else "")
+    detail = "Wardrift has it"
+    if counted_parts != parts:
+        detail += "; acceptance count unavailable"
+    elif credited_parts:
+        detail = "Wardrift confirmed upload (%d aircraft credited)" % credited
+        if counted:
+            detail += "; %d accepted in earlier parts" % counted
+    elif counted:
+        detail += " (%d aircraft)" % counted
     if now - newest > adsb.CREDIT_SECONDS:
         detail += ". Over 3 days old, so it earns no points"
     return Outcome(DONE, detail)
@@ -343,6 +420,102 @@ def _count(data, key):
 
 def _reasons(found):
     return ", ".join("%s %d" % (reason, count) for reason, count in sorted(found.items(), key=lambda i: -i[1])[:3])
+
+
+def _wdgwars_aircraft(path, accounts, base, sent=0, counts=None, progress=None, job=None):
+    """Send aircraft through WDGWars' signed aircraft API, retaining receipts before the next batch."""
+    # A file queued by an earlier release already belongs to that server job.
+    if job is not None and not (isinstance(counts, dict) and "pending" in counts):
+        return _wdgwars_job(accounts, base, job)
+    try:
+        data = adsb.load(path)
+    except (OSError, EOFError, ValueError, zlib.error):
+        return Outcome(REJECTED, "The aircraft file cannot be read")
+    records = adsb.wdgwars_records(data)
+    if not records:
+        return Outcome(NOTHING, "No aircraft has its own valid position and capture time for WDGWars")
+    taken = min(max(int(sent or 0), 0), len(records))
+    fields = ("new", "seen", "unconfirmed")
+    known = counts if isinstance(counts, dict) else {}
+    if any(type(known.get(field)) is not int or known[field] < 0 for field in fields):
+        known = dict(new=0, seen=0, unconfirmed=taken)
+    new, seen, unconfirmed = (known[field] for field in fields)
+    pending = known.get("pending", 0)
+    key = accounts["wdgwars_key"]
+    headers = {"X-API-Key": key, "Content-Type": "application/json"}
+
+    def totals():
+        return dict(new=new, seen=seen, unconfirmed=unconfirmed, pending=pending)
+
+    def partial(outcome):
+        outcome.sent, outcome.counts = taken, totals()
+        return outcome
+
+    if job is not None and (type(pending) is not int or not 1 <= pending <= WDGWARS_AIRCRAFT_BATCH or
+                            pending > len(records) - taken):
+        return partial(Outcome(RETRY, "The saved WDGWars aircraft batch is invalid; check the site before retrying",
+                               job=job))
+
+    while taken < len(records):
+        part = records[taken:taken + (pending or WDGWARS_AIRCRAFT_BATCH)]
+        if job is not None:
+            outcome = _wdgwars_job(accounts, base, job)
+            if outcome.state != DONE:
+                return partial(outcome)
+            status, answer = 200, outcome.counts["result"]
+        else:
+            import hashlib
+            import hmac
+            nonce = secrets.token_hex(8)
+            encoded = base64.b64encode(json.dumps({"aircraft": part}, separators=(",", ":")).encode()).decode("ascii")
+            sig = hmac.new(key.encode(), (nonce + encoded).encode("ascii"), hashlib.sha256).hexdigest()
+            body = json.dumps({"data": encoded, "nonce": nonce, "sig": sig}).encode()
+            response = _guarded(lambda: _request("POST", base + "/api/upload", headers, [body], timeout=180))
+            if isinstance(response, Outcome):
+                return partial(response)
+            status, reply = response
+            answer = _json(reply)
+            if status == 202 and answer.get("ok") is True and not answer.get("error"):
+                queued = answer.get("job_id")
+                if type(queued) is int and queued > 0:
+                    pending = len(part)
+                    return partial(Outcome(RETRY, "WDGWars queued an aircraft batch (job %d)" % queued,
+                                           queued, job=queued))
+        if status in (201, 202) and answer.get("ok") is not False and not answer.get("error"):
+            return partial(Outcome(RETRY, "WDGWars answered without a valid aircraft receipt. "
+                                   "Delivery is unconfirmed; will retry"))
+        if status != 200:
+            return partial(_refused("WDGWars", status, answer))
+        if answer.get("ok") is False or answer.get("error"):
+            return partial(Outcome(REJECTED, "WDGWars refused the aircraft: %s" %
+                                   (_reason(answer) or "no reason given")))
+        values = [answer.get(field) for field in ("aircraft_imported", "aircraft_already_seen")]
+        present = [value for field, value in zip(("aircraft_imported", "aircraft_already_seen"), values)
+                   if field in answer]
+        if not present or any(type(value) is not int or not 0 <= value <= len(part) for value in present) or \
+                sum(present) > len(part):
+            return partial(Outcome(RETRY, "WDGWars answered without a valid aircraft receipt. "
+                                   "Delivery is unconfirmed; will retry", job=job))
+        imported, already = (value or 0 for value in values)
+        if imported + already == 0:
+            return partial(Outcome(REJECTED, "WDGWars reported no imported or already-seen aircraft; check the site"))
+        new, seen = new + imported, seen + already
+        unconfirmed += len(part) - imported - already
+        taken += len(part)
+        pending, job = 0, None
+        paused = _checkpoint(progress, taken, totals())
+        if paused is not None:
+            return paused
+    if not new and not unconfirmed:
+        return Outcome(DUPLICATE, "WDGWars already had the %d aircraft" % seen)
+    detail = "WDGWars confirmed %d new, %d already-seen aircraft" % (new, seen)
+    if unconfirmed:
+        detail += "; %d not confirmed" % unconfirmed
+    skipped = len(data["aircraft"]) - len(records)
+    if skipped:
+        detail += "; %d lacked position/time" % skipped
+    return Outcome(REJECTED if unconfirmed else DONE, detail, sent=taken if unconfirmed else 0,
+                   counts=totals() if unconfirmed else None)
 
 
 def _wdgwars_mesh(path, accounts, base, sent=0, counts=None, progress=None):
@@ -385,10 +558,18 @@ def _wdgwars_mesh(path, accounts, base, sent=0, counts=None, progress=None):
             return partial(_refused("WDGWars", status, answer))
         if answer.get("ok") is False or answer.get("error"):
             return partial(Outcome(REJECTED, "WDGWars refused the nodes: %s" % (_reason(answer) or "no reason given")))
-        received = [_count(answer, "meshcore_" + name) for name in ("imported", "already_seen", "merged", "rejected")]
+        receipt_fields = ["meshcore_" + name for name in ("imported", "already_seen", "merged", "rejected")]
+        received = [_count(answer, name) for name in receipt_fields]
         note = " ".join(str(answer.get(field) or "") for field in ("info", "message", "note")).lower()
+        # A transport-success page without a usable receipt must not settle the file as refused.
+        present = [answer[name] for name in receipt_fields if name in answer]
+        duplicate = "already uploaded recently" in note or "no new processing" in note
+        if any(type(value) is not int or not 0 <= value <= len(part) for value in present) or \
+                not present and not duplicate:
+            return partial(Outcome(RETRY, "WDGWars answered without a valid mesh receipt. "
+                                          "Delivery is unconfirmed; will retry"))
         if not any(received):
-            if "already uploaded recently" in note or "no new processing" in note:
+            if duplicate:
                 skipped += len(part)
             else:
                 return partial(Outcome(REJECTED, "WDGWars answered but took none of the %d nodes" % len(part)))
@@ -444,7 +625,7 @@ class Reporter:
         return value
 
 
-def _wardrift_mesh(path, accounts, base, reporter, sent=0, progress=None):
+def _wardrift_mesh(path, accounts, base, reporter, sent=0, progress=None, counts=None):
     """Mesh nodes go to Wardrift as JSON, 100 at a time. Each request is taken only when its receipt names it.
     The first `sent` nodes were confirmed on an earlier try and are not sent again."""
     try:
@@ -457,13 +638,24 @@ def _wardrift_mesh(path, accounts, base, reporter, sent=0, progress=None):
         return Outcome(NOTHING, "Nothing to send. No node had what Wardrift needs")
     headers = {"X-API-Key": accounts["wardrift_key"], "Content-Type": "application/json"}
     taken = min(max(int(sent or 0), 0), len(nodes))
-    receipt = ""
+    known = counts if isinstance(counts, dict) else {}
+    accepted, counted = known.get("accepted"), known.get("counted")
+    if type(accepted) is not int or type(counted) is not int or not 0 <= accepted <= counted <= taken:
+        accepted = counted = 0
+    receipt = known.get("receipt") if isinstance(known.get("receipt"), str) else ""
+
+    def totals():
+        return dict(accepted=accepted, counted=counted, receipt=receipt)
+
+    def partial(outcome):
+        outcome.sent, outcome.counts = taken, totals()
+        return outcome
+
     for body, batch, count in mesh.wardrift_bodies(nodes[taken:], now, reporter.id(), reporter.next):
         response = _guarded(lambda: _request("POST", base + "/v1/ingest/mesh", headers, [body], timeout=90,
                                             agent=BROWSER_AGENT))
         if isinstance(response, Outcome):
-            response.sent = taken
-            return response
+            return partial(response)
         status, reply = response
         answer = _json(reply)
         outcome = None
@@ -473,32 +665,41 @@ def _wardrift_mesh(path, accounts, base, reporter, sent=0, progress=None):
             outcome = Outcome(RETRY, "Wardrift is blocking the upload. Will try again")
         elif status == 403:
             reason = _reason(answer)
-            outcome = Outcome(REJECTED, "Wardrift takes mesh nodes only from a node key"
-                              if "node" in reason.lower() or "mesh" in reason.lower() else
-                              "Wardrift refused the nodes (403)%s" % (": " + reason if reason else ""))
+            outcome = Outcome(REJECTED, "Wardrift refused the mesh upload (403)%s" %
+                              (": " + reason if reason else ""))
         elif not 200 <= status < 300:
             outcome = _refused("Wardrift", status, answer)
-        elif answer.get("ok") is not True or answer.get("batch_id") != batch or not answer.get("receipt_id"):
+        elif answer.get("ok") is False or answer.get("error"):
             reason = _reason(answer)
-            outcome = Outcome(REJECTED, "Wardrift did not confirm the nodes%s" % (": " + reason if reason else ""))
+            outcome = Outcome(REJECTED, "Wardrift refused the nodes%s" % (": " + reason if reason else ""))
+        elif answer.get("ok") is not True or answer.get("batch_id") != batch or \
+                not isinstance(answer.get("receipt_id"), str) or not answer["receipt_id"].strip():
+            outcome = Outcome(RETRY, "Wardrift answered without a valid mesh receipt. "
+                                     "Delivery is unconfirmed; will retry")
+        elif "reports_accepted" in answer and (type(answer["reports_accepted"]) is not int or
+                                               not 0 <= answer["reports_accepted"] <= count):
+            outcome = Outcome(RETRY, "Wardrift answered with an invalid mesh count. "
+                                     "Delivery is unconfirmed; will retry")
         if outcome is not None:
-            outcome.sent = taken
-            return outcome
+            return partial(outcome)
         taken += count
         receipt = str(answer["receipt_id"])
-        paused = _checkpoint(progress, taken)
+        if "reports_accepted" in answer:
+            accepted += answer["reports_accepted"]
+            counted += count
+        paused = _checkpoint(progress, taken, totals())
         if paused is not None:
             return paused
-    return Outcome(DONE, "Wardrift has it (%d nodes)" % taken, receipt)
+    detail = "Wardrift confirmed %d nodes; " % taken
+    detail += "%d reports accepted" % accepted if counted == taken else "acceptance count unavailable"
+    return Outcome(DONE, detail, receipt)
 
 
 _UPLOAD = {"wigle": _wigle_upload, "wdgwars": _wdgwars_upload, "wardrift": _wardrift_upload}
 _TEST = {"wigle": _wigle_test, "wdgwars": _wdgwars_test, "wardrift": _wardrift_test}
-_AIRCRAFT = {"wdgwars": lambda path, accounts, base: _wdgwars_upload(path, accounts, base, "application/gzip"),
-             "wardrift": _wardrift_aircraft}
 
 
-def upload(service, path, accounts, endpoints=None, reporter=None, sent=0, progress=None, counts=None):
+def upload(service, path, accounts, endpoints=None, reporter=None, sent=0, progress=None, counts=None, job=None):
     path = Path(path)
     if service not in sites(path.name):
         return Outcome(REJECTED, "Not for %s" % keys.SERVICE_NAMES[service])
@@ -506,10 +707,15 @@ def upload(service, path, accounts, endpoints=None, reporter=None, sent=0, progr
     if mesh.is_mesh(path):
         if service == "wdgwars":
             return _guarded(lambda: _wdgwars_mesh(path, accounts, base, sent, counts, progress))
-        return _guarded(lambda: _wardrift_mesh(path, accounts, base, reporter or Reporter({}), sent, progress))
+        return _guarded(lambda: _wardrift_mesh(path, accounts, base, reporter or Reporter({}), sent, progress, counts))
     if adsb.is_aircraft(path) and service == "wardrift":
-        return _guarded(lambda: _wardrift_aircraft(path, accounts, base, sent, progress))
-    send = _AIRCRAFT[service] if adsb.is_aircraft(path) else _UPLOAD[service]
+        return _guarded(lambda: _wardrift_aircraft(path, accounts, base, sent, progress, counts))
+    if adsb.is_aircraft(path) and service == "wdgwars":
+        return _guarded(lambda: _wdgwars_aircraft(path, accounts, base, sent, counts, progress, job))
+    if service == "wdgwars":
+        content_type = "application/gzip" if adsb.is_aircraft(path) else "text/csv"
+        return _guarded(lambda: _wdgwars_upload(path, accounts, base, content_type, job))
+    send = _UPLOAD[service]
     return _guarded(lambda: send(path, accounts, base))
 
 
@@ -533,6 +739,18 @@ class Ledger:
             data = {}
         self.data = data if isinstance(data, dict) else {}
         self.unsaved = False
+        # Older versions settled a queued 202 response immediately. Only this exact old receipt identifies
+        # a server job; synchronous receipts and unrelated references must keep their existing meaning.
+        for services in self.data.values():
+            entry = services.get("wdgwars") if isinstance(services, dict) else None
+            if not isinstance(entry, dict) or entry.get("state") != DONE:
+                continue
+            match = re.fullmatch(r"WDGWars has it \(job ([1-9][0-9]*)\)", str(entry.get("detail", "")))
+            if match is None or entry.get("ref") != match.group(1):
+                continue
+            entry.update(state=RETRY, job=int(match.group(1)),
+                         detail="WDGWars queued it (job %s); processing is pending" % match.group(1))
+            self.unsaved = True
 
     def entry(self, name, service):
         with self.lock:
@@ -550,7 +768,11 @@ class Ledger:
             entry = self.data.setdefault(name, {}).setdefault(service, {})
             entry.update(state=outcome.state, detail=outcome.detail, ref=outcome.ref, time=int(now),
                          tries=int(entry.get("tries", 0)) + 1)
-            if getattr(outcome, "sent", 0) and outcome.state != DONE:
+            if outcome.job is not None and outcome.state not in SETTLED:
+                entry["job"] = outcome.job
+            else:
+                entry.pop("job", None)
+            if (getattr(outcome, "sent", 0) or outcome.job is not None) and outcome.state != DONE:
                 entry["sent"] = outcome.sent
                 if outcome.counts is not None:
                     entry["counts"] = outcome.counts
@@ -736,15 +958,16 @@ class Uploader:
                             return retry
                         self.current = (path.name, service)
                         extra = {}
-                        if mesh.is_mesh(path) or adsb.is_aircraft(path) and service == "wardrift":
-                            entry = self.ledger.entry(path.name, service)
-                            extra = {"sent": entry.get("sent", 0),
+                        entry = self.ledger.entry(path.name, service)
+                        if service == "wdgwars" and not mesh.is_mesh(path) and "job" in entry:
+                            extra["job"] = entry["job"]
+                        if mesh.is_mesh(path) or adsb.is_aircraft(path):
+                            extra.update({"sent": entry.get("sent", 0),
                                      "progress": lambda outcome: path.exists() and
-                                     self.ledger.record(path.name, service, outcome, self.clock())}
+                                     self.ledger.record(path.name, service, outcome, self.clock())})
                             if mesh.is_mesh(path) and service == "wardrift":
                                 extra["reporter"] = self.reporter
-                            elif mesh.is_mesh(path):
-                                extra["counts"] = entry.get("counts")
+                            extra["counts"] = entry.get("counts")
                         outcome = self.sender(service, path, accounts, self.endpoints, **extra)
                         if self.ledger.unsaved:
                             self.last[service] = (outcome.state, outcome.detail, self.clock())

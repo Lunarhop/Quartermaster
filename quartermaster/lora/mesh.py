@@ -111,7 +111,8 @@ def _iso(epoch):
 
 def _hops(point):
     """How direct a sighting is: its hops, with an unknown count after every known one."""
-    return 8 if point[2] is None else point[2]
+    # MeshCore adverts can carry paths longer than Meshtastic's seven hops.
+    return math.inf if point[2] is None else point[2]
 
 
 def _stronger(point, other):

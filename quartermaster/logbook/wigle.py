@@ -11,6 +11,7 @@ import errno
 import io
 import os
 from pathlib import Path
+import re
 import time
 
 from quartermaster import APP_NAME, __version__
@@ -27,6 +28,7 @@ JOURNAL_GLOB = ".quartermaster_*.wigle.csv.part"
 SYNC_SECONDS = 5.0
 DEVICE_TREE_MODEL = Path("/proc/device-tree/model")
 DISPLAY_SIZES = {"cardputer": "320x170", "st7735-128": "128x128", "st7789-240": "240x240", "r36max": "720x720"}
+_COMPANION = re.compile(r"(\.?)quartermaster_(\d{8}-\d{6})(-\d+)?\.(?:aircraft|mesh)\.json\.(gz|part)")
 
 
 def pre_header(os_version="", *, display_profile="cardputer"):
@@ -95,6 +97,30 @@ def new_log_path(directory, epoch, taken=()):
         if not path.exists() and path.name not in taken and not journal_path(path).exists():
             return path
         serial += 1
+
+
+def companion_log_names(directory):
+    """Reserve earlier AIR/MESH recording basenames before this drive starts its own journals.
+
+    A previous companion-only recording has no Wi-Fi CSV to reserve its name. A new CSV with that basename
+    would make its companion writer overwrite the earlier recording. Keep only one basename per recording;
+    no log contents are read. Directory errors propagate to the normal start-up storage warning.
+    """
+    names = set()
+    with os.scandir(directory) as entries:
+        for entry in entries:
+            match = _COMPANION.fullmatch(entry.name)
+            if match is None:
+                continue
+            hidden, stamp, serial, suffix = match.groups()
+            if bool(hidden) != (suffix == "part"):
+                continue
+            try:
+                time.strptime(stamp, "%Y%m%d-%H%M%S")
+            except ValueError:
+                continue
+            names.add("quartermaster_%s%s.wigle.csv" % (stamp, serial or ""))
+    return names
 
 
 def journal_path(path):

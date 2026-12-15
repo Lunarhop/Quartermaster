@@ -477,7 +477,7 @@ class App:
             return "%s %s." % (stops, failed)
         if self.wardriving and self.drive.waiting:
             return "%s No GPS fix yet, so nothing is logged." % stops
-        if self.wardriving and self.drive.log_path is None and not self.lora_drive_heard():
+        if self.wardriving and self.drive.log_path is None and not any(self.companions_heard()):
             return "%s Nothing has been logged yet." % stops
         return saved
 
@@ -1080,6 +1080,13 @@ class App:
             return 0
         return getattr(drive.mesh, "count", 0) or 0
 
+    def companions_heard(self):
+        """Aircraft and mesh records a running drive can save even without a Wi-Fi CSV."""
+        if not self.wardriving:
+            return 0, 0
+        return tuple(getattr(getattr(self.drive, side, None), "count", 0) or 0
+                     for side in ("aircraft", "mesh"))
+
     def start_wardrive(self, ask=True, lora_only=False):
         """lora_only: a LoRa wardrive, which logs mesh nodes with the LoRa cap and starts no other radio."""
         if self.node_mode_on():
@@ -1181,9 +1188,15 @@ class App:
         if not self.wardriving:
             return
         found = self.drive.tracker.summary()
-        lost = screens.plural(found["wifi"], "network")
+        aircraft, mesh_nodes = self.companions_heard()
+        parts = [screens.plural(found["wifi"], "network")] if found["wifi"] or not (aircraft or mesh_nodes) else []
         if found["ble"]:
-            lost += " and %s" % screens.plural(found["ble"], "Bluetooth device")
+            parts.append(screens.plural(found["ble"], "Bluetooth device"))
+        if aircraft:
+            parts.append("{:,} aircraft".format(aircraft))
+        if mesh_nodes:
+            parts.append(screens.plural(mesh_nodes, "mesh node"))
+        lost = " and ".join(parts)
         if getattr(self.drive, "lora_only", False):
             lost = screens.plural(self.lora_drive_heard(), "mesh node")
         if self.sent_early(path.name for path in self.drive.log_paths):

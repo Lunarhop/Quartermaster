@@ -60,7 +60,7 @@ DIY = ("menu", "wardrive", "actions", "stop", "stop-no-save", "alert", "hardware
        "stats-wigle", "stats-wdgwars", "stats-wardrift", "keys", "phone-setup", "home-wifi", "keyboard", "aircraft",
        "aircraft-detail", "aircraft-route", "recon", "about", "node-menu", "biscuit", "biscuit-node", "jcmk",
        "jcmk-pairing", "jcmk-node", "nodes", "node-detail", "flashing", "flashed", "pairing",
-       "settings-monitor", "performance", "diagnostics")
+       "settings-monitor", "performance", "diagnostics", "logs-aircraft", "logs-mesh-filter")
 NODE_SECONDS = 754
 # What the three sites answer for the pictures of the Stats screens, and how much each main number grew in a week.
 SITES = {
@@ -108,16 +108,26 @@ class Aircraft:
     count = 23
 
     def __init__(self, *args, **kwargs):
-        pass
+        self.log = kwargs["log"]
+        self.epoch = NOW
 
     def start(self, epoch):
-        pass
+        self.epoch = epoch
 
     def stop(self):
         pass
 
     def finish(self):
-        return None
+        log = self.log()
+        if log is None:
+            return None
+        sky = adsb.Sky()
+        sky.update({"aircraft": [plane("%06x" % (0xa00000 + i), FIX["latitude"] + i * 0.01,
+                                             FIX["longitude"] + i * 0.01, flight="QTM%03d" % i,
+                                             alt_baro=7100, gs=262, track=109) for i in range(self.count)]}, self.epoch)
+        target = adsb.file_for(log)
+        adsb.write(target, sky, self.epoch)
+        return target
 
     def status(self):
         return {"state": adsb.RUNNING, "aircraft": self.count, "detail": adsb.WORDS[adsb.RUNNING]}
@@ -565,7 +575,9 @@ def diy(root):
         shot("recon")
         app.stop_recon()
         plug_in_stick(app)
+        fly(app, home, shot)
         sky(app, home, shot)
+        listen(app, home, shot)
         app.home()
         app.push(screens.About())
         shot("about")
@@ -867,6 +879,8 @@ def sky(app, root, shot):
     viewer.step()
     press(app, "S", "L")
     shot("aircraft-captures")
+    press(app, "U")
+    shot("logs-aircraft")
     app.home()
     fake.close()
 
@@ -922,6 +936,8 @@ def listen(app, root, shot):
     shot("logs-mesh")
     press(app, "ENTER")
     shot("log-detail-mesh")
+    app.push(screens.Logs("mesh"))
+    shot("logs-mesh-filter")
 
 
 def performance_screens(app, shot):

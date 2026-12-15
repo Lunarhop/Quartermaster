@@ -434,6 +434,49 @@ def rebased(data, now):
     return out
 
 
+def wdgwars_records(data):
+    """WDGWars' signed aircraft payload, using each aircraft's own saved position and observation time.
+
+    WatchDogsGo's uploader sends a date string as first_seen. Our dump1090 file stores the position's age,
+    not the first-ever sighting, so reconstruct that saved observation time; never date it at upload time.
+    Missing optional altitude, speed and heading use the official client's zero defaults. No position or
+    observation time is inferred from the receiver, and the original dump1090 document is left intact.
+    """
+    epoch = _number(data.get("now"))
+    if epoch is None:
+        return []
+    out, taken = [], set()
+    for item in data.get("aircraft") or ():
+        if not isinstance(item, dict):
+            continue
+        code = item.get("hex")
+        if not isinstance(code, str):
+            continue
+        code = code.lower()
+        if not _HEX.fullmatch(code) or code in taken:
+            continue
+        lat, lon = _number(item.get("lat")), _number(item.get("lon"))
+        if lat is None or lon is None or not (-90 <= lat <= 90 and -180 <= lon <= 180) or \
+                abs(lat) < 1e-6 and abs(lon) < 1e-6:
+            continue
+        age = _number(item.get("seen_pos") if "seen_pos" in item else item.get("seen"))
+        if age is None or age < 0:
+            continue
+        when = epoch - age
+        if not wigle.MIN_EPOCH <= when <= 253402300799:  # Last second representable as a four-digit year.
+            continue
+        try:
+            stamp = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(when))
+        except (OverflowError, OSError, ValueError):
+            continue
+        out.append({"icao": code, "callsign": _text(item.get("flight"), 8), "lat": lat, "lon": lon,
+                    "alt_ft": int(_number(item.get("alt_baro")) or 0),
+                    "speed_kt": int(_number(item.get("gs")) or 0),
+                    "heading": int(_number(item.get("track")) or 0), "first_seen": stamp, "type": "ADSB"})
+        taken.add(code)
+    return out
+
+
 def batches(data, now, size=None):
     """Wardrift's bodies for a file: gzipped {"now", "aircraft"} with at most WARDRIFT_BATCH aircraft each."""
     planes, size = rebased(data, now), size or WARDRIFT_BATCH

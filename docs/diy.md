@@ -310,11 +310,11 @@ These pictures show the main DIY screens on both HATs. The 1.44inch HAT is on th
 | --- | --- |
 | <img src="screens/diy/128/aircraft-detail.png" width="256" alt="Aircraft QTM412 on the 1.44inch HAT: its ICAO code, callsign, squawk, category and heights, one per line"> | <img src="screens/diy/240/aircraft-detail.png" width="240" alt="Aircraft QTM412 on the 1.3inch HAT: its ICAO code, callsign, squawk, category, heights, speed, heading, position and more, one per line"> |
 
-**The route of an aircraft.** This is the track of QTM412 on a small map. You are the cross in the middle, north is up, and the rings are 10 and 20 km from you. Move the joystick down for the positions heard, and press **K2** to go back.
+**The track of an aircraft.** These development screenshots show a north-up diagram fitted to QTM412's received positions, with a scale bar and first/latest markers. Your GPS position is shown when inside the view. Move the joystick down for the positions heard, and press **K2** to go back. Published 1.5.5 images retain their earlier route view.
 
 | Waveshare 1.44inch LCD HAT | Waveshare 1.3inch LCD HAT |
 | --- | --- |
-| <img src="screens/diy/128/aircraft-route.png" width="256" alt="The route of QTM412 on the 1.44inch HAT: its track on a small map, with you as the cross in the middle and rings at 10 and 20 km"> | <img src="screens/diy/240/aircraft-route.png" width="240" alt="The route of QTM412 on the 1.3inch HAT: its track on a small map, with you as the cross in the middle and rings at 10 and 20 km"> |
+| <img src="screens/diy/128/aircraft-route.png" width="256" alt="The route of QTM412 on the 1.44inch HAT: its received ground track with a north arrow, scale bar and first/latest markers"> | <img src="screens/diy/240/aircraft-route.png" width="240" alt="The route of QTM412 on the 1.3inch HAT: its received ground track with a north arrow, scale bar and first/latest markers"> |
 
 **Recon.** Recon is running and has flagged four devices: a Flock camera, an Axon body camera, a Ring camera and an AirTag. Recon has no small layout, so you see the left part of the CardputerZero screen. Hold **K3** and choose **Pan details** to look across it.
 
@@ -322,11 +322,11 @@ These pictures show the main DIY screens on both HATs. The 1.44inch HAT is on th
 | --- | --- |
 | <img src="screens/diy/128/recon.png" width="256" alt="Recon on the 1.44inch HAT in the CardputerZero layout: four flagged devices, a Flock camera, an Axon body camera, a Ring camera and an AirTag"> | <img src="screens/diy/240/recon.png" width="240" alt="Recon on the 1.3inch HAT in the CardputerZero layout: four flagged devices, a Flock camera, an Axon body camera, a Ring camera and an AirTag"> |
 
-**About.** Published DIY packages remain at 1.5.5; these development screenshots do not represent a new image release. This branch shows the development version, 1.5.6~rc1, and **Raspberry Pi DIY**, which tells you that this is the DIY version. On a CardputerZero, this screen says "for the CardputerZero" instead. **K3** offers **Tips**, with a few tips on the controls, wardrives, uploads, Stats and Recon. About is the last setting: open **Settings**, move the joystick up once to go round to it, and press **OK**.
+**About.** Published DIY packages remain at 1.5.5; these development screenshots do not represent a new image release. This branch shows the development version, 1.5.6~rc2, and **Raspberry Pi DIY**, which tells you that this is the DIY version. On a CardputerZero, this screen says "for the CardputerZero" instead. **K3** offers **Tips**, with a few tips on the controls, wardrives, uploads, Stats and Recon. About is the last setting: open **Settings**, move the joystick up once to go round to it, and press **OK**.
 
 | Waveshare 1.44inch LCD HAT | Waveshare 1.3inch LCD HAT |
 | --- | --- |
-| <img src="screens/diy/128/about.png" width="256" alt="The About screen on the 1.44inch HAT: Quartermaster 1.5.6~rc1, Raspberry Pi DIY, Valleytech Solutions and GPL-3.0"> | <img src="screens/diy/240/about.png" width="240" alt="The About screen on the 1.3inch HAT: Quartermaster 1.5.6~rc1, Raspberry Pi DIY, Valleytech Solutions and GPL-3.0"> |
+| <img src="screens/diy/128/about.png" width="256" alt="The About screen on the 1.44inch HAT: Quartermaster 1.5.6~rc2, Raspberry Pi DIY, Valleytech Solutions and GPL-3.0"> | <img src="screens/diy/240/about.png" width="240" alt="The About screen on the 1.3inch HAT: Quartermaster 1.5.6~rc2, Raspberry Pi DIY, Valleytech Solutions and GPL-3.0"> |
 
 ## Using Quartermaster on the HAT
 
@@ -443,7 +443,7 @@ The aircraft viewer is new in 1.2.9. With an RTL-SDR stick, it shows the aircraf
 The list shows the aircraft heard, nearest first, by callsign or by ICAO code. Under the list are the height and speed of the aircraft you are on, how far away it is and in which direction, and how long ago it was last heard. Move up or down to choose an aircraft.
 
 - **OK** shows the details of that aircraft, one item per line. Move up or down to read it all.
-- **OK** again shows its route on a small map. You are the cross in the middle, north is up, and the rings show the distance. Move down for the positions heard, newest first, and up again for the map.
+- **OK** again shows its received track. In this development build, the north-up diagram fits the track and shows a scale bar and first/latest-position markers. Move down for the positions heard, newest first, and up again for the track. Published 1.5.5 images retain their earlier route view.
 - **K3** on the list offers **Save capture** (or **End capture** while one runs), **Sort**, which switches between nearest first and latest first, and **Captures**, the captures you saved. A capture is kept in `~/quartermaster/aircraft`. In **Captures**, **K3** offers **Delete**.
 - **K2** goes back one step. Leaving the list closes the viewer, and a capture that still runs is saved.
 

@@ -200,8 +200,8 @@ def test_an_empty_list_offers_only_the_keys_that_do_something(tmp_path):
     lists = (screens.Logs(), screens.IgnoreList(), recon_screens.MyAlerts(), recon_screens.SkipList(),
              sky_screens.Captures(Viewer()))
     assert [screen.hints(app) for screen in lists] == [
-        [("S", "Sites"), ("Esc", "Back")], [("A", "Add"), ("Esc", "Back")], [("A", "Add"), ("Esc", "Back")],
-        [("Esc", "Back")], [("Esc", "Back")]]
+        [("Tab", "Type"), ("S", "Sites"), ("Esc", "Back")], [("A", "Add"), ("Esc", "Back")],
+        [("A", "Add"), ("Esc", "Back")], [("Esc", "Back")], [("U", "Upload logs"), ("Esc", "Back")]]
     press(app, "W", "A")
     assert isinstance(app.screen, recon_screens.DriveAlerts)
     assert app.screen.hints(app) == [("Q", "Quiet 10 min"), ("Esc", "Back")]
@@ -216,9 +216,9 @@ def test_an_empty_list_offers_only_the_keys_that_do_something(tmp_path):
     Viewer.folder.mkdir()
     (Viewer.folder / "quartermaster_20261118-110640.track.csv").write_text("time\n")
     assert [screen.hints(app) for screen in lists] == [
-        [("OK", "Details"), ("U", "Upload now"), ("S", "Sites"), ("F/X", "Move"), ("Esc", "Back")],
+        [("OK", "Details"), ("U", "Upload now"), ("Tab", "Type"), ("S", "Sites"), ("Esc", "Back")],
         [("A", "Add"), ("D", "Remove"), ("Esc", "Back")], [("A", "Add"), ("D", "Remove"), ("Esc", "Back")],
-        [("D", "Remove"), ("Esc", "Back")], [("D", "Delete"), ("F/X", "Move"), ("Esc", "Back")]]
+        [("D", "Remove"), ("Esc", "Back")], [("U", "Upload logs"), ("D", "Delete"), ("F/X", "Move"), ("Esc", "Back")]]
 
 
 def test_recon_offers_details_only_once_it_lists_a_device(tmp_path, drawn):

@@ -51,7 +51,7 @@ def test_success_indicator_must_be_explicit(tmp_path, monkeypatch, service, fiel
     ("wigle", 200, {"success": False, "message": "invalid file"}, uploads.REJECTED, ""),
     ("wigle", 200, {"success": True, "error": "invalid file"}, uploads.REJECTED, ""),
     ("wdgwars", 200, {"ok": True}, uploads.DONE, ""),
-    ("wdgwars", 202, {"ok": True, "job_id": 77}, uploads.DONE, "77"),
+    ("wdgwars", 202, {"ok": True, "job_id": 77}, uploads.RETRY, "77"),
     ("wdgwars", 409, {"error": "duplicate_upload"}, uploads.DUPLICATE, ""),
     ("wdgwars", 200, {"ok": False}, uploads.REJECTED, ""),
     ("wdgwars", 202, {"ok": True, "error": "invalid file"}, uploads.REJECTED, ""),
@@ -203,7 +203,7 @@ def test_aircraft_receipts_resume_on_both_services_without_resending_confirmed_p
         name = headers.get("X-File-Name", "wdgwars")
         requests.append(name)
         if "wdgwars" in url:
-            return 202, b'{"ok":true,"job_id":77}'
+            return 200, b'{"ok":true,"aircraft_imported":5}'
         if "part2" in name and failure is not None and not failed[0]:
             failed[0] = True
             if isinstance(failure, Exception):
