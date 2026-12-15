@@ -291,7 +291,11 @@ def test_stop_kills_descendants_even_when_group_leader_has_exited(tmp_path):
         until = time.monotonic() + 1
         while time.monotonic() < until:
             state = Path('/proc') / str(pid) / 'stat'
-            if not state.exists() or state.read_text().split()[2] == 'Z':
+            try:
+                status = state.read_text().split()[2]
+            except (FileNotFoundError, ProcessLookupError):
+                break  # The child can be reaped between looking it up and reading its state.
+            if status == 'Z':
                 break
             time.sleep(.01)
         else:
