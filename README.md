@@ -45,6 +45,8 @@ Plug in your radios and a GPS, press one key, and drive. Quartermaster finds you
 
 ## Which Quartermaster do I need?
 
+This page is for Quartermaster 1.5.6~rc1.
+
 Quartermaster runs on the M5Stack CardputerZero and on a Raspberry Pi with a Waveshare LCD HAT, a small screen with a joystick and three buttons. Find your device in the table below, or see the [experimental R36MAX port](#on-an-r36max-with-rocknix) for ROCKNIX.
 
 Each platform has its own release, so version numbers can differ. This branch contains the **Quartermaster 1.5.6~rc1 CardputerZero test prerelease**. Published CardputerZero store packages and both Waveshare DIY downloads remain at **1.5.5**. The stable CardputerZero release keeps the **Latest** badge. The [test package](https://github.com/valleytechsolutions/Quartermaster/releases/tag/cardputer-1.5.6-rc1) is marked **Pre-release**, is for CardputerZero only, and needs physical acceptance testing. The DIY installation links below still point to the published 1.5.5 images.
@@ -168,7 +170,7 @@ For a fresh or replacement SD card, follow the [CardputerZero flashing and insta
 
 #### With one command
 
-New versions reach GitHub first, and the AppStore after its review. To get the newest one now, open a terminal on the CardputerZero, or connect to it with SSH, and paste this:
+New stable versions reach GitHub first, and the AppStore after its review. To get the newest stable build now, open a terminal on the CardputerZero, or connect to it with SSH, and paste this:
 
 ```sh
 wget -qO /tmp/quartermaster.deb https://github.com/valleytechsolutions/Quartermaster/releases/latest/download/quartermaster.deb && sudo apt install -y /tmp/quartermaster.deb
@@ -184,7 +186,7 @@ Restart the Cardputer once after the first install, then open **Quartermaster** 
 
 **Settings > Check for updates** tells you when a newer version is out. It only asks the AppStore and GitHub, and never downloads anything.
 
-The AppStore and the one command can give you an older version than 1.5.5 while publication is in progress. Check **About** for your installed version. Older releases may lack features such as **Power guard**, **Stop, don't save** or the aircraft viewer.
+The AppStore and the one command give you an older version than 1.5.6~rc1 because they install stable builds, currently 1.5.5. The separate test package is linked above. Check **About** for your installed version. Older releases may lack features such as **Power guard**, **Stop, don't save** or the aircraft viewer.
 
 ### On a DIY Raspberry Pi
 
