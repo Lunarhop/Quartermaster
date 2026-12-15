@@ -6,6 +6,9 @@ These additions are in the **1.5.6~rc2 CardputerZero test prerelease**. Publishe
 do not contain them. The [test download](https://github.com/valleytechsolutions/Quartermaster/releases/tag/cardputer-1.5.6-rc2)
 is separate from the stable release and needs physical acceptance testing.
 
+Development work after RC2 adds [recording recovery and responsive log details](recording-recovery.md).
+That work is not included in the RC2 download above.
+
 ## Turn USB monitor mode on or off
 
 1. Stop and save the wardrive, or stop Recon.

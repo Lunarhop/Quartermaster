@@ -32,6 +32,7 @@ A few words used everywhere in this guide:
 - [PALPack USB scanner and GPIO GPS](palpack.md): CardputerZero-only draft settings, wiring review and bench acceptance.
 - [Getting the most networks](more-networks.md): what helps, what does not, and how to compare two drives.
 - [Drive performance and diagnostics](performance.md): unreleased monitor Off/On controls, measurements and support export.
+- [Recording durability and recovery](recording-recovery.md): development changes after RC2 for interrupted saves and large log details.
 - [Deep scan and the radio helper](deep-scan.md)
 - [Drive Alerts and Recon](alerts.md): warnings about cameras, trackers and more.
 - [Nodes](nodes.md): extra ESP32-C5, C3, C6 and S3 scanners, plugged in or wireless.

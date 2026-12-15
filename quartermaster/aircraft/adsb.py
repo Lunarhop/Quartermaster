@@ -26,7 +26,7 @@ import threading
 import time
 
 from quartermaster.aircraft import hackrf, mode_s
-from quartermaster.logbook import wigle
+from quartermaster.logbook import recovery, wigle
 from quartermaster.system import faults, hardware
 
 POLL_SECONDS = 5.0
@@ -397,16 +397,7 @@ def _replace(path, write):
 
 
 def settle(folder):
-    try:
-        fd = os.open(str(folder), os.O_RDONLY)
-    except OSError:
-        return
-    try:
-        os.fsync(fd)
-    except OSError:
-        pass
-    finally:
-        os.close(fd)
+    wigle.sync_folder(folder)
 
 
 def write(path, sky, now):
@@ -435,37 +426,13 @@ def write(path, sky, now):
 def save_journal(journal, sky, name, now):
     data = json.dumps(sky.dump(name, now), separators=(",", ":")).encode("utf-8")
     _replace(Path(journal), lambda out: out.write(data))
+    settle(Path(journal).parent)
     sky.changed = False
 
 
 def recover(logs):
     """Finish the aircraft files of a wardrive that a crash or a power cut ended. Returns the files written."""
-    logs, done = Path(logs), []
-    for journal in sorted(logs.glob(JOURNAL_GLOB)):
-        try:
-            data = json.loads(journal.read_text(encoding="utf-8"))
-            name = data.get("name")
-            if not isinstance(name, str) or not _NAME.fullmatch(name):
-                name = journal.name[1:].replace(".json.part", ".json.gz")
-            target = logs / name
-            if not target.exists() and _number(data.get("now")) is not None:
-                if write(target, Sky.restore(data), data["now"]):
-                    done.append(target)
-        except OSError:
-            faults.note("Finishing an earlier aircraft log")
-            continue
-        except (ValueError, AttributeError):
-            pass
-        try:
-            journal.unlink(missing_ok=True)
-        except OSError:
-            pass
-    for leftover in logs.glob(".quartermaster_*.aircraft.*.tmp"):
-        try:
-            leftover.unlink(missing_ok=True)
-        except OSError:
-            pass
-    return done
+    return recovery.companions(logs, "aircraft", _NAME, Sky.restore, write)
 
 
 def load(path):
@@ -774,6 +741,7 @@ class Receiver:
         self.tap = None
         self.target = self.journal = self.started = None
         self._journaled = self._failed_at = None
+        self.write_error = None
         self._last, self._blind = None, False
         self._unplugged = False
         self._offset = self._shut = None
@@ -837,13 +805,17 @@ class Receiver:
             return path if written else None
 
     def checkpoint(self):
-        """Put the aircraft heard so far on disk now, so that a power cut loses none of them."""
+        """Flush the current aircraft journal so startup recovery can finish it after an interruption."""
         with self._lock:
             if self.journal is None or not len(self.sky):
                 return
             self._journaled = time.monotonic()
-            save_journal(self.journal, self.sky, self.name().name, self._now())
-            settle(self.journal.parent)
+            try:
+                save_journal(self.journal, self.sky, self.name().name, self._now())
+            except OSError as exc:
+                self.write_error = exc
+                raise
+            self.write_error = None
 
     def discard(self):
         """Throw the aircraft of this wardrive away: nothing is written and the journal goes. False when it could
@@ -915,12 +887,10 @@ class Receiver:
             self._connect()
         self._read()
         if self.sky.changed and time.monotonic() - self._journaled >= JOURNAL_SECONDS:
-            self._journaled = time.monotonic()
-            with self._lock:
-                try:
-                    save_journal(self.journal, self.sky, self.name().name, self._now())
-                except OSError:
-                    faults.note("Saving the aircraft journal")
+            try:
+                self.checkpoint()
+            except OSError:
+                faults.note("Saving the aircraft journal")
 
     def _watch(self):
         """Notice that the decoder ended, that the system's copy went quiet, or that the GPS has a fix for a readsb

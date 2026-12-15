@@ -140,6 +140,7 @@ New to Quartermaster? The [user guide](docs/guide/README.md) explains everything
 - [Install and update](docs/guide/install.md) · [First start and the GPS](docs/guide/first-start.md) · [The wardrive screen and keys](docs/guide/wardrive.md) · [Settings](docs/guide/settings.md)
 - [Wi-Fi adapters](docs/guide/wifi-adapters.md) · [Power and USB hubs](docs/guide/power.md) · [Getting the most networks](docs/guide/more-networks.md) · [Deep scan](docs/guide/deep-scan.md)
 - [Drive performance and diagnostics](docs/guide/performance.md): unreleased measurements, monitor controls and support export.
+- [Recording durability and recovery](docs/guide/recording-recovery.md): development changes after RC2, interrupted logs and responsive log details.
 - [Top-port USB expansion board](docs/guide/top-port-usb.md) · [CardConverter V2 integration work](docs/guide/cardconverter-v2.md) · [BabelFin comparison and bench checks](docs/guide/babelfin.md)
 - [PALPack USB scanner and GPIO GPS](docs/guide/palpack.md): opt-in CardputerZero development profile.
 - [Drive Alerts and Recon](docs/guide/alerts.md) · [Nodes](docs/guide/nodes.md) · [Biscuit node](docs/guide/biscuit.md) · [JCMK node](docs/guide/jcmk.md) · [Aircraft and LoRa mesh](docs/guide/aircraft-and-lora.md) · [LoRa messaging and SDR checks in 1.5.3](docs/guide/radio-1.5.3.md) · [Uploads](docs/guide/uploads.md) · [Stats](docs/guide/stats.md)

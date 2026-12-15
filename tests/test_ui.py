@@ -165,6 +165,10 @@ def test_wardrive_saves_uploads_and_deletes(tmp_path, drawn):
     assert isinstance(app.screen, screens.Logs) and len(app.log_files(refresh=True)) == 1
     assert app.uploader.marks(log.name) == {"wigle": "done", "wdgwars": "done", "wardrift": "done"}
     press(app, "ENTER")
+    app.screen.rows(app)
+    if app.screen.worker is not None:
+        app.screen.worker.join(2)
+        press(app)
     text = screen_text(app, drawn)
     assert "WiGLE has it" in text and "412" in text and log.name in text.replace("\n", "")
     press(app, "D")
@@ -2735,6 +2739,10 @@ def test_aircraft_files_are_listed_with_their_own_marks_and_are_never_for_wigle(
     files = app.log_files()
     assert [f["aircraft"] for f in files] == [False, True]
     press(app, "DOWN", "ENTER")
+    app.screen.rows(app)
+    if app.screen.worker is not None:
+        app.screen.worker.join(2)
+        press(app)
     text = screen_text(app, drawn)
     assert "quartermaster_20261118-110640.aircraft.j\nson.gz" in text and "Aircraft\n1" in text
     assert "Not for WiGLE" in text and "WDGWars has it" in text and "WDGWars and Wardrift only" in text
@@ -3199,6 +3207,10 @@ def test_mesh_files_are_listed_with_their_own_tag_and_are_never_for_wigle(tmp_pa
     assert "2 logs" in text and "MESH" in text
     assert [f["mesh"] for f in app.log_files()] == [False, True]
     press(app, "DOWN", "ENTER")
+    app.screen.rows(app)
+    if app.screen.worker is not None:
+        app.screen.worker.join(2)
+        press(app)
     text = screen_text(app, drawn)
     assert "Mesh nodes\n1" in text and "Not for WiGLE" in text and "Mesh nodes go to WDGWars and Wardrift only." in text
     press(app, "D", "RIGHT", "ENTER")

@@ -224,19 +224,36 @@ def compact(journal, path, names=None):
     return counts
 
 
-def data_rows(path, limit=None):
-    """Observation rows in a log, not counting the two header lines."""
-    count = 0
+def count_lines(path, headers=0, limit=None, cancelled=None):
+    """Count physical records in bounded chunks, retaining an unterminated final line."""
+    count, last = 0, b""
     try:
         with open(path, "rb") as source:
-            for index, _ in enumerate(source):
-                if index >= 2:
+            if limit:
+                # Upload eligibility often asks for just one row. Keep that read small.
+                for _ in source:
+                    if cancelled is not None and cancelled():
+                        return None
                     count += 1
-                    if limit and count >= limit:
-                        break
+                    if count > headers and count - headers >= limit:
+                        return count - headers
+                return max(0, count - headers)
+            while True:
+                if cancelled is not None and cancelled():
+                    return None
+                block = source.read(256 * 1024)
+                if not block:
+                    break
+                count += block.count(b"\n")
+                last = block[-1:]
     except OSError:
         return None
-    return count
+    return max(0, count + bool(last and last != b"\n") - headers)
+
+
+def data_rows(path, limit=None, cancelled=None):
+    """Observation rows in a log, not counting the two header lines."""
+    return count_lines(path, headers=2, limit=limit, cancelled=cancelled)
 
 
 def rows(path):
@@ -281,6 +298,22 @@ def fsync(fd):
     except OSError as exc:
         if exc.errno not in (errno.EINVAL, errno.ENOTSUP):
             raise
+
+
+def sync_folder(folder):
+    """Persist renamed files, ignoring only platforms/filesystems without directory fsync."""
+    if os.name == "nt":
+        return
+    try:
+        fd = os.open(str(folder), os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+    except OSError as exc:
+        if exc.errno in (errno.EINVAL, errno.ENOTSUP):
+            return
+        raise
+    try:
+        fsync(fd)
+    finally:
+        os.close(fd)
 
 
 def trim(path, window=65536):

@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **Recording durability.** Directory flush failures are reported instead of silently treated as successful saves. Unsupported filesystem operations retain their compatibility fallback. Ordinary file writes continue where possible, while the existing storage warning and final drive result retain the failure. Periodic AIR/MESH journal failures reach those warnings without waiting for Stop + save.
+- **Summary preservation.** Failed summary writes keep the earlier summary fragments for a retry or inspection. Emergency checkpoints return failure when their summary or directory flush did not complete.
+- **Companion recovery.** A complete temporary AIR/MESH journal can recover when its committed journal is missing or damaged. Existing completed logs are never replaced. Damaged journals, partial recovery sources and unfinished files are retained in the private `.recovery` folder instead of deleted; they are not uploaded automatically.
+- **Responsive log details.** Saved record counts run in a cancellable background worker, pause for active wardriving or Recon, and use a bounded cache. Large files are counted in fixed-size chunks; upload eligibility still reads only as far as the first record. The screen keeps navigation and upload status available while counting.
+
 ## 1.5.6~rc2
 
 - **CardputerZero test prerelease.** Stable stores and published 1.5.5 DIY images remain unchanged. Live reception and service processing still need device acceptance.

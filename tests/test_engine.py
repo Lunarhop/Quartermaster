@@ -1033,8 +1033,9 @@ def test_devices_let_go_before_the_first_row_are_not_set_aside(tmp_path, monkeyp
     assert list((tmp_path / "logs").iterdir()) == [] and drive.failed == ""
 
 
-def test_a_summary_that_cannot_be_written_is_said_and_leaves_nothing_hidden(tmp_path, monkeypatch):
-    drive, _ = long_drive(tmp_path, monkeypatch)
+def test_a_summary_that_cannot_be_written_is_said_and_retains_its_fragments(tmp_path, monkeypatch):
+    drive, aside = long_drive(tmp_path, monkeypatch)
+    before = aside.read_bytes()
     settle, settled = engine._settle, []
 
     def full(*args, **kwargs):
@@ -1047,7 +1048,9 @@ def test_a_summary_that_cannot_be_written_is_said_and_leaves_nothing_hidden(tmp_
     monkeypatch.setattr(engine, "_settle", record)
     drive.stop()
     assert drive.failed == "Cannot write the summary: No space left on device" and drive.error == ""
-    assert settled == [[drive.log_path.name]] == [[path.name for path in (tmp_path / "logs").iterdir()]]
+    assert settled == []  # There was no successful replacement to flush.
+    assert set((tmp_path / "logs").iterdir()) == {drive.log_path, aside}
+    assert aside.read_bytes() == before
     assert len(whole(drive.log_path)) == 30
 
 
@@ -1057,7 +1060,8 @@ def test_a_summary_fails_without_stopping_the_stop(tmp_path, monkeypatch):
     drive.stop()
     assert drive.failed.startswith("Cannot write the summary: 'utf-8'") and drive.state == "stopped"
     assert sorted(path.name for path in (tmp_path / "torn" / "logs").iterdir()) == [
-        performance.path_for(drive.log_path).name, drive.log_path.name]
+        aside.name, performance.path_for(drive.log_path).name, drive.log_path.name]
+    assert aside.read_bytes() == b"\xff\xfe\n"
     drive, aside = long_drive(tmp_path / "stuck", monkeypatch)
     real = type(aside).unlink
 
@@ -1141,7 +1145,11 @@ def test_a_folder_that_cannot_be_put_on_disk_does_not_stop_the_log(tmp_path, mon
                              clock=lambda: NOW)
             drive.start()
             drive.stop()
-        assert (drive.error, drive.failed) == ("", "") and len(whole(drive.log_path)) == 3
+        assert drive.error == "" and len(whole(drive.log_path)) == 3
+        if root == "open":
+            assert "log folder" in drive.failed and drive.write_fault == "failed"
+        else:
+            assert drive.failed == ""
         assert drive.log_path.with_name(drive.log_path.name.replace("wigle", "summary")).exists()
         assert len(os.listdir("/proc/self/fd")) == open_before
 

@@ -79,16 +79,7 @@ def _summary_row(d, tracker):
 
 def _settle(folder):
     """A file's new name lasts through a power cut only once its folder is on disk as well."""
-    try:
-        fd = os.open(str(folder), os.O_RDONLY)
-    except OSError:
-        return
-    try:
-        os.fsync(fd)
-    except OSError:
-        pass
-    finally:
-        os.close(fd)
+    wigle.sync_folder(folder)
 
 
 def _summary_path(log):
@@ -123,7 +114,8 @@ def ignored_names(items):
 def leftovers(logs):
     """Whether a crash or a power cut left a log to finish."""
     try:
-        patterns = (wigle.JOURNAL_GLOB, adsb.JOURNAL_GLOB, mesh.JOURNAL_GLOB)
+        patterns = (wigle.JOURNAL_GLOB, adsb.JOURNAL_GLOB, mesh.JOURNAL_GLOB,
+                    ".quartermaster_*.aircraft.*.tmp", ".quartermaster_*.mesh.*.tmp")
         return any(any(Path(logs).glob(pattern)) for pattern in patterns)
     except OSError:
         return False
@@ -619,12 +611,16 @@ class Wardrive:
                     self.writer.sync(force=force)
             except OSError as exc:
                 self._refused(exc)
+            for side, name in ((self.aircraft, "aircraft"), (self.mesh, "mesh")):
+                error = getattr(side, "write_error", None)
+                if error is not None:
+                    self._write_failed(error, name + " log")
         self.performance.sync(time.monotonic() - began)
 
     def checkpoint(self, keep=False):
         """Put everything heard so far on disk now: the strongest and weakest sighting of every device, every row
-        that waits, the summary, and the aircraft and mesh nodes. After it a power cut loses nothing: the next start
-        finishes the log from what is on disk. With keep, the drive goes on doing this every LOW_BATTERY_SECONDS.
+        that waits, the summary, and the aircraft and mesh nodes. The next start can recover successfully flushed
+        journals; later observations still depend on the next save. With keep, repeat every LOW_BATTERY_SECONDS.
         Returns whether there is saved data and every active journal checkpoint succeeded. A wardrive that is
         stopping saves everything itself."""
         if self.state != "running" or self._stop.is_set():
@@ -637,12 +633,20 @@ class Wardrive:
             began = self._saved_at = time.monotonic()
             self._flush_extremes()
             self._sync(force=True)
-            _settle(self.logs)
+            journal_fault, journal_saved = None, False
+            checked = ["Cannot write the log folder", "Cannot write the summary"]
             try:
-                self._write_summary(final=False)
-            except Exception:
+                _settle(self.logs)
+            except OSError as exc:
+                self._write_failed(exc, "log folder")
+                journal_fault = "Cannot write the log folder: %s" % (exc.strerror or exc)
+            try:
+                if self._write_summary(final=False) is False and journal_fault is None:
+                    journal_fault = "Cannot write the summary: checkpoint incomplete"
+            except Exception as exc:
                 faults.note("Saving the summary")
-            journal_fault, journal_saved, checked = None, False, []
+                self._write_failed(exc, "summary")
+                journal_fault = journal_fault or "Cannot write the summary: checkpoint incomplete"
             for side, what in ((self.aircraft, "aircraft"), (self.mesh, "mesh")):
                 try:
                     if side is not None and hasattr(side, "checkpoint"):
@@ -944,7 +948,10 @@ class Wardrive:
                 Path(path).unlink(missing_ok=True)
             except OSError:
                 left = True
-        _settle(self.logs)
+        try:
+            _settle(self.logs)
+        except OSError:
+            left = True
         self.log_paths, self.rows, self.discarded = [], 0, True
         self.error = self.write_fault = self._journal_error = ""
         self.failed = "Some files of this wardrive could not be removed" if left else ""
@@ -982,7 +989,11 @@ class Wardrive:
                         self._taken.add(path.name)
                     self._made.append(path)
                     self.log_paths.append(path)
-                    _settle(self.logs)
+                    try:
+                        _settle(self.logs)
+                    except OSError as exc:
+                        # Keep collecting where file writes still work, but never hide the durability failure.
+                        self._write_failed(exc, "log folder")
                 self.writer.write_row(row)
                 if not self.extremes:
                     self.rows += 1
@@ -1289,9 +1300,10 @@ class Wardrive:
         log = self.log_path
         if log is None:
             self._old_summaries(None)
-            return
+            return True
         path = _summary_path(log)
         tmp, aside = path.with_name("." + path.name), self._aside or path.with_name("." + path.name + ".part")
+        saved = False
         try:
             fd = os.open(str(tmp), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
             with os.fdopen(fd, "w", encoding="utf-8", newline="") as out:
@@ -1305,21 +1317,20 @@ class Wardrive:
                 out.flush()
                 wigle.fsync(out.fileno())
             os.replace(tmp, path)
+            _settle(path.parent)
+            saved = True
             if not final:
                 self._summaries.add(path)
         except (OSError, ValueError) as exc:
-            if final:
-                self._write_failed(exc, "summary")
-            else:
-                faults.note("Saving the summary")
-        for hidden in (tmp, aside) if final else (tmp,):
+            self._write_failed(exc, "summary")
+        for hidden in (tmp, aside) if final and saved else (tmp,):
             try:
                 hidden.unlink(missing_ok=True)
             except OSError:
                 pass
-        if final:
+        if final and saved:
             self._old_summaries(path)
-        _settle(path.parent)
+        return saved
 
     def _old_summaries(self, kept):
         """A summary saved early under the name of a part that held no rows in the end goes with that part."""

@@ -1,13 +1,16 @@
 """Logs: every wardrive log, its upload state on each site, and its contents."""
 
 import calendar
+import os
 import re
+import threading
 import time
 
 from quartermaster.aircraft import adsb
 from quartermaster.logbook import wigle
 from quartermaster.lora import mesh
 from quartermaster.online import accounts, uploads
+from quartermaster.system import faults
 from quartermaster.ui.gfx import (AMBER, BG, CYAN, FAINT, GOLD, GREEN, LINE, MUTED, RED,
                                   TEXT, W, font)
 from quartermaster.ui.screens.base import TOP, WHITE, Details, ListMixin, Screen, empty_state, plural, size_text, when
@@ -21,6 +24,9 @@ STAMP = re.compile(r"quartermaster_(\d{8})-(\d{6})")
 SITE_SHORT = {"wigle": "WiGLE", "wdgwars": "WDG", "wardrift": "DRIFT"}
 LOG_TYPES = ("all", "wifi", "aircraft", "mesh")
 TYPE_NAMES = {"all": "All", "wifi": "Wi-Fi / BT", "aircraft": "Aircraft", "mesh": "Mesh"}
+COUNT_CACHE_SIZE = 32
+_counts = {}
+_counting = threading.Lock()
 
 
 def upload_entry(app, entry):
@@ -47,12 +53,16 @@ def log_epoch(name):
         return None
 
 
-def line_count(path, headers):
+def line_count(path, headers, cancelled=None):
+    return wigle.count_lines(path, headers, cancelled=cancelled)
+
+
+def count_stamp(path):
     try:
-        with open(path, "rb") as source:
-            return max(0, sum(1 for _ in source) - headers)
+        info = path.stat()
+        return str(path), info.st_size, info.st_mtime_ns, info.st_ctime_ns
     except OSError:
-        return None
+        return str(path), None
 
 
 def upload_mark(c, x, y, mark):
@@ -178,6 +188,72 @@ class LogDetail(Details):
         super().__init__("AIRCRAFT LOG" if entry.get("aircraft") else "MESH LOG" if entry.get("mesh") else "LOG")
         self.entry = entry
         self.counts = None
+        self.worker = None
+        self.gone = False
+        self.count_note = ""
+
+    def closed(self, app):
+        self.gone = True
+
+    def load_counts(self, app):
+        """Keep disk reads off the screen thread and give active collection priority."""
+        if self.counts is not None or self.worker is not None or self.gone:
+            return
+        entry, path = self.entry, self.entry["path"]
+        summary = adsb.summary_path(path) if entry.get("aircraft") else mesh.summary_path(path) \
+            if entry.get("mesh") else path.with_name(path.name.replace(".wigle.csv", ".summary.csv"))
+        key = count_stamp(path), count_stamp(summary)
+        if key in _counts:
+            self.counts = _counts[key]
+            return
+        if app.wardriving or app.recon_running:
+            self.count_note = "Counts are read after the scan stops."
+            return
+        if not _counting.acquire(blocking=False):
+            self.count_note = "Waiting to count this log…"
+            return
+        self.count_note = "Counting saved records…"
+
+        def cancelled():
+            return self.gone or app.wardriving or app.recon_running
+
+        def read():
+            found = None
+            try:
+                try:
+                    os.setpriority(os.PRIO_PROCESS, threading.get_native_id(), 10)
+                except (AttributeError, OSError):
+                    pass
+                rows = wigle.data_rows(path, cancelled=cancelled) if self.wardrive else None
+                devices = line_count(summary, 1, cancelled=cancelled)
+                if not cancelled() and key == (count_stamp(path), count_stamp(summary)):
+                    found = rows, devices
+            except Exception:
+                faults.note("Counting saved records")
+            finally:
+                _counting.release()
+            if not self.gone:
+                app.call_soon(lambda: self.counted(key, found))
+
+        self.worker = threading.Thread(target=read, daemon=True, name="log-counts")
+        try:
+            self.worker.start()
+        except RuntimeError:
+            self.worker = None
+            _counting.release()
+            self.count_note = "Counts are temporarily unavailable."
+
+    def counted(self, key, found):
+        self.worker = None
+        if self.gone or found is None:
+            return
+        self.counts = found
+        # A transient read failure must be retried when the log is reopened, even if its metadata is unchanged.
+        if (self.wardrive and found[0] is None) or (key[1][1] is not None and found[1] is None):
+            return
+        while len(_counts) >= COUNT_CACHE_SIZE:
+            del _counts[next(iter(_counts))]
+        _counts[key] = found
 
     @property
     def wardrive(self):
@@ -191,17 +267,13 @@ class LogDetail(Details):
     def rows(self, app):
         entry = self.entry
         path, aircraft, heard = entry["path"], entry.get("aircraft"), entry.get("mesh")
-        if self.counts is None and aircraft:
-            self.counts = (None, line_count(adsb.summary_path(path), 1))
-        elif self.counts is None and heard:
-            self.counts = (None, line_count(mesh.summary_path(path), 1))
-        elif self.counts is None:
-            self.counts = (wigle.data_rows(path),
-                           line_count(path.with_name(path.name.replace(".wigle.csv", ".summary.csv")), 1))
+        self.load_counts(app)
         rows = [("Recorded", when(entry["epoch"])), ("File", entry["name"]), ("Size", size_text(entry["size"]))]
-        if self.counts[0] is not None:
+        if self.counts is None:
+            rows.append(("", self.count_note, MUTED))
+        elif self.counts[0] is not None:
             rows.append(("Rows", "{:,}".format(self.counts[0])))
-        if self.counts[1] is not None:
+        if self.counts is not None and self.counts[1] is not None:
             rows.append(("Aircraft" if aircraft else "Mesh nodes" if heard else "Devices",
                          "{:,}".format(self.counts[1])))
         if path == app.active_log():

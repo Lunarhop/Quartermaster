@@ -465,6 +465,11 @@ def lit(at):
 def steady(app):
     """The screen as a picture: no toast over it, every blinking mark lit, a wardrive 26 minutes old and a node mode
     on for 12 minutes and 34 seconds."""
+    if isinstance(app.screen, screens.LogDetail):
+        app.screen.load_counts(app)
+        if app.screen.worker is not None:
+            app.screen.worker.join(5)
+            press(app)
     app.toast_until = 0
     while not (lit(time.monotonic()) and lit(time.monotonic() + 0.1)):
         time.sleep(0.005)
