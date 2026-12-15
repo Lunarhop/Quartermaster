@@ -17,6 +17,22 @@ _umask = os.umask
 
 
 @pytest.fixture(autouse=True)
+def no_host_clock_controls(monkeypatch):
+    """App tests have no access to the host's network time service."""
+    from quartermaster.system.clock_health import ClockStatus
+    from quartermaster.ui import app
+
+    class OfflineClock:
+        def status(self, *, refresh=False):
+            return ClockStatus(checked=0)
+
+        def enable_network_time(self, *, confirmed=False):
+            raise AssertionError("Use an injected clock to test a network time request")
+
+    monkeypatch.setattr(app, "ClockHealth", OfflineClock)
+
+
+@pytest.fixture(autouse=True)
 def no_host_message_clock(monkeypatch):
     """Radio tests supply time explicitly; the runner's NTP state must not decide whether a test can send."""
     from quartermaster.lora.clock import MESSAGE_CLOCK

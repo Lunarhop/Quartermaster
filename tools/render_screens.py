@@ -29,6 +29,7 @@ from quartermaster.nodes.esp32 import NodeManager
 from quartermaster.online import accounts, homewifi, stats, uploads
 from quartermaster.radio import deepscan
 from quartermaster.system import config, powerguard
+from quartermaster.system.clock_health import ClockStatus
 from quartermaster.ui import gfx, screens, splash
 from quartermaster.ui.app import App, FlashJob
 from quartermaster.ui.keys import ScriptedInput
@@ -301,6 +302,13 @@ def stats_pages(app, shot, sign_in=True):
     app.home()
 
 
+class ClockPicture:
+    """Keep the sample settings independent of the host's time service."""
+
+    def status(self, *, refresh=False):
+        return ClockStatus(ntp=True, synced=True, checked=0)
+
+
 class HomeWifiPicture:
     """Home Wi-Fi for the pictures: made-up networks, read at once, and nothing ever joined or asked of the real
     Wi-Fi."""
@@ -351,6 +359,8 @@ def build(root, display=None, theme="dark"):
     uploader.active = app.active_log
     app.bus = bus
     app._home_wifi = HomeWifiPicture()
+    if app.clock_health is not None:
+        app.clock_health = ClockPicture()
     return app
 
 

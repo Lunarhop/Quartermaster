@@ -10,6 +10,7 @@ import sys
 
 import pytest
 
+from tests.release_versions import PI_VERSION
 from tools import imager_os_list, pi_release_notes
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -1279,7 +1280,7 @@ def test_the_diy_guide_offers_the_ready_image_before_the_manual_route():
     easy, manual = guide.index("## Easiest way: flash a ready image"), guide.index("## Assemble and install manually")
     assert easy < manual
     section = guide[easy:manual]
-    version = json.loads((ROOT / "app-builder.json").read_text())["version"]
+    version = PI_VERSION
     for text in ("releases/download/pi-v%s/quartermaster.rpi-imager-manifest) and open it" % version,
                  "Use the newest version.", "Click **Quartermaster %s**" % version, "**Skip customisation**",
                  "**Localisation**: choose your capital city", "**Use custom file**", "**Apply & Restart**",
@@ -1306,7 +1307,7 @@ def test_the_diy_guide_offers_the_ready_image_before_the_manual_route():
 
 
 def test_every_pi_release_link_in_the_guide_and_the_readme_is_for_this_version():
-    version = json.loads((ROOT / "app-builder.json").read_text())["version"]
+    version = PI_VERSION
     for name in ("docs/diy.md", "README.md"):
         text = (ROOT / name).read_text()
         assert set(re.findall(r"pi-v\d+\.\d+\.\d+", text)) == {"pi-v" + version}, name
@@ -1435,7 +1436,7 @@ def test_the_diy_guide_names_the_keys_of_a_usb_keyboard_that_follow_the_hat(monk
 def test_the_manual_install_downloads_each_version_into_a_folder_of_its_own():
     """A file that is already there is not replaced by wget, and SHA256SUMS lists only the package of its release.
     So a download next to the files of an older version would check the old list."""
-    version = json.loads((ROOT / "app-builder.json").read_text())["version"]
+    version = PI_VERSION
     guide = (ROOT / "docs" / "diy.md").read_text()
     manual = guide[guide.index("## Assemble and install manually"):guide.index("## Controls")]
     step = manual[manual.index("\n3. "):manual.index("\n4. ")]
