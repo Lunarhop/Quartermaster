@@ -1,0 +1,2 @@
+# Firmware images must keep their exact bytes and must not be rendered as text diffs.
+*.bin binary
