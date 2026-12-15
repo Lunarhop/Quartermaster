@@ -78,7 +78,8 @@ def test_the_notes_say_which_version_they_are_for_and_show_each_hat_with_its_ima
                   "Change the password with `passwd`",
                   "A user set in Raspberry Pi Imager replaces this login, so then log in as that user.",
                   "A hostname set there replaces `quartermaster`.",
-                  "press **K1** to select. **K2** goes back, and **K3**", "`~/quartermaster/logs`",
+                  "press **K1** to select. **K2** goes back, and **K3** returns Home.",
+                  "Hold **K3** for the screen's actions.", "`~/quartermaster/logs`",
                   "(https://github.com/owner/repo/blob/pi-v9.9.9/docs/diy.md)",
                   "The [changelog](https://github.com/owner/repo/blob/pi-v9.9.9/CHANGELOG.md#999) lists what is new"
                   " in 9.9.9.",
