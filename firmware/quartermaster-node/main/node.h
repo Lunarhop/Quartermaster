@@ -6,8 +6,13 @@
 #include "freertos/FreeRTOS.h"
 #include "proto.h"
 #include "wire.h"
+#include "profile.h"
 
+#if NODE_SCOUT_USB
+#define NODE_FW "1.3.0-scout.1"
+#else
 #define NODE_FW "1.3.0"
+#endif
 #define NODE_WIFI_MAX 2048
 #define NODE_BLE_MAX 1024
 #define NODE_HOST_TIMEOUT_MS 30000

@@ -12,6 +12,7 @@
 
 #include "chip.h"
 #include "node.h"
+#include "profile.h"
 
 #define QUEUE_LEN 128
 #define RX_BUF 512
@@ -62,6 +63,9 @@ static int port_write(int port, const char *s, size_t n)
             return -1;
         }
         return usb_serial_jtag_write_bytes(s, n, 0) == (int)n;
+    }
+    if (NODE_SCOUT_USB) {
+        return -1;
     }
     uart_port_t uart = UART_PORT;
     if (port == PORT_GPIO) {
@@ -204,7 +208,7 @@ static void rx_task(void *arg)
             rx_bytes(PORT_USB, &lines[PORT_USB], b, n);
             got += n;
         }
-        n = uart_read_bytes(UART_PORT, b, sizeof(b), 0);
+        n = NODE_SCOUT_USB ? 0 : uart_read_bytes(UART_PORT, b, sizeof(b), 0);
         if (n > 0) {
             rx_bytes(PORT_UART, &lines[PORT_UART], b, n);
             got += n;
@@ -250,10 +254,12 @@ void uplink_init(size_t tx_buf, bool gpio)
         .flow_ctrl = UART_HW_FLOWCTRL_DISABLE,
         .source_clk = UART_SCLK_DEFAULT,
     };
-    ESP_ERROR_CHECK(uart_driver_install(UART_PORT, RX_BUF, tx_buf, 0, NULL, 0));
-    ESP_ERROR_CHECK(uart_param_config(UART_PORT, &cfg));
-    ESP_ERROR_CHECK(uart_set_pin(UART_PORT, UART_TX, UART_RX, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE));
-    if (gpio) {
+    if (!NODE_SCOUT_USB) {
+        ESP_ERROR_CHECK(uart_driver_install(UART_PORT, RX_BUF, tx_buf, 0, NULL, 0));
+        ESP_ERROR_CHECK(uart_param_config(UART_PORT, &cfg));
+        ESP_ERROR_CHECK(uart_set_pin(UART_PORT, UART_TX, UART_RX, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE));
+    }
+    if (gpio && !NODE_SCOUT_USB) {
         gpio_init(tx_buf, &cfg);
     }
     queue = xQueueCreate(QUEUE_LEN, sizeof(rec_t));
@@ -326,7 +332,9 @@ void uplink_flush(uint32_t ms)
         }
         vTaskDelay(1);
     } while (node_ms() - start < ms);
-    uart_wait_tx_done(UART_PORT, pdMS_TO_TICKS(50));
+    if (!NODE_SCOUT_USB) {
+        uart_wait_tx_done(UART_PORT, pdMS_TO_TICKS(50));
+    }
     if (gpio_link) {
         uart_wait_tx_done(GPIO_PORT, pdMS_TO_TICKS(50));
     }

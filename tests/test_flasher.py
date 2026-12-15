@@ -74,6 +74,22 @@ def test_a_first_install_writes_the_whole_image_compressed_and_starts_it(tmp_pat
     assert rom.booted and not rom.is_open
 
 
+@pytest.mark.parametrize("native", [False, True])
+def test_scout_transport_is_enforced_by_the_flasher_itself(native):
+    rom = Rom()
+    board = connected(rom, native_usb=native)
+    if not native:
+        with pytest.raises(FlashError, match=flasher.SCOUT_USB):
+            board.install(flasher.SCOUT_MANIFEST)
+        assert 0x11 not in rom.commands and 0x03 not in rom.commands
+        return
+    board.install(flasher.SCOUT_MANIFEST)
+    _, piece = flasher.load(flasher.SCOUT_MANIFEST)
+    merged, _ = piece("merged")
+    assert bytes(rom.flash[:len(merged)]) == merged
+    assert rom.booted and not rom.is_open
+
+
 def test_a_failed_reset_after_a_verified_write_calls_for_a_manual_reset(tmp_path, monkeypatch):
     image, rom = firmware(), Rom()
     board = connected(rom)

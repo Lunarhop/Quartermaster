@@ -15,6 +15,7 @@ from collections import namedtuple
 
 ASSETS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets")
 MANIFEST = os.path.join(ASSETS, "node", "quartermaster-node.json")
+SCOUT_MANIFEST = os.path.join(ASSETS, "node", "scout", "quartermaster-node.json")
 
 FLASH_BEGIN, FLASH_DATA, SYNC, WRITE_REG, READ_REG = 0x02, 0x03, 0x08, 0x09, 0x0A
 SPI_SET_PARAMS, SPI_ATTACH, CHANGE_BAUDRATE = 0x0B, 0x0D, 0x0F
@@ -77,6 +78,9 @@ DAMAGED = "The node firmware that came with Quartermaster is damaged. Reinstall 
 LAYOUT = "This node was set up another way. Use a first install, which also clears its settings."
 FAILED = "Writing the firmware failed. Plug the board in again and retry."
 MISMATCH = "The firmware on the board did not check out after writing. Retry."
+GPS_PORT = "This port belongs to a GPS. Select the ESP32 USB port instead."
+SCOUT_USB = "Scout needs its native USB port. GPIO flashing is not supported."
+CHIP_MISMATCH = "Selected %s, but found %s. Nothing was written."
 
 
 class FlashError(Exception):
@@ -130,6 +134,18 @@ def chip_named(key):
     return next((chip for chip in CHIPS.values() if chip.key == key), None)
 
 
+def verify_selection(chip, expected="auto", profile="standard", native=True):
+    """User selection narrows detected hardware; it never overrides the ROM identity."""
+    if (expected != "auto" and chip_named(expected) is None) or profile not in ("standard", "scout"):
+        raise FlashError("Unknown node firmware selection. Select the board again.")
+    if profile == "scout":
+        expected = "esp32c5"
+        if not native:
+            raise FlashError(SCOUT_USB)
+    if expected != "auto" and (chip is None or chip.key != expected):
+        raise FlashError(CHIP_MISMATCH % (chip_named(expected).name, chip.name if chip else "unknown chip"))
+
+
 def manifest_chips(manifest):
     """The chips a manifest has firmware for. A manifest of before 1.2.0 is for the ESP32-C5 alone."""
     if isinstance(manifest.get("chips"), dict):
@@ -151,6 +167,7 @@ def load(manifest_path=MANIFEST, chip="esp32c5"):
         raise FlashError(NO_BUILD % (named.name if named else chip))
     manifest = dict(chips[chip])
     manifest.setdefault("version", top.get("version"))
+    manifest.setdefault("profile", top.get("profile", "standard"))
     folder = os.path.dirname(os.path.abspath(manifest_path))
 
     def piece(name):
@@ -283,6 +300,7 @@ class Flasher:
         if self.port is None:
             raise FlashError(LOST)
         manifest, piece = load(manifest_path, self.chip.key if self.chip else "esp32c5")
+        verify_selection(self.chip, profile=manifest["profile"], native=self.native)
         merged, base = piece("merged")
         if mode == "first":
             parts = [(merged, base)]

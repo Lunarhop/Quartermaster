@@ -18,7 +18,8 @@ from quartermaster.ui.screens.base import TOP, ListMixin, Screen, empty_state, p
 from quartermaster.ui.screens.dialogs import Picker, TextInput
 
 
-BOARD_NAMES = {"stamp-c5": "Stamp-C5"}
+BOARD_NAMES = {"stamp-c5": "Stamp-C5", "scout-c5": "Scout Cap"}
+BAND_NAMES = {"auto": "All supported", "2.4": "2.4 GHz only", "5": "5 GHz only"}
 
 
 FOREIGN = {"jcmk": "C5 Wardriver", "jcmk6g": "C5 Wardriver", "piglet": "Piglet"}
@@ -44,11 +45,11 @@ BOOT_HELP = ("XIAO: hold BOOT while you plug it in.", "Stamp-C5: hold G28 to GND
              "DevKit: hold BOOT and press RESET.")
 
 
-@functools.lru_cache(maxsize=1)
-def bundled_firmware():
+@functools.lru_cache(maxsize=2)
+def bundled_firmware(profile="standard"):
     """The version of the node firmware that came with Quartermaster."""
     try:
-        with open(flasher.MANIFEST, encoding="utf-8") as f:
+        with open(flasher.SCOUT_MANIFEST if profile == "scout" else flasher.MANIFEST, encoding="utf-8") as f:
             return str(json.load(f)["version"])
     except (OSError, ValueError, KeyError, TypeError):
         return ""
@@ -65,7 +66,19 @@ def board_name(node):
 
 
 def lights_of(node):
+    if node.get("board") == "scout-c5":
+        return (("none", "GPIO controls disabled", "None"),)
     return CHIP_LIGHTS[chip_of(node.get("board"))]
+
+
+def band_choices(node):
+    caps = node.get("capabilities", ())
+    choices = [("auto", BAND_NAMES["auto"], "Use this node's supported bands")]
+    if "wifi24" in caps:
+        choices.append(("2.4", BAND_NAMES["2.4"], "Listen on 2.4 GHz channels"))
+    if chip_of(node.get("board")) == "c5" and "wifi5" in caps:
+        choices.append(("5", BAND_NAMES["5"], "Leave 2.4 GHz to other radios"))
+    return choices
 
 
 def light_name(node):
@@ -91,7 +104,11 @@ def old_firmware(node):
     """True when the firmware that came with Quartermaster is newer than the node's."""
     if foreign(node):
         return False
-    return node["error"] == OLDER or updates_check.newer(bundled_firmware(), node["firmware"] or "")
+    return node["error"] == OLDER or updates_check.newer(node_firmware(node), node["firmware"] or "")
+
+
+def node_firmware(node):
+    return bundled_firmware("scout" if node.get("board") == "scout-c5" else "standard")
 
 
 def node_word(node):
@@ -274,6 +291,7 @@ class NodeDetail(Screen, ListMixin):
     title = "NODE"
     VISIBLE = 5
     HELP = {"name": "The name shown in lists and on the Hardware screen.",
+            "band": "Limit this node's Wi-Fi bands. Other nodes keep their own choices.",
             "ble": "Bluetooth halves the node's time for Wi-Fi.",
             "light": "Which light the board has. Identify needs it.",
             "identify": "Blinks its light for 5 seconds, to tell it from the others.",
@@ -299,13 +317,14 @@ class NodeDetail(Screen, ListMixin):
         actions = [("name", "Name", node["name"])]
         if not node["hub"] and not foreign(node):
             actions.append(("ble", "Bluetooth", "On" if node["ble"] else "Off"))
-        if not foreign(node):
+            actions.append(("band", "Wi-Fi bands", BAND_NAMES.get(node.get("wifi_band"), "All supported")))
+        if not foreign(node) and node.get("board") != "scout-c5":
             actions.append(("light", "Light", light_name(node)))
             actions.append(("identify", "Identify", "Blink its light"))
         if not node["wireless"] and (node["hub"] or "espnow" in node["capabilities"]):
             actions.append(("hub", "Hub for wireless nodes", "On" if node["hub"] else "Off"))
         if old_firmware(node) and not air:
-            actions.append(("update", "Update firmware", "%s to %s" % (node["firmware"], bundled_firmware())))
+            actions.append(("update", "Update firmware", "%s to %s" % (node["firmware"], node_firmware(node))))
         return actions + [("forget" if node["wireless"] else "remove", "Remove", "")]
 
     def hints(self, app):
@@ -419,6 +438,15 @@ class NodeDetail(Screen, ListMixin):
         action, node_id = actions[self.index][0], self.node_id
         if action == "ble":
             app.nodes.set_ble(node_id, not node["ble"])
+        elif action == "band":
+            if key != "ENTER":
+                return True
+            def chosen(value):
+                try:
+                    app.nodes.set_wifi_band(node_id, value)
+                except ValueError as exc:
+                    app.toast(str(exc), AMBER)
+            app.push(Picker("Node Wi-Fi bands", band_choices(node), node.get("wifi_band", "auto"), chosen))
         elif action == "hub":
             stranded = 0 if node["hub"] else app.nodes.stranded(node_id)
             waiting = app.nodes.wireless() if node["hub"] else 0
@@ -646,10 +674,13 @@ def flash_targets(app):
         if not node["connected"] or not node["port"] or node.get("top_port"):
             continue
         port = ports.pop(os.path.realpath(node["port"]), None)
-        targets.append({"node": node["id"], "path": node["port"], "native": port["native"] if port else True,
+        targets.append({"node": node["id"], "path": node["port"],
+                        "native": port["native"] if port else node.get("board") != "scout-c5",
                         "title": node["name"] if node["configured"] else default_name(node),
-                        "detail": "%s to %s" % (node["firmware"], bundled_firmware()) if old_firmware(node)
-                        else "Up to date", "mode": "update", "configured": node["configured"]})
+                        "detail": "%s to %s" % (node["firmware"], node_firmware(node)) if old_firmware(node)
+                        else "Up to date", "mode": "update", "configured": node["configured"],
+                        "profile": "scout" if node.get("board") == "scout-c5" else "standard",
+                        "expected_chip": "esp32" + chip_of(node.get("board"))})
     gps = app.cfg.get("gps_source", "auto")
     gps = os.path.realpath(gps) if gps.startswith("/") else None
     for port in ports.values():
@@ -741,9 +772,11 @@ class FlashTargets(Screen, ListMixin):
 class Flashing(Screen):
     title = "FLASHING"
     refresh = 0.25
-    PERMANENT = (flasher.NOT_C5, flasher.TOO_BIG, flasher.DAMAGED, flasher.NO_SERIAL, flasher.DRAGON)
+    PERMANENT = (flasher.NOT_C5, flasher.TOO_BIG, flasher.DAMAGED, flasher.NO_SERIAL, flasher.DRAGON,
+                 flasher.GPS_PORT, flasher.SCOUT_USB)
     PERMANENT_LIKE = tuple(re.compile(re.escape(words).replace("%s", ".+").replace("%d", "[0-9]+"))
-                           for words in (flasher.LOCKED, flasher.EARLY, flasher.NEWER, flasher.SMALL, flasher.NO_BUILD))
+                           for words in (flasher.LOCKED, flasher.EARLY, flasher.NEWER, flasher.SMALL, flasher.NO_BUILD,
+                                         flasher.CHIP_MISMATCH))
 
     COMEBACK = 30.0
 
@@ -821,10 +854,11 @@ class Flashing(Screen):
         job = self.job
         c.text((10, TOP), job.target["title"], font("bold", 12), GOLD, width=W - 20)
         what = "Update to firmware %s" if job.mode == "update" else "First install of firmware %s"
-        c.text((10, TOP + 17), what % bundled_firmware(), font("ui", 9), MUTED, width=W - 20)
+        c.text((10, TOP + 17), what % bundled_firmware(job.target.get("profile", "standard")), font("ui", 9), MUTED,
+               width=W - 20)
         bar = (10, TOP + 36, W - 52, TOP + 46)
         if job.state == "failed":
-            c.text((10, TOP + 34), "It did not work", font("bold", 11), RED)
+            c.text((10, TOP + 34), "Failed: %s" % job.stage, font("bold", 11), RED, width=W - 20)
             lines = c.wrap(job.error, W - 20, font("ui", 9))[:3]
             for i, line in enumerate(lines):
                 c.text((10, TOP + 50 + i * 12), line, font("ui", 9), TEXT)
@@ -844,7 +878,7 @@ class Flashing(Screen):
         job = self.job
         y = ui.paragraph(c, job.target["title"], ui.top + 3, GOLD, face=ui.bold)
         if job.state == "failed":
-            y = ui.paragraph(c, "It did not work", y + 2, RED, face=ui.bold) + 1
+            y = ui.paragraph(c, "Failed: %s" % job.stage, y + 2, RED, face=ui.bold) + 1
             parts = [(job.error, TEXT)] + ([(" ".join(BOOT_HELP), MUTED)] if job.needs_boot else [])
             lines = [(line, color) for text, color in parts for line in c.wrap(text, ui.size - 10, ui.small)]
             height = ui.small.size + 3

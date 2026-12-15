@@ -1320,7 +1320,7 @@ def test_a_node_is_renamed_given_bluetooth_identified_and_removed_from_its_scree
     press(app, "ENTER")
     rig.settle()
     assert one.plan["ble"] and config.load(tmp_path / "config.json")["nodes"][0]["ble"] is True
-    press(app, "DOWN")
+    press(app, "DOWN", "DOWN")
     assert "Not set" in screen_text(app, drawn) and "Which light the board has. Identify needs it." in drawn
     press(app, "DOWN", "ENTER")
     rig.settle()
@@ -1347,6 +1347,45 @@ def test_a_node_is_renamed_given_bluetooth_identified_and_removed_from_its_scree
     assert config.load(tmp_path / "config.json")["nodes"] == [] and rig.manager.known() == []
 
 
+def test_node_band_picker_preserves_gps_settings_and_scout_has_its_own_image(tmp_path, drawn, ports_let_go):
+    scout = FakeNode(ONE, board="scout-c5", firmware="1.3.0-scout.1", caps="wifi24+wifi5+ble+espnow")
+    app, rig = node_app(tmp_path, ports={"ttyACM0": ("303a:1001", NATIVE, scout)}, configured=(ONE,),
+                        gps_source="/dev/serial0", gps_baud=9600)
+    gps_config = {key: value for key, value in app.cfg.items() if key.startswith(("gps", "top_"))}
+    gps_object = app.gps
+    open_node(app, ONE)
+    actions = [item[0] for item in app.screen.actions(rig.manager.node(ONE))]
+    assert "light" not in actions and "hub" in actions
+    app.screen.index = actions.index("band")
+    press(app, "ENTER")
+    assert [row[0] for row in app.screen.options] == ["auto", "2.4", "5"]
+    press(app, "DOWN", "DOWN", "ENTER")
+    assert rig.manager.node(ONE)["wifi_band"] == "5"
+    assert config.load(tmp_path / "config.json")["nodes"][0]["wifi_band"] == "5"
+    assert app.gps is gps_object
+    assert {key: value for key, value in app.cfg.items() if key.startswith(("gps", "top_"))} == gps_config
+    target = next(t for t in screens.flash_targets(app) if t["node"] == ONE)
+    assert target["profile"] == "scout" and target["expected_chip"] == "esp32c5"
+    assert screens.bundled_firmware("scout") == "1.3.0-scout.1"
+
+
+def test_first_install_offers_chip_selection_and_scout_checks_before_writing(tmp_path, drawn, ports_let_go):
+    app, rig = node_app(tmp_path, ports={"ttyACM0": ("303a:1001", NATIVE, Talker(b""))})
+    log = []
+    app.flasher_class = FakeFlasher(log)
+    app.flasher_class.chip = flasher.chip_named("esp32c3")
+    open_entry(app, "flash")
+    press(app, "ENTER")
+    assert [row[0] for row in app.screen.options] == ["auto", "esp32c5", "esp32c3", "esp32c6", "esp32s3", "scout"]
+    app.screen.index = 5
+    press(app, "ENTER", "ENTER")
+    finish(app)
+    assert app.flash_job.state == "failed" and app.flash_job.manifest == flasher.SCOUT_MANIFEST
+    assert not any(row[0] == "install" for row in log)
+    assert "Selected ESP32-C5, but found ESP32-C3" in app.flash_job.error
+    assert "Failed: Checking chip and image" in screen_text(app, drawn)
+
+
 def test_a_node_with_old_firmware_is_let_go_for_its_update_and_taken_back(tmp_path, drawn, ports_let_go):
     log = []
     app, rig = node_app(tmp_path, configured=(TWO,))
@@ -1355,9 +1394,10 @@ def test_a_node_with_old_firmware_is_let_go_for_its_update_and_taken_back(tmp_pa
                                                                              hardware.port_holder(path)))
     open_entry(app, "nodes")
     press(app, "DOWN", "ENTER")
+    app.screen.index = [a[0] for a in app.screen.actions(rig.manager.node(TWO))].index("update")
     text = screen_text(app, drawn)
     assert "Old firmware" in text and "Update firmware" in text and "1.0.0 to %s" % screens.bundled_firmware() in text
-    press(app, "DOWN", "DOWN", "DOWN", "DOWN", "ENTER")
+    press(app, "ENTER")
     assert isinstance(app.screen, screens.Picker) and app.screen.options[app.screen.index][0] == "update"
     press(app, "ENTER")
     finish(app)
@@ -1393,13 +1433,15 @@ def test_a_board_without_node_firmware_is_flashed_with_progress_plain_errors_and
     assert "ESP32 on ttyACM0" in text and "No node firmware" in text and "Update keeps its settings." in text
     assert "ttyUSB0" not in text and [port["name"] for port in app.hw.serial_ports] == ["ttyACM0", "ttyUSB0"]
     press(app, "ENTER")
+    assert isinstance(app.screen, screens.Picker) and app.screen.title == "Node firmware"
+    press(app, "ENTER")
     assert isinstance(app.screen, screens.Confirm) and app.screen.choice == 1
     assert "erases the board" in app.screen.detail
     press(app, "ENTER")
     finish(app)
     assert log[:2] == [("open", path), ("connect", True, "flash")] and hardware.port_holder(path) is None
     text = screen_text(app, drawn)
-    assert "It did not work" in text and flasher.NO_ANSWER in text.replace("\n", " ") and "Try again" in text
+    assert "Failed: Connecting" in text and flasher.NO_ANSWER in text.replace("\n", " ") and "Try again" in text
     assert all(line in text for line in screens.BOOT_HELP)
     fake.error, fake.gate = "", gate
     press(app, "ENTER")
@@ -1414,7 +1456,7 @@ def test_a_board_without_node_firmware_is_flashed_with_progress_plain_errors_and
     text = screen_text(app, drawn)
     assert ("install", "first") in log and "Firmware verified." in text and "100 %" in text
     fake.error, fake.at, fake.gate = flasher.MISMATCH, "install", None
-    press(app, "ESC", "ENTER", "ENTER")
+    press(app, "ESC", "ENTER", "ENTER", "ENTER")
     finish(app)
     text = screen_text(app, drawn)
     assert flasher.MISMATCH in text.replace("\n", " ") and screens.BOOT_HELP[0] not in text
@@ -1447,7 +1489,7 @@ def test_a_flashed_board_that_does_not_come_back_leads_to_my_nodes(tmp_path, dra
     app, rig = node_app(tmp_path, ports={"ttyACM0": ("303a:1001", NATIVE, Talker(b""))})
     app.flasher_class = FakeFlasher(log)
     open_entry(app, "flash")
-    press(app, "ENTER", "ENTER")
+    press(app, "ENTER", "ENTER", "ENTER")
     finish(app)
     app.watch_nodes()
     text = screen_text(app, drawn)
@@ -1474,7 +1516,7 @@ def test_a_failed_reset_shows_verified_firmware_and_offers_my_nodes(tmp_path, dr
     app, _ = node_app(tmp_path, ports={"ttyACM0": ("303a:1001", NATIVE, Talker(b""))})
     app.flasher_class = RestartFails(log)
     open_entry(app, "flash")
-    press(app, "ENTER", "ENTER")
+    press(app, "ENTER", "ENTER", "ENTER")
     finish(app)
     text = screen_text(app, drawn)
     assert "Firmware verified. Node has not started." in text and "Press RESET with BOOT released" in text
@@ -1489,7 +1531,7 @@ def test_another_node_found_while_a_board_is_flashed_is_never_offered_as_that_bo
     app._booted = True
     app.flasher_class = FakeFlasher(log, gate=gate)
     open_entry(app, "flash")
-    press(app, "ENTER", "ENTER")
+    press(app, "ENTER", "ENTER", "ENTER")
     wait_for(lambda: app.flash_job.state == "writing")
     _, dev, _ = usb_serial(tmp_path / "bus", {"ttyACM2": ("303a:1001", "")})
     rig.bus.add(dev / "ttyACM2", FakeNode(THREE, clock=rig.clock))
@@ -1521,7 +1563,7 @@ def test_a_node_in_my_nodes_flashed_from_its_bare_port_is_said_to_be_back(tmp_pa
     app.flasher_class = FakeFlasher(log)
     open_entry(app, "flash")
     assert screens.flash_targets(app)[0]["node"] is None
-    press(app, "ENTER", "ENTER")
+    press(app, "ENTER", "ENTER", "ENTER")
     finish(app)
     assert "Waiting for the node to start…" in screen_text(app, drawn)
     rig.bus.add(rig.dev / "ttyACM0", FakeNode(ONE, clock=rig.clock))
@@ -1658,7 +1700,7 @@ def test_on_a_hat_a_failed_flash_scrolls_through_every_step_of_the_boot_help(
     app, rig = node_app(tmp_path, ports={"ttyACM0": ("303a:1001", NATIVE, Talker(b""))})
     app.flasher_class = FakeFlasher([], error=flasher.UNREADY)
     open_entry(app, "flash")
-    press(app, "ENTER", "ENTER")
+    press(app, "ENTER", "ENTER", "ENTER")
     finish(app)
     ui = app.square
     lines = [line for text in (flasher.UNREADY, " ".join(screens.BOOT_HELP))
@@ -1669,7 +1711,7 @@ def test_on_a_hat_a_failed_flash_scrolls_through_every_step_of_the_boot_help(
         press(app, "DOWN")
         hat_words(app, drawn, monkeypatch)
         seen |= set(drawn)
-    assert set(lines) <= seen and "It did not work" in drawn and isinstance(app.screen, screens.Flashing)
+    assert set(lines) <= seen and "Failed: Connecting" in " ".join(drawn) and isinstance(app.screen, screens.Flashing)
     press(app, *["UP"] * len(lines))
     assert lines[0] in screen_text(app, drawn).split("\n")
 
@@ -1701,7 +1743,9 @@ def test_flashing_waits_until_no_wardrive_or_recon_runs_and_says_why(tmp_path, d
     press(app, "ENTER")
     assert isinstance(app.screen, screens.FlashTargets)
     open_entry(app, "nodes")
-    press(app, "DOWN", "ENTER", "DOWN", "DOWN", "DOWN", "DOWN", "ENTER")
+    press(app, "DOWN", "ENTER")
+    app.screen.index = [a[0] for a in app.screen.actions(rig.manager.node(TWO))].index("update")
+    press(app, "ENTER")
     assert app.toast_text == "Stop the wardrive first. Flashing restarts the board."
     assert isinstance(app.screen, screens.NodeDetail)
     app.flash({"node": TWO, "path": "/dev/ttyUSB1", "native": False, "title": "N0", "mode": "update",
@@ -1812,7 +1856,7 @@ def test_a_board_the_gps_search_is_trying_is_listed_and_flashed_once_the_gps_let
     app.flasher_class = FakeFlasher(log, during=lambda: hardware.port_holder(path))
     open_entry(app, "flash")
     assert "USB serial on ttyUSB0" in screen_text(app, drawn)
-    press(app, "ENTER", "ENTER")
+    press(app, "ENTER", "ENTER", "ENTER")
     wait_for(lambda: app.flash_job.waiting)
     assert "Waiting for the port…" in screen_text(app, drawn) and log == []
     hardware.let_go_port(path, "gps")
@@ -1822,7 +1866,7 @@ def test_a_board_the_gps_search_is_trying_is_listed_and_flashed_once_the_gps_let
     monkeypatch.setattr(app_module, "PORT_WAIT", 0.05)
     del log[:]
     assert hardware.hold_port(path, "gps")
-    press(app, "ESC", "ENTER", "ENTER")
+    press(app, "ESC", "ENTER", "ENTER", "ENTER")
     finish(app)
     assert app_module.BUSY in screen_text(app, drawn).replace("\n", " ") and log == []
     assert hardware.port_holder(path) == "gps"
@@ -2182,8 +2226,8 @@ def test_a_wireless_node_is_removed_and_the_hub_forgets_it(tmp_path, drawn, port
     rig.settle(3)
     open_node(app, AIR1)
     actions = [action for action, _, _ in app.screen.actions(rig.manager.node(AIR1))]
-    assert actions == ["name", "ble", "light", "identify", "forget"]
-    app.screen.index = 4
+    assert actions == ["name", "ble", "band", "light", "identify", "forget"]
+    app.screen.index = actions.index("forget")
     press(app, "ENTER")
     assert "Hold BOOT on it for 2 seconds" in screen_text(app, drawn)
     press(app, "Y")
@@ -2234,8 +2278,8 @@ def test_a_c5_wardriver_or_piglet_node_has_no_bluetooth_switch_and_is_never_told
     assert "The hub forgets Bow. It shows up again while pairing is open." in text and "BOOT" not in text
     open_node(app, AIR1)
     actions = [action for action, _, _ in app.screen.actions(rig.manager.node(AIR1))]
-    assert actions == ["name", "ble", "light", "identify", "forget"]
-    app.screen.index = 4
+    assert actions == ["name", "ble", "band", "light", "identify", "forget"]
+    app.screen.index = actions.index("forget")
     assert screens.NodeDetail.HELP["forget"] in screen_text(app, drawn).replace("\n", " ")
     press(app, "ENTER")
     text = screen_text(app, drawn).replace("\n", " ")

@@ -27,6 +27,7 @@
 
 #include "chip.h"
 #include "node.h"
+#include "profile.h"
 
 #define STATUS_MS 2000
 #define HELLO_IDLE_MS 10000
@@ -231,6 +232,10 @@ void node_run(bool on)
 
 static void button_setup(void)
 {
+    if (NODE_SCOUT_USB) {
+        button_on = false;
+        return;
+    }
     memset(&button, 0, sizeof(button));
     button_on = !(led_cfg.kind != LED_NONE && led_cfg.gpio == CHIP_BUTTON);
     if (button_on) {
@@ -241,7 +246,7 @@ static void button_setup(void)
 
 static void button_poll(uint32_t now)
 {
-    if (button_on && wire_button(&button, gpio_get_level(CHIP_BUTTON), now)) {
+    if (!NODE_SCOUT_USB && button_on && wire_button(&button, gpio_get_level(CHIP_BUTTON), now)) {
         air_unpair();
         uplink_log("wireless: pairing cleared");
     }
@@ -460,8 +465,11 @@ void app_main(void)
     }
     ESP_ERROR_CHECK(err);
     identify();
-    bool gpio_link = strcmp(board, "stamp-c5") == 0;
-    proto_led_pins(gpio_link ? CHIP_LED_PINS & ~(CHIP_PINS(6, 7)) : CHIP_LED_PINS);
+    if (NODE_SCOUT_USB) {
+        board = "scout-c5";
+    }
+    bool gpio_link = !NODE_SCOUT_USB && strcmp(board, "stamp-c5") == 0;
+    proto_led_pins(NODE_SCOUT_USB ? 0 : gpio_link ? CHIP_LED_PINS & ~(CHIP_PINS(6, 7)) : CHIP_LED_PINS);
     load(&led_cfg);
     proto_plan_t p;
     proto_default_plan(&p, stored_cc);
@@ -473,8 +481,12 @@ void app_main(void)
     if (crash) {
         uplink_log("reset: %s", crash);
     }
-    led_init(&led_cfg);
-    button_setup();
+    if (!NODE_SCOUT_USB) {
+        led_init(&led_cfg);
+    }
+    if (!NODE_SCOUT_USB) {
+        button_setup();
+    }
     scan_init(stored_cc);
     uplink_hello();
 
@@ -487,7 +499,7 @@ void app_main(void)
         if (usb_serial_jtag_is_connected()) {
             unplugged = now;
         }
-        if (!host_seen && node.role == ROLE_USB && now - unplugged >= NODE_AIR_AFTER_MS) {
+        if (!NODE_SCOUT_USB && !host_seen && node.role == ROLE_USB && now - unplugged >= NODE_AIR_AFTER_MS) {
             host_seen = true;
             air_begin();
         }

@@ -13,6 +13,10 @@ Quartermaster shares the channels between the nodes it has: the C3, C6 and S3 no
 
 The node and Quartermaster talk over the serial line described in [PROTOCOL.md](PROTOCOL.md).
 
+An experimental, separate native-USB profile for the Pingequa Scout Cap / Scout Pro is described in
+[Scout Cap support](../docs/Scout-Cap.md). Its hardware acceptance is still open. Scanning nodes also have a saved
+**Wi-Fi bands** choice under **Node > My nodes**; the default remains all supported bands.
+
 ## Boards
 
 | Board | Flash | PSRAM | USB | Status LED |

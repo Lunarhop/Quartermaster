@@ -113,7 +113,8 @@ def chip_of(board):
 def led_ok(led, board):
     """Whether the #LED arguments use a GPIO the node's chip can drive."""
     parts = led.split(",")
-    return parts[0] == "none" or len(parts) > 1 and parts[1].isdigit() and int(parts[1]) in LED_PINS[chip_of(board)]
+    return parts[0] == "none" or board != "scout-c5" and len(parts) > 1 and parts[1].isdigit() and \
+        int(parts[1]) in LED_PINS[chip_of(board)]
 
 
 def command(name, *args):
@@ -883,7 +884,7 @@ class NodeManager:
         members = self._members()
         air = frozenset(node_id for node_id in members if node_id not in self.links)
         relayed = frozenset(node_id for node_id in air if self.air[node_id].hops > 1)
-        nodes = tuple((node_id, tuple(self._link(node_id).hello["capabilities"]),
+        nodes = tuple((node_id, self.scan_capabilities(node_id),
                        self._entry(node_id)["ble"] and self.ble) for node_id in members)
         key = (self.country, nodes, self.bands, air, relayed)
         if key == self._key:
@@ -1181,8 +1182,22 @@ class NodeManager:
             for node_id in self._members():
                 link = self._link(node_id)
                 if link is not None and link.hello:
-                    found |= {cap for cap in link.hello["capabilities"] if cap in ("wifi24", "wifi5")}
+                    found |= {cap for cap in self.scan_capabilities(node_id) if cap in ("wifi24", "wifi5")}
             return tuple(sorted(found))
+
+    def scan_capabilities(self, node_id):
+        """Intersect a node's reported capabilities with its saved band choice and physical chip limits."""
+        link = self._link(node_id)
+        hello = link.hello if link is not None and link.hello else (self.last.get(node_id) or {}).get("hello")
+        if not hello:
+            return ()
+        caps = set(hello["capabilities"])
+        band = (self._entry(node_id) or {}).get("wifi_band", "auto")
+        if chip_of(hello.get("board")) != "c5" or band == "2.4":
+            caps.discard("wifi5")
+        if band == "5":
+            caps.discard("wifi24")
+        return tuple(sorted(caps))
 
     def adapters(self):
         """Each node of the running wardrive or Recon as an adapter, for the screens that list them."""
@@ -1258,6 +1273,7 @@ class NodeManager:
                 "top_port": link is not None and link.real == self.top_real,
                 "capabilities": list(hello["capabilities"]) if hello else [],
                 "ble": bool(entry and entry["ble"]), "led": entry.get("led", "") if entry else "",
+                "wifi_band": entry.get("wifi_band", "auto") if entry else "auto",
                 "wireless": bool(entry and entry.get("wireless")), "hub": hub,
                 "hub_ready": hub and link is not None and link is self.hub_link and self.hub_ok,
                 "wireless_nodes": sum(1 for other in self.air.values() if other.up(now)) if hub else 0,
@@ -1456,6 +1472,19 @@ class NodeManager:
 
     def set_ble(self, node_id, on):
         self._set(node_id, "ble", bool(on))
+
+    def set_wifi_band(self, node_id, band):
+        if band not in ("auto", "2.4", "5"):
+            raise ValueError("Choose a supported Wi-Fi band")
+        with self.lock:
+            node = self.node(node_id)
+            if band == "5" and (chip_of(node["board"]) != "c5" or "wifi5" not in node["capabilities"]):
+                raise ValueError("5 GHz only needs an ESP32-C5 with 5 GHz support")
+            if band == "2.4" and "wifi24" not in node["capabilities"]:
+                raise ValueError("This node does not report 2.4 GHz support")
+            if node["hub"]:
+                raise ValueError("A hub relays wireless nodes; it does not scan")
+        self._set(node_id, "wifi_band", band)
 
     def set_led(self, node_id, led):
         """led: the #LED arguments, such as "gpio,27,1", "ws2812,27" or "none". The node keeps it."""

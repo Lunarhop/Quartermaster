@@ -165,7 +165,10 @@ class FlashJob:
     def __init__(self, nodes, target, mode, flasher_class=flasher.Flasher, manifest=flasher.MANIFEST):
         self.nodes, self.target, self.mode = nodes, target, mode
         self.flasher_class, self.manifest = flasher_class, manifest
+        if target.get("profile") == "scout" and manifest == flasher.MANIFEST:
+            self.manifest = flasher.SCOUT_MANIFEST
         self.state, self.error, self.waiting = "starting", "", False
+        self.stage = "Connecting"
         self.restart_needed = False
         self.done = self.total = 0
         self.path = target["path"]
@@ -202,7 +205,11 @@ class FlashJob:
         """Take the port of a board without node firmware. The GPS search or a look for a node may have it for a
         few seconds; the node itself when it turns out to be one."""
         deadline = time.monotonic() + PORT_WAIT
+        if hardware.port_mark(path) == "gps":
+            raise flasher.FlashError(flasher.GPS_PORT)
         while not hardware.hold_port(path, "flash"):
+            if hardware.port_mark(path) == "gps":
+                raise flasher.FlashError(flasher.GPS_PORT)
             node_id = self.node_on(path)
             if node_id is not None:
                 return node_id
@@ -213,6 +220,9 @@ class FlashJob:
             self.waiting = True
             time.sleep(PORT_STEP)
         self.waiting = False
+        if hardware.port_mark(path) == "gps":
+            hardware.let_go_port(path, "flash")
+            raise flasher.FlashError(flasher.GPS_PORT)
         if hardware.port_mark(path) == "dragon":
             hardware.let_go_port(path, "flash")
             raise flasher.FlashError(flasher.DRAGON)
@@ -235,9 +245,18 @@ class FlashJob:
                 if path is None:
                     raise flasher.FlashError(GONE)
             self.path = path
+            if hardware.port_mark(path) == "gps":
+                raise flasher.FlashError(flasher.GPS_PORT)
+            native = self.native(path)
+            if self.target.get("profile") == "scout" and not native:
+                raise flasher.FlashError(flasher.SCOUT_USB)
             with self.flasher_class(path) as board:
-                board.connect(self.native(path))
+                board.connect(native)
+                self.stage = "Checking chip and image"
+                flasher.verify_selection(getattr(board, "chip", None), self.target.get("expected_chip", "auto"),
+                                         self.target.get("profile", "standard"), native)
                 self.state = "writing"
+                self.stage = "Writing and verifying"
                 board.install(self.manifest, self.mode, progress=self.progress)
         except flasher.RestartNeeded:
             self.restart_needed = True
@@ -848,6 +867,24 @@ class App:
         blocked = self.flash_blocked()
         if blocked:
             return self.toast("%s. Flashing restarts the board." % blocked, AMBER, 4)
+        if target["node"] is None and not target.get("firmware_selected"):
+            options = [("auto", "Auto-detect ESP32", "Standard node firmware"),
+                       ("esp32c5", "ESP32-C5", "2.4 and 5 GHz capable"),
+                       ("esp32c3", "ESP32-C3", "2.4 GHz"),
+                       ("esp32c6", "ESP32-C6", "2.4 GHz"),
+                       ("esp32s3", "ESP32-S3", "2.4 GHz"),
+                       ("scout", "Scout Cap / Pro C5", "Native USB profile; experimental")]
+            initial = target.get("expected_chip", "auto")
+            if target.get("profile") == "scout":
+                options, initial = options[-1:], "scout"
+
+            def firmware(choice):
+                selected = dict(target, firmware_selected=True,
+                                profile="scout" if choice == "scout" else "standard",
+                                expected_chip="esp32c5" if choice == "scout" else choice)
+                self.ask_flash(selected)
+
+            return self.push(screens.Picker("Node firmware", options, initial, firmware))
         if target["node"] is None:
             return self.confirm("Install the node firmware?", "This erases the board and makes it a Quartermaster "
                                 "Node. It takes about a minute.", "Install", lambda: self.flash(target, "first"),

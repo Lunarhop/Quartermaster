@@ -280,6 +280,8 @@ def node_entries(items):
         name = item.get("name")
         entry = {"id": node_id, "name": " ".join(name.split())[:NODE_NAME_MAX] if isinstance(name, str) else "",
                  "ble": item.get("ble") is True}
+        if item.get("wifi_band") in ("2.4", "5"):
+            entry["wifi_band"] = item["wifi_band"]
         if isinstance(item.get("led"), str) and _LED.fullmatch(item["led"]):
             entry["led"] = item["led"]
         wireless = item.get("wireless") is True
