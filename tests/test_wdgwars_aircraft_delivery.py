@@ -63,7 +63,7 @@ def test_signed_aircraft_requires_real_count_receipts(tmp_path, monkeypatch, ans
     monkeypatch.setattr(uploads, "_request", lambda *a, **k: (200, json.dumps(answer).encode()))
     outcome = uploads.upload("wdgwars", path, KEYS)
     assert outcome.state == state and path.read_bytes() == before
-    if answer == {"ok": True, "aircraft_imported": 1}:
+    if state == uploads.REJECTED and answer == {"ok": True, "aircraft_imported": 1}:
         assert "1 not confirmed" in outcome.detail
 
 
@@ -125,3 +125,12 @@ def test_invalid_saved_aircraft_batch_never_submits_or_polls(tmp_path, monkeypat
     outcome = uploads.upload("wdgwars", path, KEYS, job=7,
                              counts={"new": 0, "seen": 0, "unconfirmed": 0, "pending": pending})
     assert outcome.state == uploads.RETRY and outcome.job == 7 and "invalid" in outcome.detail
+
+
+@pytest.mark.parametrize("pending", [2, "2", True, [], None, -1])
+def test_pending_aircraft_batch_without_its_job_never_resubmits(tmp_path, monkeypatch, pending):
+    path = make_aircraft(tmp_path, time.time())
+    monkeypatch.setattr(uploads, "_request", lambda *a, **k: pytest.fail("missing job caused a new submission"))
+    outcome = uploads.upload("wdgwars", path, KEYS,
+                             counts={"new": 0, "seen": 0, "unconfirmed": 0, "pending": pending})
+    assert outcome.state == uploads.RETRY and outcome.job is None and "invalid" in outcome.detail

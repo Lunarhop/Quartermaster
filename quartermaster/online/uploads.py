@@ -451,8 +451,8 @@ def _wdgwars_aircraft(path, accounts, base, sent=0, counts=None, progress=None, 
         outcome.sent, outcome.counts = taken, totals()
         return outcome
 
-    if job is not None and (type(pending) is not int or not 1 <= pending <= WDGWARS_AIRCRAFT_BATCH or
-                            pending > len(records) - taken):
+    if type(pending) is not int or pending < 0 or pending > WDGWARS_AIRCRAFT_BATCH or \
+            pending > len(records) - taken or bool(pending) != (job is not None):
         return partial(Outcome(RETRY, "The saved WDGWars aircraft batch is invalid; check the site before retrying",
                                job=job))
 

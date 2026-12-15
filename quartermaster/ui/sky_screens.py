@@ -140,6 +140,7 @@ def route_geometry(box, parts, here):
 
 def track_marker(c, x, y, heading, color, size=5):
     """A direction marker only for a known true ground track; a diamond otherwise."""
+    x, y = round(x), round(y)
     if heading is None:
         c.draw.polygon(((x, y - size), (x + size, y), (x, y + size), (x - size, y)), fill=color)
         return
@@ -147,8 +148,9 @@ def track_marker(c, x, y, heading, color, size=5):
     tip = (x + size * math.sin(angle), y - size * math.cos(angle))
     back = (x - size * 0.65 * math.sin(angle), y + size * 0.65 * math.cos(angle))
     wing = (size * 0.7 * math.cos(angle), size * 0.7 * math.sin(angle))
-    c.draw.polygon((tip, (back[0] + wing[0], back[1] + wing[1]), (x, y),
-                    (back[0] - wing[0], back[1] - wing[1])), fill=color)
+    points = (tip, (back[0] + wing[0], back[1] + wing[1]), (x, y),
+              (back[0] - wing[0], back[1] - wing[1]))
+    c.draw.polygon([(round(px), round(py)) for px, py in points], fill=color)
 
 
 def draw_route(c, box, parts, here, face, heading=None, stale=False):
@@ -162,14 +164,15 @@ def draw_route(c, box, parts, here, face, heading=None, stale=False):
     c.rect(box, fill=SURFACE, outline=LINE, radius=3)
     c.put((x0 + 7, y0 + 3), "N ↑", face, MUTED)
     c.text_right(x1 - 6, y0 + 3, "Auto fit", face, FAINT)
-    segments = layout["segments"]
+    # Draw whole display pixels: older Pillow truncates some fractional shapes while newer versions round.
+    segments = [[(round(x), round(y)) for x, y in part] for part in layout["segments"]]
     for part in segments:
         if len(part) > 1:
             c.draw.line(part, fill=GOLD, width=1)
         else:
             c.draw.point(part[0], fill=GOLD)
     if layout["receiver"] is not None:
-        x, y = layout["receiver"]
+        x, y = (round(value) for value in layout["receiver"])
         c.line((x - 3, y, x + 3, y), fill=GREEN)
         c.line((x, y - 3, x, y + 3), fill=GREEN)
     if segments:
@@ -178,7 +181,7 @@ def draw_route(c, box, parts, here, face, heading=None, stale=False):
         x, y = segments[-1][-1]
         track_marker(c, x, y, heading, AMBER if stale else CYAN)
     sx, sy = x0 + 7, y1 - 6
-    end = sx + layout["scale_pixels"]
+    end = sx + round(layout["scale_pixels"])
     c.line((sx, sy - 3, sx, sy, end, sy, end, sy - 3), fill=MUTED)
     scale = layout["scale_km"]
     words = "%g km" % scale if scale >= 1 else "%g m" % (scale * 1000)
