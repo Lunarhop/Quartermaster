@@ -18,6 +18,7 @@ VERSION = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+\Z")
 REPO = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+\Z")
 SHA = re.compile(r"[0-9a-f]{64}\Z")
 STOCK = "https://cardputer.cc/generated/registry.json"
+M5_REGISTRY = "https://raw.githubusercontent.com/CardputerZero/CardputerZero.github.io/main/generated/registry.json"
 GHOST = "https://therezor.github.io/CardPuterZeroOS/store/catalog"
 API = "https://api.github.com/repos/"
 HATS = ("1.44inch", "1.3inch")
@@ -242,12 +243,12 @@ class Audit:
         return ("Both images downloaded and hashed; " if self.download_images else "Metadata only; image bytes not downloaded; ") + \
             "sidecars, GitHub digests and Imager URLs/sizes/hashes agree"
 
-    def stock(self):
-        entries = list(app_entries(self.client.json(STOCK)))
+    def stock(self, registry=STOCK, label="Stock store"):
+        entries = list(app_entries(self.client.json(registry)))
         require(len(entries) == 1, "Expected one WARD catalog entry")
         app = entries[0]
         if app["version"] != self.version:
-            raise Pending("Stock store lists " + app["version"])
+            raise Pending(label + " lists " + app["version"])
         expected = self.packages.get("cardputer")
         if not expected:
             raise Pending("CardputerZero release checksum is unavailable")
@@ -283,7 +284,9 @@ class Audit:
         self.check("Latest release", self.latest, url=root + "/releases/latest")
         self.check("Waveshare images and Imager", self.images, url=root + "/releases/tag/pi-v" + self.version)
         self.check("Stock store", self.stock, external=True, url=STOCK)
-        self.check("Gh0st store", self.ghost, external=True, url=GHOST)
+        self.check("Gh0st OS 0.6.0+ store", lambda: self.stock(M5_REGISTRY, "Gh0st OS 0.6.0+ store"),
+                   external=True, url=M5_REGISTRY)
+        self.check("Legacy Gh0st catalog", self.ghost, external=True, url=GHOST)
         return {"schema": 1, "repository": self.repo, "version": self.version,
                 "checked_at": datetime.now(timezone.utc).isoformat(), "source_commit": self.commit,
                 "image_bytes_downloaded": self.download_images, "checks": self.checks,

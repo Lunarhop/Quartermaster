@@ -82,6 +82,7 @@ def distribution():
     client.data[rs.GHOST] = "\t".join(["app", "quartermaster", version, str(packages["cardputer"]["size"]),
                                      packages["cardputer"]["sha256"], "Radio", "hardware", "Quartermaster", "Summary",
                                      "Author", "GPL-3.0-only", stock_url, "https://mirror.example/package", "WARD", "quartermaster"])
+    client.data[rs.M5_REGISTRY] = copy.deepcopy(client.data[rs.STOCK])
     return rs.Audit(repo, version, client), client, root
 
 
@@ -94,7 +95,8 @@ def test_verified_releases_can_report_an_external_refresh_pending(distribution):
     client.data[rs.GHOST] = client.data[rs.GHOST].replace("\t1.5.4\t", "\t1.5.3\t")
     report = audit.run()
     assert rs.exit_code(report) == 0
-    assert row(report, "Gh0st store")["status"] == "pending"
+    assert row(report, "Legacy Gh0st catalog")["status"] == "pending"
+    assert row(report, "Gh0st OS 0.6.0+ store")["status"] == "pass"
     assert all(item["status"] == "pass" for item in report["checks"] if not item["external"])
     assert "PENDING" in rs.markdown(report)
     assert not any(url.endswith(".img.xz") for url in client.downloaded)
@@ -107,7 +109,27 @@ def test_full_image_mode_verifies_downloaded_bytes(distribution):
     report = audit.run()
     assert rs.exit_code(report) == 0
     assert len([url for url in client.downloaded if url.endswith(".img.xz")]) == 2
-    assert row(report, "Gh0st store")["status"] == "pass"
+    assert row(report, "Legacy Gh0st catalog")["status"] == "pass"
+    assert row(report, "Gh0st OS 0.6.0+ store")["status"] == "pass"
+
+
+def test_direct_ghost_registry_can_lag_independently_of_stock_and_legacy(distribution):
+    audit, client, _ = distribution
+    client.data[rs.M5_REGISTRY]["catalog"]["apps"][0]["version"] = "1.5.3"
+    report = audit.run()
+    assert rs.exit_code(report) == 0
+    assert row(report, "Gh0st OS 0.6.0+ store")["status"] == "pending"
+    assert row(report, "Stock store")["status"] == "pass"
+    assert row(report, "Legacy Gh0st catalog")["status"] == "pass"
+
+
+def test_direct_ghost_registry_hash_must_match_the_release(distribution):
+    audit, client, _ = distribution
+    client.data[rs.M5_REGISTRY]["catalog"]["apps"][0]["download"]["sha256"] = "f" * 64
+    report = audit.run()
+    assert rs.exit_code(report) == 1
+    assert row(report, "Gh0st OS 0.6.0+ store")["status"] == "fail"
+    assert row(report, "Stock store")["status"] == "pass"
 
 
 def test_wrong_image_bytes_fail_even_when_metadata_agrees(distribution):

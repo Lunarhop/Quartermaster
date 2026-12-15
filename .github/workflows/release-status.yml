@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Published application version, for example 1.5.4
+        description: Published application version, for example 1.5.5
         required: true
         type: string
       download_images:

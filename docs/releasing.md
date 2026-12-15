@@ -30,10 +30,13 @@ mechanism for monthly OS rebuilds. Keep previous release assets available for re
 - **Stock CardputerZero:** use the official AppBuilder `czdev publish` workflow with the checksum-verified
   CardputerZero release package. Follow its submission through validation, merge and deployment. A PR
   alone does not mean the package is live. Existing package updates normally merge automatically.
-- **Gh0st OS:** check its signed catalog after stock deployment. If stale, update the existing catalog
-  refresh request with the new official package URL, size and SHA-256. Its maintainer runs the signing
-  workflow. Never report a requested refresh as live availability. Keep the direct CardputerZero package
-  and installation guide available during this interval.
+- **Gh0st OS 0.6.0 and newer:** verify the direct M5 registry and its package download after stock
+  deployment. These versions read the [M5 registry directly](https://github.com/therezor/CardPuterZeroOS/blob/v0.6.0/crates/gh0st-core/src/registry.rs).
+  The device may need Store refresh before offering the update.
+- **Older Gh0st OS:** check the separate signed catalog. If stale, update the existing catalog refresh
+  request with the new official package URL, size and SHA-256. Its maintainer runs the signing workflow.
+  Never report a requested refresh as live availability. Keep the direct CardputerZero package and
+  installation guide available during this interval.
 - **Wiki:** update the current installation/version pages and hardware guides after their downloads
   exist. Read back the published pages; web caches can briefly show an earlier revision.
 - **RaspyJack:** update the existing integration PR with the exact released source, provenance and
@@ -41,15 +44,15 @@ mechanism for monthly OS rebuilds. Keep previous release assets available for re
   owners and control files with the standalone packages; archive timestamps can differ. Upstream merge
   and physical acceptance are separate from this verification.
 
-Stock deployment can retire its old package URLs before Gh0st's catalog refreshes. Detect and report
-that gap; do not claim both stores are current just because stock deployment succeeded.
+Stock deployment can retire its old package URLs before the legacy Gh0st catalog refreshes. The direct
+M5 registry and stock website can also have different cache lifetimes. Check and report all three feeds.
 
 ## One distribution check
 
 From a checkout containing this tool, run:
 
 ```sh
-python tools/release_status.py --version 1.5.4 --json build/release-status.json --markdown build/release-status.md
+python tools/release_status.py --version 1.5.5 --json build/release-status.json --markdown build/release-status.md
 ```
 
 Use `--download-images` once when accepting newly published images to stream and hash their full bytes.
