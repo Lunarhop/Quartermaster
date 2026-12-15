@@ -9,7 +9,7 @@
 #include "profile.h"
 
 #if NODE_SCOUT_USB
-#define NODE_FW "1.3.0-scout.1"
+#define NODE_FW "1.3.0-scout.2"
 #else
 #define NODE_FW "1.3.0"
 #endif
@@ -46,6 +46,7 @@ size_t node_load(const char *key, void *d, size_t cap);
 void node_erase(const char *key);
 
 void uplink_init(size_t tx_buf, bool gpio);
+void uplink_start(void);
 bool uplink_wifi(const proto_wifi_t *w, uint32_t t, TickType_t wait);
 bool uplink_ble(const proto_ble_t *b, uint32_t t, TickType_t wait);
 void uplink_ack(const char *cmd, bool ok, const char *detail);

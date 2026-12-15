@@ -489,6 +489,7 @@ void app_main(void)
     }
     scan_init(stored_cc);
     uplink_hello();
+    uplink_start();
 
     uint32_t last_status = 0, last_hello = node_ms(), unplugged = node_ms();
     for (;;) {

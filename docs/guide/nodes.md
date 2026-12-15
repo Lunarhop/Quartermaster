@@ -97,6 +97,11 @@ Messages you may see while flashing:
 | This ESP32-... is a newer revision (...) than the node firmware knows. Update Quartermaster. | Update Quartermaster. |
 | This board has ... of flash. A node needs 4 MB or more. | Use a board with more flash. |
 | This ESP32-... is locked against flashing (secure download mode). | This board cannot be flashed. |
+| This ESP32-... uses Secure Boot / flash encryption. | This board cannot use Quartermaster's unsigned, plain node image. No flash write is attempted. |
+| The board's security settings could not be checked. Nothing was written. | Reconnect the board and retry; keep its current firmware if its security state remains unreadable. |
+| Selected ESP32-..., but found ESP32-.... Nothing was written. | Choose Auto-detect for a generic board, or correct the selected chip. |
+| Scout needs its native USB port. GPIO flashing is not supported. | Use the Scout's C5 USB socket with the board detached for first installation. |
+| This port belongs to a GPS. Select the ESP32 USB port instead. | Leave the GPS port alone and select the board's C5 USB connection. |
 | This node was set up another way. Use a first install, which also clears its settings. | Press **OK** for a first install. |
 | Writing the firmware failed. Plug the board in again and retry. / The firmware on the board did not check out after writing. Retry. | Plug it in again and retry. |
 | The node firmware that came with Quartermaster is damaged. Reinstall Quartermaster. | Reinstall. |
@@ -121,6 +126,7 @@ Press **OK** on a node in **Node > My nodes**:
 | --- | --- |
 | Name | The name shown in lists and on the Hardware screen. |
 | Bluetooth | Lets the node scan Bluetooth too. This halves its time for Wi-Fi. |
+| Wi-Fi bands | All supported (default), 2.4 GHz only, or 5 GHz only on a capable C5. The country and global wardrive band setting still apply. This row is hidden for the hub. |
 | Light | Which light the board has. A node uses no light until you choose one. |
 | Identify | Blinks its light for 5 seconds, to tell it from the others. |
 | Hub for wireless nodes | Makes this node the hub (see below). |
@@ -128,6 +134,21 @@ Press **OK** on a node in **Node > My nodes**:
 | Remove | Quartermaster stops using it. Add it back from My nodes. |
 
 The Hardware screen has a card for each node with the channels it scans.
+
+### Scout Cap / Scout Pro
+
+The experimental [Scout guide](../Scout-Cap.md) covers its separate native-USB firmware and the physical checks
+still needed for GPS coexistence and wireless peers. Select **Scout Cap / Pro C5** for a blank Scout; its chip
+identity alone cannot distinguish it from other C5 boards. Known Scouts keep the Scout image for updates.
+Use this profile through Quartermaster's app flasher; the generic browser flasher supplies standard boards only.
+
+The Scout can be a USB scanner or the one hub for wireless nodes. A hub relays remote scans and does not scan
+itself. Its GPIO light and Identify controls are hidden. Leave the working GPS configuration unchanged; do not
+select **Stamp C5 node** for the Scout's top connector. The implemented C5 data and flashing path uses its USB socket.
+
+For first flashing, detach the Scout from a powered-off CardputerZero and use USB only. If writing verifies but
+the Scout does not return, unplug its USB for five seconds and reconnect. Do not apply another board's GPIO
+shorting instructions to this unreleased board. The guide separates checked behavior from unverified wiring.
 
 ## A Stamp-C5 on the top port
 

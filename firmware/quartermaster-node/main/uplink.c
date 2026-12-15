@@ -55,6 +55,7 @@ static uint32_t seq;
 static volatile int host_port = PORT_UNKNOWN;
 static volatile bool writing;
 static bool gpio_link;
+static TaskHandle_t receiver;
 
 static int port_write(int port, const char *s, size_t n)
 {
@@ -265,8 +266,14 @@ void uplink_init(size_t tx_buf, bool gpio)
     queue = xQueueCreate(QUEUE_LEN, sizeof(rec_t));
     raw = xRingbufferCreate(tx_buf, RINGBUF_TYPE_NOSPLIT);
     assert(queue && raw);
-    xTaskCreate(tx_task, "uplink", 4096, NULL, 5, NULL);
-    xTaskCreate(rx_task, "cmd", 6144, NULL, 6, NULL);
+    ESP_ERROR_CHECK(xTaskCreate(tx_task, "uplink", 4096, NULL, 5, NULL) == pdPASS ? ESP_OK : ESP_ERR_NO_MEM);
+}
+
+void uplink_start(void)
+{
+    if (!receiver) {
+        ESP_ERROR_CHECK(xTaskCreate(rx_task, "cmd", 6144, NULL, 6, &receiver) == pdPASS ? ESP_OK : ESP_ERR_NO_MEM);
+    }
 }
 
 static bool put(const rec_t *r, TickType_t wait)

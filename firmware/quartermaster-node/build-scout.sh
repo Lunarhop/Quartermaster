@@ -1,5 +1,6 @@
 #!/bin/sh
-# Run from an activated ESP-IDF 5.5 environment. No flashing is performed.
+# Run from an activated ESP-IDF 5.5 environment. Optional argument: package output folder.
+# No flashing is performed.
 set -eu
 cd "$(dirname "$0")"
 unset IDF_TARGET
@@ -9,4 +10,9 @@ idf.py -B "$dir" -D SDKCONFIG="$dir/sdkconfig" \
     set-target esp32c5
 idf.py -B "$dir" build
 idf.py -B "$dir" merge-bin -o quartermaster-node-merged.bin
-python package.py --scout-build "$dir"
+python ../../tools/check_scout_build.py "$dir"
+if [ "$#" -gt 0 ]; then
+    python package.py --scout-build "$dir" --out "$1"
+else
+    python package.py --scout-build "$dir"
+fi

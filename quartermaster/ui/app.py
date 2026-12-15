@@ -240,6 +240,22 @@ class FlashJob:
                 held = node_id is None
                 path = self.target["path"] if held else None
             if node_id is not None:
+                node = self.nodes.node(node_id)
+                if node is not None and node.get("board") == "scout-c5":
+                    # Discovery can finish after the port was listed as an unknown ESP32.
+                    # Keep the known Scout's USB-only image even if the stale target was generic.
+                    flasher.verify_selection(flasher.chip_named("esp32c5"),
+                                             self.target.get("expected_chip", "auto"))
+                    if self.manifest == flasher.MANIFEST:
+                        self.manifest = flasher.SCOUT_MANIFEST
+                    self.target = dict(self.target, node=node_id, profile="scout", expected_chip="esp32c5",
+                                       configured=node["configured"],
+                                       title=node["name"] if node["configured"] else screens.default_name(node))
+            if self.target.get("profile") == "scout":
+                manifest, _ = flasher.load(self.manifest, "esp32c5")
+                if manifest.get("profile") != "scout":
+                    raise flasher.FlashError(flasher.SCOUT_PROFILE)
+            if node_id is not None:
                 self.waiting = False
                 path = self.nodes.release(node_id)
                 if path is None:
@@ -867,6 +883,9 @@ class App:
         blocked = self.flash_blocked()
         if blocked:
             return self.toast("%s. Flashing restarts the board." % blocked, AMBER, 4)
+        node = self.nodes.node(target["node"]) if target["node"] else None
+        if node is not None and node.get("board") == "scout-c5":
+            target = dict(target, profile="scout", expected_chip="esp32c5")
         if target["node"] is None and not target.get("firmware_selected"):
             options = [("auto", "Auto-detect ESP32", "Standard node firmware"),
                        ("esp32c5", "ESP32-C5", "2.4 and 5 GHz capable"),
@@ -890,13 +909,25 @@ class App:
                                 "Node. It takes about a minute.", "Install", lambda: self.flash(target, "first"),
                                 default=1)
 
-        def chosen(mode):
+        def install(mode, selected, confirm=False):
             lost = self.pairing_lost(target["node"]) if mode == "first" else ""
-            if lost:
+            if lost or confirm:
                 self.confirm("Install from scratch?", "This erases the board and its settings. " + lost, "Install",
-                             lambda: self.flash(target, mode), danger=True)
+                             lambda: self.flash(selected, mode), danger=True)
             else:
-                self.flash(target, mode)
+                self.flash(selected, mode)
+
+        def chosen(mode):
+            if mode == "first" and target.get("profile") != "scout" and target.get("native") and \
+                    target.get("expected_chip") == "esp32c5":
+                def profile(choice):
+                    selected = dict(target, profile=choice, expected_chip="esp32c5", firmware_selected=True)
+                    install(mode, selected, confirm=True)
+
+                options = [("standard", "Standard ESP32-C5", "Regular node firmware"),
+                           ("scout", "Scout Cap / Pro C5", "Native USB profile; experimental")]
+                return self.push(screens.Picker("Node firmware", options, "standard", profile))
+            install(mode, target)
         options = [("update", "Update", "keeps its settings"), ("first", "First install", "erases the board")]
         self.push(screens.Picker("How to flash it?", options, target["mode"], chosen))
 

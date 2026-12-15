@@ -1,6 +1,12 @@
 # Changelog
 
-## Unreleased
+## 1.5.6~rc3
+
+- **Local test candidate.** This candidate adds Scout support and the development fixes below. It has not replaced the published RC2 download, stable stores or DIY images. Physical Scout GPS/cluster acceptance remains open.
+
+- **Scout Cap / Pro.** Experimental native-USB ESP32-C5 scanner and cluster-hub profile, with separate firmware, first-install selection, profile-preserving updates and USB restart guidance. The application leaves the working GPS source and top-port routing alone. Detached USB flashing and boot were checked on one prototype; seated GPS coexistence and real remote-node traffic remain acceptance items.
+- **Node capabilities and flashing.** Auto-detection keeps distinct C5, C3, C6 and S3 images. Manual selections must match the detected chip. Optional per-node Wi-Fi bands retain all supported bands by default; only a capable C5 can select 5 GHz. Mixed JCMK/Piglet clusters retain their contiguous channel assignments. GPS-owned ports and security-protected chips are refused before a flash write.
+- **Native-USB C5 restart.** Use a full-system watchdog reset after flashing so the board can leave ROM download mode. Chip/security gates remain in place and other chip and serial-bridge reset paths are retained. Scout node firmware also starts command reception after radio initialization and frees temporary allocations on failed radio startup.
 
 - **Recording durability.** Directory flush failures are reported instead of silently treated as successful saves. Unsupported filesystem operations retain their compatibility fallback. Ordinary file writes continue where possible, while the existing storage warning and final drive result retain the failure. Periodic AIR/MESH journal failures reach those warnings without waiting for Stop + save.
 - **Summary preservation.** Failed summary writes keep the earlier summary fragments for a retry or inspection. Emergency checkpoints return failure when their summary or directory flush did not complete.

@@ -217,6 +217,59 @@ def test_block_nodes_get_one_run_of_their_list_and_never_104_or_108():
     assert ("5", 104) in shares["b"] and ("5", 108) in shares["b"]
 
 
+@pytest.mark.parametrize("country", planner.COUNTRIES)
+@pytest.mark.parametrize("extra", [[], [("low", C3)], [("dual", BOTH), ("piglet", BLOCK)],
+                                  [("low", C3), ("dual", BOTH), ("piglet", BLOCK), ("ble", ("ble",))]])
+def test_5ghz_only_c5_keeps_foreign_node_runs_and_full_country_coverage(country, extra):
+    members = [("scout", ("wifi5",)), ("jcmk", BLOCK)] + extra
+    shares = planner.split(country, members, slow={"jcmk", "piglet"}, relayed={"piglet"})
+    allowed = planner.channels(country)
+    order = [item for item in allowed if item[1] not in planner.BLOCK_SKIPS]
+    assert set(shares) == {n for n, _ in members}
+    assert set(item for share in shares.values() for item in share) == set(allowed)
+    for node_id, caps in members:
+        share = shares[node_id]
+        assert len(share) == len(set(share))
+        assert all(("wifi24" if band == "2.4" else "wifi5") in caps for band, _ in share)
+        if "block" in caps:
+            assert not any(ch in planner.BLOCK_SKIPS for _, ch in share)
+            spots = [order.index(item) for item in share]
+            assert not spots or spots == list(range(spots[0], spots[0] + len(spots)))
+    assert all(band == "5" for band, _ in shares["scout"])
+    assert planner.split(country, list(reversed(members)), slow={"jcmk", "piglet"}, relayed={"piglet"}) == shares
+
+
+@pytest.mark.parametrize("bands", [{"2.4"}, {"5"}, set()])
+def test_restricted_mixed_cluster_respects_global_bands_and_round_trips_the_firmware_plan(bands):
+    members = [("scout", ("wifi5",), False), ("jcmk", BLOCK, False), ("low", C3, True)]
+    plans = planner.make("US", members, bands=bands)
+    shares = {n: planner.share_of(plan) for n, plan in plans.items()}
+    assert set(item for share in shares.values() for item in share) == {
+        item for item in planner.channels("US") if item[0] in bands}
+    assert plans["low"].ble and not plans["scout"].ble and not plans["jcmk"].ble
+    assert all(band == "5" for band, _ in shares["scout"])
+    assert all(band == "2.4" for band, _ in shares["low"])
+    assert not any(ch in planner.BLOCK_SKIPS for _, ch in shares["jcmk"])
+    assert planner.make("US", members, previous=plans, version=2, bands=bands) == plans
+
+
+def test_restricted_block_only_coverage_does_not_invent_unsupported_channels():
+    shares = planner.split("US", [("high-block", ("wifi5", "block")), ("low", C3)])
+    expected = {item for item in planner.channels("US") if item[1] not in planner.BLOCK_SKIPS}
+    assert set(item for share in shares.values() for item in share) == expected
+    assert all(band == "5" for band, _ in shares["high-block"])
+    assert all(band == "2.4" for band, _ in shares["low"])
+
+
+def test_restricted_cluster_duplicates_busy_channels_only_on_nodes_that_can_represent_them():
+    shares = planner.split("US", [("scout", ("wifi5",)), ("jcmk", BLOCK), ("low", C3), ("low2", C3)])
+    for ch in planner.BUSY:
+        assert sum(("2.4", ch) in share for share in shares.values()) == 2
+    order = [item for item in planner.channels("US") if item[1] not in planner.BLOCK_SKIPS]
+    spots = [order.index(item) for item in shares["jcmk"]]
+    assert not spots or spots == list(range(spots[0], spots[0] + len(spots)))
+
+
 def test_a_node_heard_through_another_is_counted_slower_than_one_heard_directly():
     direct = planner.split("US", nodes(2), slow=set(ids(2)))
     relayed = planner.split("US", nodes(2), slow=set(ids(2)), relayed={ids(2)[1]})

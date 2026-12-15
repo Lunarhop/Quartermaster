@@ -200,8 +200,7 @@ def chip_files(source, chip):
     """The merged image and the app of one chip, checked against the index and its partitions."""
     try:
         index, piece = flasher.load(source, chip)
-        merged, base = piece("merged")
-        app, ota_0 = piece("app")
+        (merged, base), (app, ota_0) = flasher.checked_images(index, piece, chip)
         version = str(index["version"])
         offsets = {name: int(value) for name, value in index["partition_offsets"].items()}
         otadata = offsets["otadata"]
@@ -222,7 +221,10 @@ def files(source=flasher.MANIFEST):
     """Every file of the page folder, by name, from the bundled firmware index. Damaged firmware stops it."""
     try:
         with open(source, encoding="utf-8") as f:
-            have = flasher.manifest_chips(json.load(f))
+            index = json.load(f)
+        if index.get("profile", "standard") != "standard":
+            raise SystemExit("The generic browser flasher requires standard node images; use the app for Scout")
+        have = flasher.manifest_chips(index)
         chips = [chip for chip in FAMILIES if chip in have]
     except (OSError, ValueError, AttributeError) as e:
         raise SystemExit("The node firmware index is damaged: %s" % e)

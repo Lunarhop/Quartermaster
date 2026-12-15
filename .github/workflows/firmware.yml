@@ -3,9 +3,9 @@ name: Firmware
 on:
   push:
     branches: [main]
-    paths: ['firmware/**', '.github/workflows/firmware.yml']
+    paths: ['firmware/**', 'quartermaster/assets/node/**', 'tools/check_scout_build.py', '.github/workflows/firmware.yml']
   pull_request:
-    paths: ['firmware/**', '.github/workflows/firmware.yml']
+    paths: ['firmware/**', 'quartermaster/assets/node/**', 'tools/check_scout_build.py', '.github/workflows/firmware.yml']
   workflow_dispatch:
 
 permissions:
@@ -39,5 +39,31 @@ jobs:
             shipped="quartermaster/assets/node/$(basename "$f")"
             if ! cmp -s "$f" "$shipped"; then
               echo "::warning::$(basename "$f") differs from $shipped; replace it with the build artifact before a release"
+            fi
+          done
+
+  scout:
+    name: Scout Cap native USB profile (ESP32-C5)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - name: Build and check Scout application USB and GPIO guards
+        uses: espressif/esp-idf-ci-action@e6f5c74232b1ccd4c97ed641f1e48553853f1fd5 # v1.2.0
+        with:
+          esp_idf_version: v5.5.5
+          target: esp32c5
+          path: firmware/quartermaster-node
+          command: sh build-scout.sh ../../build/scout-node
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: quartermaster-scout-node
+          path: build/scout-node/
+          if-no-files-found: error
+      - name: Compare with the bundled Scout image
+        run: |
+          for f in build/scout-node/*.bin build/scout-node/*.json; do
+            shipped="quartermaster/assets/node/scout/$(basename "$f")"
+            if ! cmp -s "$f" "$shipped"; then
+              echo "::warning::$(basename "$f") differs from $shipped; replace it with the reviewed build artifact before a Scout release"
             fi
           done

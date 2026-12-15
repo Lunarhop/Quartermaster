@@ -45,11 +45,11 @@ Plug in your radios and a GPS, press one key, and drive. Quartermaster finds you
 
 ## Which Quartermaster do I need?
 
-This page is for Quartermaster 1.5.6~rc2.
+This page is for Quartermaster 1.5.6~rc3.
 
 Quartermaster runs on the M5Stack CardputerZero and on a Raspberry Pi with a Waveshare LCD HAT, a small screen with a joystick and three buttons. Find your device in the table below, or see the [experimental R36MAX port](#on-an-r36max-with-rocknix) for ROCKNIX.
 
-Each platform has its own release, so version numbers can differ. This branch contains the **Quartermaster 1.5.6~rc2 CardputerZero test prerelease**. Published CardputerZero store packages and both Waveshare DIY downloads remain at **1.5.5**. The stable CardputerZero release keeps the **Latest** badge. The [test package](https://github.com/valleytechsolutions/Quartermaster/releases/tag/cardputer-1.5.6-rc2) is marked **Pre-release**, is for CardputerZero only, and needs physical acceptance testing. The DIY installation links below still point to the published 1.5.5 images.
+Each platform has its own release, so version numbers can differ. This branch contains the **Quartermaster 1.5.6~rc3 local test candidate**, including experimental Scout support. It is not a published download. Published CardputerZero store packages and both Waveshare DIY downloads remain at **1.5.5**. The stable CardputerZero release keeps the **Latest** badge. The earlier [RC2 test package](https://github.com/valleytechsolutions/Quartermaster/releases/tag/cardputer-1.5.6-rc2) is for CardputerZero only and does not contain the Scout profile or the later development fixes. The DIY installation links below still point to the published 1.5.5 images.
 
 The **About** screen shows which version you have, and the [changelog](CHANGELOG.md) says what each version brought. About is the last line of **Settings**. In versions before 1.4.0 it is a tile on the menu.
 
@@ -187,7 +187,7 @@ Restart the Cardputer once after the first install, then open **Quartermaster** 
 
 **Settings > Check for updates** tells you when a newer version is out. It only asks the AppStore and GitHub, and never downloads anything.
 
-The AppStore and the one command give you an older version than 1.5.6~rc2 because they install stable builds, currently 1.5.5. The separate test package is linked above. Check **About** for your installed version. Older releases may lack features such as **Power guard**, **Stop, don't save** or the aircraft viewer.
+The AppStore and the one command give you an older version than 1.5.6~rc3 because they install stable builds, currently 1.5.5. The local Scout candidate has not been published. Check **About** for your installed version. Older releases may lack features such as **Power guard**, **Stop, don't save** or the aircraft viewer.
 
 ### On a DIY Raspberry Pi
 
@@ -705,6 +705,11 @@ The hub also takes nodes of JustCallMeKoko's [ESP32 Dual Band Wardriver](https:/
 
 ### Flashing a node
 
+The experimental [Scout Cap / Pro profile](docs/Scout-Cap.md) supplies a separate native-USB C5 image and a
+profile-aware app flasher. Select Scout explicitly for first installation. The general chip options use distinct
+C5, C3, C6 and S3 images; Auto-detect chooses by ROM identity. Scout GPS wiring and seated power arrangements
+still need hardware qualification. The [Nodes guide](docs/guide/nodes.md) covers per-node Wi-Fi band choices.
+
 **From the Cardputer or the Pi.** Plug the board in and open **Node > Flash a node**. Pick the board. Quartermaster finds out which chip it has and writes that chip's firmware. A board without the node firmware gets **Install**, which erases it. A node you already have can choose **Update**, which keeps its settings, or **First install**. A progress bar shows how far it is. When it is done, the board starts again as a node. A board you have not added yet is offered right there: press **OK** to add it, and **My nodes** opens with it chosen. If it has not come back after 30 seconds, unplug it and plug it in again, and it shows up in **My nodes**. A node whose firmware is older than the one that came with Quartermaster also shows **Update firmware** on its screen in **Node > My nodes**.
 
 **From a computer or a phone.** The [flasher web page](https://valleytechsolutions.github.io/Quartermaster/flasher/) works in Chrome or Edge on a computer, or Chrome on Android. Plug the board in, press **First install** for a new board, or **Update, keep settings** for a board that already runs Quartermaster Node, and pick the board in the list. Its files are in [docs/flasher](docs/flasher/). Safari and the browsers on iPhone and iPad cannot flash a board.
@@ -1054,7 +1059,7 @@ On a very long drive, Quartermaster keeps at most 25,000 devices in memory, or 3
 Every log starts with a header that names the app:
 
 ```
-WigleWifi-1.6,appRelease=Quartermaster 1.5.6~rc2,model=CardputerZero,release=...,device=Quartermaster,display=320x170,board=M5Stack CardputerZero,brand=Valleytech Solutions,star=Sol,body=3,subBody=0
+WigleWifi-1.6,appRelease=Quartermaster 1.5.6~rc3,model=CardputerZero,release=...,device=Quartermaster,display=320x170,board=M5Stack CardputerZero,brand=Valleytech Solutions,star=Sol,body=3,subBody=0
 ```
 
 On a DIY Pi, `model` and `board` name the Pi, such as Raspberry Pi Zero 2 W Rev 1.0, and `display` is `128x128` or `240x240`.

@@ -1,6 +1,6 @@
 # Quartermaster user guide
 
-This guide covers Quartermaster 1.5.6~rc2 on the M5Stack CardputerZero, a **test prerelease**, and the shared application features.
+This guide covers Quartermaster 1.5.6~rc3 on the M5Stack CardputerZero, a **local test candidate**, and the shared application features. RC3 has not been published; the earlier RC2 download does not contain Scout support.
 Published CardputerZero store packages and Waveshare DIY downloads remain at **1.5.5**. The Pi download links below
 continue to point to those published images; the CardputerZero test package is not a DIY installer.
 
@@ -36,6 +36,7 @@ A few words used everywhere in this guide:
 - [Deep scan and the radio helper](deep-scan.md)
 - [Drive Alerts and Recon](alerts.md): warnings about cameras, trackers and more.
 - [Nodes](nodes.md): extra ESP32-C5, C3, C6 and S3 scanners, plugged in or wireless.
+- [Scout Cap / Pro](../Scout-Cap.md): experimental native-USB C5 scanner or cluster hub, separate firmware, GPS boundaries and acceptance checks.
 - [Biscuit node](biscuit.md): scan 6 GHz for a Biscuit, Biscuit Pro or Biscuit Ultra.
 - [JCMK node](jcmk.md): scan 6 GHz for an ESP32 Dual Band Wardriver in Core mode.
 - [Aircraft and LoRa mesh](aircraft-and-lora.md): ADS-B, Meshtastic, MeshCore and LoRaWAN.

@@ -1366,7 +1366,7 @@ def test_node_band_picker_preserves_gps_settings_and_scout_has_its_own_image(tmp
     assert {key: value for key, value in app.cfg.items() if key.startswith(("gps", "top_"))} == gps_config
     target = next(t for t in screens.flash_targets(app) if t["node"] == ONE)
     assert target["profile"] == "scout" and target["expected_chip"] == "esp32c5"
-    assert screens.bundled_firmware("scout") == "1.3.0-scout.1"
+    assert screens.bundled_firmware("scout") == "1.3.0-scout.2"
 
 
 def test_first_install_offers_chip_selection_and_scout_checks_before_writing(tmp_path, drawn, ports_let_go):
@@ -2389,6 +2389,8 @@ def test_a_first_install_of_the_hub_or_of_a_wireless_node_says_what_must_be_adde
     target = next(target for target in screens.flash_targets(app) if target["node"] == HUB)
     app.ask_flash(target)
     press(app, "DOWN", "ENTER")
+    assert app.screen.title == "Node firmware"
+    press(app, "ENTER")
     text = screen_text(app, drawn).replace("\n", " ")
     assert isinstance(app.screen, screens.Confirm) and "Install from scratch?" in text and lost in text
     press(app, "ESC")
@@ -2407,6 +2409,8 @@ def test_a_first_install_of_the_hub_or_of_a_wireless_node_says_what_must_be_adde
     app.flasher_class = FakeFlasher(log)
     app.ask_flash(next(target for target in screens.flash_targets(app) if target["node"] == ONE))
     press(app, "DOWN", "ENTER")
+    assert app.screen.title == "Node firmware"
+    press(app, "ENTER")
     text = screen_text(app, drawn).replace("\n", " ")
     assert "It must be added to the hub again. Hold BOOT on it for 2 seconds." in text
     press(app, "RIGHT", "ENTER")
@@ -2417,13 +2421,17 @@ def test_a_first_install_of_the_hub_or_of_a_wireless_node_says_what_must_be_adde
     assert len(gfx.Canvas().wrap(words, gfx.W - 96, gfx.font("ui", 9))) <= 4
 
 
-def test_a_first_install_of_a_node_that_no_wireless_node_needs_asks_nothing_more(tmp_path, ports_let_go):
+def test_a_first_install_of_a_native_c5_confirms_its_profile_and_erasure(tmp_path, ports_let_go):
     log = []
     app, rig = node_app(tmp_path, configured=(ONE, TWO))
     app.flasher_class = FakeFlasher(log)
     assert app.pairing_lost(ONE) == app.pairing_lost(None) == ""
     app.ask_flash(next(target for target in screens.flash_targets(app) if target["node"] == ONE))
     press(app, "DOWN", "ENTER")
+    assert app.screen.title == "Node firmware"
+    press(app, "ENTER")
+    assert isinstance(app.screen, screens.Confirm) and log == []
+    press(app, "Y")
     finish(app)
     assert isinstance(app.screen, screens.Flashing) and ("install", "first") in log
 

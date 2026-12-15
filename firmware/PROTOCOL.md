@@ -26,6 +26,10 @@ A Quartermaster Node is an ESP32-C5, C3, C6 or S3 that scans Wi-Fi (2.4 and 5 GH
 | `@L` | seq, text | a note worth showing, such as a failed scan |
 
 - `node id` is lower-case hex. `chip revision` is major.minor. `board` is the node's own guess: on the C5 `stamp-c5` (4 MB flash inside the chip package, no PSRAM), `c5-8mb` (8 MB flash) or `c5` (anything else, such as a 4 MB board with external flash); on the other chips `c3`, `c6` or `s3`. `capabilities` is a `+` list: `wifi24`, `wifi5` (C5 only), `ble`; `ble` is left out after the node has refused Bluetooth for lack of memory. `state` is `idle` or `run`. `plan version` is the version of the plan in use, `0` before the first. `country` is the country in use.
+- The experimental Scout build reports `board=scout-c5` explicitly. It uses the same protocol over native USB,
+  disables application UART/LED/button GPIO handling, and accepts only `#LED,none`. It does not automatically
+  become an air node when the USB host is absent. The host must preserve this board profile when updating it;
+  the C5 chip identity by itself does not identify Scout wiring. See [Scout Cap](../docs/Scout-Cap.md).
 - `age ms` is how long before the line was written the sighting happened. For Wi-Fi it is counted from the middle of the scan that heard the network, so it is off by at most half a scan (one scan covers either the active or the passive channels of a sweep).
 - `networks reported` and `devices reported` count the entries added to the table since it was last cleared; a device that was dropped from a full table and comes back counts again.
 - `auth mode`, `pairwise cipher` and `group cipher` are the numbers of ESP-IDF 5.5 `wifi_auth_mode_t` and `wifi_cipher_type_t`.
