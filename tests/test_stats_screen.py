@@ -176,7 +176,7 @@ def test_stats_is_on_the_menu_where_keys_was_and_counts_the_linked_sites(device,
 
 def test_keys_is_in_settings_directly_above_about_and_says_how_many_are_set(device, tmp_path, drawn):
     section, items = config.SECTIONS[-1]
-    assert section == "KEYS AND ABOUT" and [item[0] for item in items] == ["check_updates", "keys", "about"]
+    assert section == "KEYS AND ABOUT" and [item[0] for item in items] == ["diagnostics", "check_updates", "keys", "about"]
     app = linked(tmp_path, dict(KEYS, wardrift_key=""))
     app.open("Settings")
     rows = [item[0] for item in app.screen.items]

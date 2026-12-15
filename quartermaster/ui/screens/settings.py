@@ -34,9 +34,9 @@ class Settings(Screen, ListMixin):
                "power_guard": "Starts USB radios one by one and eases extra ones when power runs short, so the GPS "
                               "keeps going.",
                "adsb": "Auto listens when an RTL-SDR stick is plugged in. Aircraft go to WDGWars and Wardrift only.",
-               "deep_scan": "A spare USB adapter listens for Flock probes, deauth floods, evil twins and every "
-                            "network.",
-               "deep_scan_all": "With Deep scan On, All USB listens with capable USB radios. "
+               "deep_scan": "Off: normal scans. On: passive listening on eligible USB radios. "
+                            "Internal and connected Wi-Fi stay managed.",
+               "deep_scan_all": "With USB monitor mode On, All USB listens with capable USB radios. "
                                 "Auto keeps normal scans too.",
                "direct_scan": "USB adapters scan through the radio helper, not NetworkManager: fresher results.",
                "radio_tuning": "Power save off and full legal transmit power on USB adapters, put back after.",
@@ -116,7 +116,7 @@ class Settings(Screen, ListMixin):
             return "v" + __version__
         if key == "keys":
             return "%d of 3 set" % len(accounts.ready(app.accounts()))
-        if key == "about":
+        if key in ("about", "diagnostics"):
             return ""
         if key == "my_sounds":
             from quartermaster.alerts import tones
@@ -226,6 +226,9 @@ class Settings(Screen, ListMixin):
             app.push(MySounds())
         elif name == "about":
             app.push(About())
+        elif name == "diagnostics":
+            from quartermaster.ui.screens.performance import Diagnostics
+            app.push(Diagnostics())
         elif name == "deep_scan_adapter" and not self.locked(app, name):
             choices = [("auto", "Auto", "Picks a spare adapter")]
             for adapter in hardware.wifi_adapters():

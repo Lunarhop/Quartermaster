@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- **Wardrift upload receipts.** Wi-Fi and aircraft uploads require a positive accepted-record count or an explicit duplicate receipt. Empty or malformed HTTP 200 replies stay unconfirmed and retry; explicit zero-record replies and errors are shown as refused. Every aircraft batch is checked, and the original file is retained. Server acceptance does not confirm leaderboard credit or later processing.
+- **Upload and recording safety.** WiGLE and WDGWars require explicit success receipts. Confirmed aircraft/mesh upload progress is saved before sending later batches; a failed local upload-list save pauses further requests. Aircraft and mesh checkpoint errors produce storage warnings, and successful aircraft-only checkpoints count as saved data.
+- **USB monitor mode switch.** Settings > Deep scan now labels the existing switch **USB monitor mode**, with explicit Off and On choices. Off uses ordinary scans; saved preferences, internal Wi-Fi, connected adapters, full enabled-channel coverage and radio restoration stay intact.
+- **GPS placement performance.** Delayed observations share a nearest-fix index per batch instead of searching the full history for every record. Timestamp ties, clock jumps, accuracy allowances and recorded coordinates retain their existing rules.
+- **Monitor lifecycle.** Stop remains bounded when the parser's input and output pipes are full. Replugging or replacing an adapter refreshes its capabilities, including when Linux reuses its interface name. Single adapters retain coverage of all their enabled bands; two adapters are optional. Temporary coverage-query failures retry without disabling reception.
+- **Drive performance.** Finished Wi-Fi logs gain a small performance report with adapter contributions, scan timing/errors, GPS gaps, processing time and stop/save time. Monitor diagnostics count successful tunes, quiet-channel visits and failed tunes from the helper. Reports are local and downloadable through the existing PIN-protected Phone setup page; they are not sent to upload sites.
+- **Diagnostics export.** Settings can export selected settings, software versions, radio drivers/USB model IDs, peak process memory and exception-type counts. It excludes keys, SSIDs, MAC addresses, USB serial numbers, coordinates and raw error text. Export waits until scanning is stopped. No stable store package or DIY image is replaced by this development work.
+
 ## 1.5.5
 
 - **Smoother CardputerZero alerts.** Ordinary alert tones use the speaker level confirmed in device testing, without extra output boost. Consecutive tones share a buffered player, preview changes fade smoothly, and opening the alert settings prepares previews in the background. Siren and Yelp retain their full sweeps. System volume and mute still apply; battery, storage and GPS warning levels are preserved.

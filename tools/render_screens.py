@@ -17,6 +17,7 @@ from PIL import features
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from quartermaster import __version__
 from quartermaster.aircraft import adsb, skyview
 from quartermaster.alerts import drive_watch, tones
 from quartermaster.alerts.recon import STRONG
@@ -58,7 +59,8 @@ HAT_GROUND = (24, 32, 40)
 DIY = ("menu", "wardrive", "actions", "stop", "stop-no-save", "alert", "hardware", "settings", "logs", "stats",
        "stats-wigle", "stats-wdgwars", "stats-wardrift", "keys", "phone-setup", "home-wifi", "keyboard", "aircraft",
        "aircraft-detail", "aircraft-route", "recon", "about", "node-menu", "biscuit", "biscuit-node", "jcmk",
-       "jcmk-pairing", "jcmk-node", "nodes", "node-detail", "flashing", "flashed", "pairing")
+       "jcmk-pairing", "jcmk-node", "nodes", "node-detail", "flashing", "flashed", "pairing",
+       "settings-monitor", "performance", "diagnostics")
 NODE_SECONDS = 754
 # What the three sites answer for the pictures of the Stats screens, and how much each main number grew in a week.
 SITES = {
@@ -541,6 +543,7 @@ def diy(root):
         shot("hardware")
         app.open("Settings")
         shot("settings")
+        performance_screens(app, shot)
         app.open("Logs")
         shot("logs")
         stats_pages(app, shot, sign_in=False)
@@ -921,6 +924,36 @@ def listen(app, root, shot):
     shot("log-detail-mesh")
 
 
+def performance_screens(app, shot):
+    """Deterministic new screens; no real process memory or fault counts in pictures."""
+    from quartermaster.system import diagnostics
+    from quartermaster.ui.screens.performance import Diagnostics, DrivePerformance
+    settings = app.screen
+    index, top = settings.index, settings.top
+    settings.index = next(i for i, item in enumerate(settings.items) if item[0] == "deep_scan")
+    shot("settings-monitor")
+    settings.index, settings.top = index, top
+    found = {"schema": 1, "seconds": 1800, "gps_missing_seconds": 8, "gps_longest_gap_seconds": 5,
+             "gps_losses": 1, "save_seconds": .18, "sync_max_seconds": .04, "radios": [
+                 {"name": "Radio 1", "driver": "mt7921u", "usb_id": "0e8d:7961", "observations": 12840,
+                  "new": 1840, "with_fix": 12800, "without_fix": 40, "sweeps": 180, "sweep_seconds": 1620,
+                  "scan_errors": 0, "processing_seconds": 2.4}]}
+    screen = DrivePerformance(app.root / "logs" / "sample.wigle.csv")
+    screen.found = found
+    app.push(screen)
+    shot("performance")
+    app.pop()
+    collect = diagnostics.collect
+    diagnostics.collect = lambda *args: {"version": __version__, "peak_process_mib": 64.0,
+                                         "error_counts": {}, "drive": found}
+    try:
+        app.push(Diagnostics())
+        shot("diagnostics")
+        app.pop()
+    finally:
+        diagnostics.collect = collect
+
+
 def main():
     tones.find_player = lambda: None
     parser = argparse.ArgumentParser()
@@ -1042,6 +1075,7 @@ def tour(app, root, shot):
     shot("hardware")
     press(app, "ESC", "S")
     shot("settings")
+    performance_screens(app, shot)
     from quartermaster.system.topboard import TopBoard
     from quartermaster.ui.screens.topboard import TopBoardStatus
     previous_board = app.top_board

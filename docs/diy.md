@@ -415,6 +415,11 @@ The sites are asked only while Stats is open, and the Pi must be online. Without
 
 **Settings** shows one setting at a time. At the top is its section, such as **SCANNING**. Under it are the setting, its value and a line about what it does. Move the joystick up or down to go from setting to setting. Move it left or right to step through the values, or press **OK**. When a setting has more than two values, **OK** opens a list of them. During a wardrive, the settings for scanning, Deep scan, logging and the GPS cannot be changed, and the line says "Stop the wardrive to change this." During Recon, the Deep scan settings say "Stop Recon to change this."
 
+The unreleased development branch labels the Deep scan switch **USB monitor mode**, with explicit **Off** and
+**On** choices. Off keeps ordinary USB scans. It also adds drive performance reports and a diagnostics export; hold
+**K3** for their actions. See [Drive performance and diagnostics](guide/performance.md). These shared changes do not
+alter Waveshare rotation, HG board setup or CardputerZero's separate expansion-board settings.
+
 Some settings that are good to know on a Pi:
 
 - **Start wardrive on launch** makes Quartermaster start a wardrive by itself each time the Pi starts.

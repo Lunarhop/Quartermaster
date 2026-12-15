@@ -1,6 +1,8 @@
 """Automatic passive USB monitoring and its managed-mode recovery."""
 
-from quartermaster.radio import deepscan, monitor, wifi
+import pytest
+
+from quartermaster.radio import deepscan, helper_client, monitor, wifi
 from quartermaster.system import config
 from tests.test_all_listen import (ALL_24, ALL_5, SIX, MultiClient, channels, deep_for,
                                   started, usb, vifs_of)
@@ -202,3 +204,227 @@ def test_missing_channel_report_returns_to_normal_scans():
         assert "No enabled listening channels" in deep.error
     finally:
         deep.stop()
+
+
+class FullChannelClient(MultiClient):
+    def request(self, cmd, **args):
+        answer = super().request(cmd, **args)
+        if cmd == "adapters":
+            by_name = {a["interface"]: a for a in self.adapters}
+            for adapter in answer["adapters"]:
+                source = by_name[adapter["interface"]]
+                adapter["default_route"] = source.get("default_route", False)
+                if "6" in source["bands"]:
+                    adapter["freqs"] = [f for f in adapter["freqs"] if f < 5925] + FULL6
+        return answer
+
+
+@pytest.mark.parametrize("bands", [("2.4",), ("2.4", "5"), ("2.4", "5", "6")])
+@pytest.mark.parametrize("with_internal", [False, True])
+def test_one_usb_adapter_covers_all_its_enabled_bands_without_a_second_radio(bands, with_internal):
+    radio = usb("wlan1", bands)
+    adapters = [BUILTIN, radio] if with_internal else [radio]
+    client = FullChannelClient(adapters)
+    deep, managed = started(client, adapters, deep_scan_all="usb")
+    try:
+        assert managed == ([BUILTIN] if with_internal else [])
+        assert len(deep.listeners) == 1
+        expected = set(ALL_24 + (ALL_5 if "5" in bands else []) + (FULL6 if "6" in bands else []))
+        heard = set(channels(client.plans))
+        deep._send_plan()
+        heard.update(channels(client.plans))
+        assert heard == expected
+        assert all(len(plan) <= deepscan.MAX_STEPS for plan in client.plans.values())
+        assert all(dwell == deepscan.LOOK6 for plan in client.plans.values() for _, _, dwell in plan)
+        assert [args["iface"] for cmd, args in client.requests if cmd == "monitor_start"] == ["wlan1"]
+    finally:
+        deep.stop()
+
+
+@pytest.mark.parametrize("protection", ["connected", "default_route", "internal"])
+def test_a_protected_single_radio_stays_managed(protection):
+    radio = usb("wlan1", ["2.4", "5", "6"])
+    radio["external" if protection == "internal" else protection] = protection != "internal"
+    client = FullChannelClient([radio])
+    deep, managed = started(client, [radio], deep_scan_all="usb")
+    try:
+        assert managed == [radio] and not deep.listeners
+        deep.follow([radio], [radio])
+        assert not deep.joining
+        assert "monitor_start" not in client.names()
+    finally:
+        deep.stop()
+
+
+@pytest.mark.parametrize("direct_scan", [False, True])
+def test_saved_deep_scan_off_stays_off_with_one_usb_adapter(tmp_path, direct_scan):
+    path = tmp_path / "config.json"
+    config.save(dict(config.DEFAULTS, deep_scan=False, deep_scan_all="usb", direct_scan=direct_scan), path)
+    cfg = config.load(path)
+    before = dict(cfg)
+    client = FullChannelClient([ALFA])
+    deep = deepscan.DeepScan(cfg, connect=lambda: (client, "ready", ""))
+    try:
+        assert deep.open() is direct_scan
+        assert deep.plan_roles([ALFA]) == [ALFA]
+        assert not deep.start(lambda networks, adapter: None)
+        deep.follow([ALFA], [ALFA])
+        deep._measure()
+        assert not deep.listeners and not deep.joining
+        assert not any(cmd in {"monitor_start", "hop_plan", "capture", "monitor_status"}
+                       for cmd, _ in client.requests)
+        assert cfg == before and config.load(path) == before
+    finally:
+        deep.stop()
+
+
+def test_unplugging_forgets_the_old_connection_state_even_when_identity_is_reused():
+    original = usb("wlan1", ["2.4", "5"], connected=True)
+    client = FullChannelClient([original])
+    clock = Clock()
+    deep, managed = started(client, [original], clock, deep_scan_all="usb")
+    try:
+        assert managed == [original] and not deep.listeners
+        client.adapters = []
+        deep.follow([], [])
+        assert not deep.helper_adapters
+        replacement = dict(original, connected=False, bands=["2.4", "5", "6"])
+        client.adapters = [replacement]
+        deep.follow([replacement], [replacement])
+        clock.tick(deepscan.STAGGER)
+        deep.follow([replacement], [replacement])
+        assert len(deep.listeners) == 1
+        heard = set(channels(client.plans))
+        deep._send_plan()
+        assert heard | set(channels(client.plans)) == set(ALL_24 + ALL_5 + FULL6)
+        assert client.names().count("adapters") == 2
+    finally:
+        deep.stop()
+
+
+def test_replacing_the_only_active_radio_refreshes_its_full_channel_plan():
+    old = usb("wlan1", ["2.4", "5"], phy="phy7")
+    client = FullChannelClient([old])
+    clock = Clock()
+    deep, _ = started(client, [old], clock, deep_scan_all="usb")
+    try:
+        old_vif = deep.vif
+        replacement = usb("wlan1", ["2.4", "5", "6"], phy="phy8")
+        client.adapters = [replacement]
+        deep.follow([replacement], [replacement])
+        assert old_vif not in deep.listeners and "wlan1" in deep.joining
+        clock.tick(deepscan.STAGGER)
+        deep.follow([replacement], [replacement])
+        assert len(deep.listeners) == 1 and deep.vif != old_vif
+        assert deep.listeners[deep.vif]["adapter"] is replacement
+        heard = set(channels(client.plans))
+        deep._send_plan()
+        assert heard | set(channels(client.plans)) == set(ALL_24 + ALL_5 + FULL6)
+        assert client.names().count("adapters") == 2
+    finally:
+        deep.stop()
+
+
+@pytest.mark.parametrize("protection", ["connected", "default_route", "internal"])
+def test_same_name_replacement_cannot_inherit_an_unprotected_pending_join(protection):
+    clock = Clock()
+    client = FullChannelClient([])
+    deep, _ = started(client, [], clock, deep_scan_all="usb")
+    try:
+        old = usb("wlan1", ["2.4", "5"], phy="phy7")
+        client.adapters = [old]
+        deep.follow([old], [old])
+        assert "wlan1" in deep.joining
+        replacement = usb("wlan1", ["2.4", "5", "6"], phy="phy8")
+        replacement["external" if protection == "internal" else protection] = protection != "internal"
+        client.adapters = [replacement]
+        deep.follow([replacement], [replacement])
+        clock.tick(deepscan.STAGGER)
+        deep._join_due("wlan1")
+        assert deep.managed([replacement]) == [replacement]
+        assert not deep.listeners and not deep.joining
+        assert "monitor_start" not in client.names()
+    finally:
+        deep.stop()
+
+
+@pytest.mark.parametrize("with_second_radio", [False, True])
+def test_same_name_replacement_refreshes_channels_and_restarts_its_stagger(with_second_radio):
+    peer = [AC1200] if with_second_radio else []
+    client = FullChannelClient(peer)
+    clock = Clock()
+    deep, _ = started(client, peer, clock, deep_scan_all="usb")
+
+    def follow(radios):
+        client.adapters = radios
+        present = vifs_of(radios, deep)
+        return deep.follow([a for a in present if a.get("type") != "803"], present)
+
+    try:
+        old = usb("wlan1", ["2.4", "5"], phy="phy7")
+        follow(peer + [old])
+        assert deep.joining["wlan1"][0] is old
+        clock.tick(deepscan.STAGGER / 2)
+        replacement = usb("wlan1", ["2.4", "5", "6"], phy="phy8")
+        follow(peer + [replacement])
+        assert deep.joining["wlan1"][0] is replacement
+        clock.tick(deepscan.STAGGER / 2)
+        deep._join_due("wlan1")  # The old hardware's timer must not shorten the new device's stagger.
+        assert "wlan1" in deep.joining
+        clock.tick(deepscan.STAGGER / 2)
+        follow(peer + [replacement])
+        entry = next(e for e in deep.listeners.values() if e["original"] == "wlan1")
+        assert entry["adapter"] is replacement
+        assert set(entry["freqs"]) == set(ALL_24 + ALL_5 + FULL6)
+        assert len(deep.listeners) == (2 if with_second_radio else 1)
+        heard = set(channels(client.plans))
+        deep._send_plan()
+        assert heard | set(channels(client.plans)) == set(ALL_24 + ALL_5 + FULL6)
+        assert client.names().count("adapters") == 3
+    finally:
+        deep.stop()
+
+
+def test_monitor_and_managed_transitions_keep_cached_capabilities_without_extra_queries():
+    client = FullChannelClient([ALFA])
+    deep, _ = started(client, [ALFA], deep_scan_all="usb")
+    try:
+        expected = list(deep.listeners[deep.vif]["freqs"])
+        client.adapters = []  # A real helper omits the managed interface while its monitor exists.
+        deep.follow([], vifs_of([ALFA], deep))
+        assert deep.listeners[deep.vif]["freqs"] == expected
+        deep._drop(deep.vif, "")
+        deep.follow([], [])  # Intentional restoration can briefly have no interface at all.
+        assert deep.helper_adapters[0]["freqs"] == expected
+        client.adapters = [ALFA]
+        deep.follow([ALFA], [ALFA])
+        assert client.names().count("adapters") == 1
+    finally:
+        deep.stop()
+
+
+@pytest.mark.parametrize("message", ["the radio helper did not answer", "temporarily unavailable"])
+def test_transient_monitor_metrics_failures_retry_without_changing_radios(message):
+    clock = Clock()
+    calls = []
+    result = [{"interface": "qmmon0", "bands": {"6": {"visits": 3}}}]
+
+    class Metrics:
+        def request(self, command, **args):
+            calls.append((command, args))
+            if len(calls) == 1:
+                raise helper_client.HelperError(message)
+            return {"monitors": result}
+
+    deep = deepscan.DeepScan({"deep_scan": True}, clock=clock)
+    deep.client = Metrics()
+    deep.listeners = {"qmmon0": {"original": "wlan1", "adapter": ALFA}}
+    deep._measure()
+    clock.tick(9)
+    deep._measure()
+    assert len(calls) == 1 and deep._metrics_supported
+    clock.tick(1)
+    deep._measure()
+    assert calls == [("monitor_status", {"timeout": 1.0})] * 2
+    assert deep.coverage == result and deep.status()["coverage_age"] == 0
+    assert deep.listeners.keys() == {"qmmon0"} and not deep.error

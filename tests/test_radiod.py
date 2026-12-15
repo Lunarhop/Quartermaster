@@ -171,6 +171,49 @@ def ask(sess, **request):
     return sess.handle(json.dumps(request).encode())
 
 
+def test_monitor_metrics_are_read_only_and_belong_to_one_session(radios):
+    from types import SimpleNamespace
+    helper, first = session(radios)
+    second = helper.open_session(lambda data: None)
+    vif = ask(first, cmd="monitor_start", iface="wlan2")["vif"]
+    hopper = radiod.Hopper(first.system, vif, None, [])
+    now = time.monotonic()
+    hopper.visits = {2412: (3, now - 2), 5955: (5, now - 7), 6115: (2, now - 1)}
+    hopper.tune_failures = 4
+    first.monitors[vif].update(hopper=hopper, relay=SimpleNamespace(received=100, dropped=8, lost_batches=2))
+    before = list(radios.calls)
+    result = ask(first, cmd="monitor_status")
+    assert radios.calls == before
+    item = result["monitors"][0]
+    assert item["tune_failures"] == 4 and item["received"] == 100 and item["dropped"] == 8
+    assert item["bands"]["6"]["frequencies"] == [5955, 6115]
+    assert item["bands"]["6"]["visits"] == 7 and 7 <= item["bands"]["6"]["oldest_seconds"] < 8
+    assert ask(second, cmd="monitor_status")["monitors"] == []
+    assert ask(first, cmd="monitor_status", vif=vif)["ok"] is False
+
+
+def test_only_successful_tunes_count_as_channel_visits():
+    class Stops:
+        done = False
+        def is_set(self):
+            return self.done
+        def wait(self, seconds):
+            pass
+    class System:
+        def set_freq(self, vif, ifindex, freq):
+            if freq == 2412:
+                raise OSError("tune refused")
+            hopper.stopped.done = True
+            return True
+    hopper = radiod.Hopper(System(), "qmmon0", 1, [(2412, 150), (5955, 150)])
+    hopper.stopped = Stops()
+    hopper.run()
+    found = hopper.metrics()
+    assert found["tune_failures"] == 1
+    assert found["bands"]["2.4"]["frequencies"] == []
+    assert found["bands"]["6"]["frequencies"] == [5955]
+
+
 def test_unknown_commands_the_regulatory_domain_and_odd_messages_are_refused(radios):
     _, sess = session(radios)
     for request in ({"cmd": "reg"}, {"cmd": "reg", "set": "BO"}, {"cmd": "set_reg"}, {"cmd": "shell"},

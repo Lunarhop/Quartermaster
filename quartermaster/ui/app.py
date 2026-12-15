@@ -1324,6 +1324,7 @@ class App:
         self.toast("Uploading now")
 
     def delete_log(self, entry):
+        from quartermaster.system import performance
         path = entry["path"]
         try:
             path.unlink()
@@ -1335,6 +1336,11 @@ class App:
             summary.unlink()
         except OSError:
             pass
+        if not (entry.get("aircraft") or entry.get("mesh")):
+            try:
+                performance.path_for(path).unlink(missing_ok=True)
+            except OSError:
+                pass
         self.uploader.ledger.forget(path.name)
         self.stale()
         self.pop()

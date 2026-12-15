@@ -37,14 +37,17 @@ See [Deep scan and the radio helper](deep-scan.md) for the full story.
 
 | Setting | Choices | What it does |
 | --- | --- | --- |
-| Deep scan | **Off**, On | A spare USB adapter listens quietly for Flock camera probes, disconnect floods, evil twins and every network it hears. 6 GHz stays covered. |
+| USB monitor mode | **Off**, On | Off uses ordinary scans. On listens passively with eligible external USB radios. This is the existing Deep scan switch; saved preferences are preserved. |
 | Listen pattern | **Balanced**, Flock first | Balanced also covers busy 5 GHz channels. Flock first stays on channels 1, 6 and 11. |
-| All adapters listen | **Auto**, Off | With 2 or more USB adapters that can listen, every spare one listens on its own channels. One adapter per band keeps normal scans. |
+| All adapters listen | **Auto**, Off, All USB | Auto reserves ordinary coverage per band. Off uses one eligible monitor. All USB schedules every kernel-enabled channel on eligible USB radios when Monitor adapter is Auto. To disable monitoring entirely, set USB monitor mode Off. |
 | Monitor adapter | **Auto**, or one of your USB adapters | Auto picks a spare adapter, and never the only 6 GHz one. |
 | Direct scans | **Off**, On | USB adapters scan through Quartermaster's radio helper instead of NetworkManager, for fresher results. |
 | Radio tuning | **Off**, During a wardrive | Power saving off and full legal transmit power on USB adapters, put back after. The country is never changed. |
 
 If the radio helper is not ready, the help line says "Helper:" and what to do.
+
+The clearer USB monitor mode label and **Settings > Diagnostics** are unreleased additions. See
+[Drive performance and diagnostics](performance.md) for step-by-step controls, the saved report and its limits.
 
 ## Nodes
 
@@ -140,6 +143,7 @@ On CardputerZero, the 5% battery alarm and save-and-stop protection remain activ
 
 | Setting | What it does |
 | --- | --- |
+| Diagnostics | Unreleased: drive measurements and a support export. No keys, network names or locations. See [Drive performance and diagnostics](performance.md). |
 | Check for updates | Asks the AppStore and GitHub for a newer version. Nothing is downloaded. See [Install and update](install.md). |
 | Keys | Your WiGLE, WDGWars and Wardrift keys, and the setup page for a phone or PC. The line shows how many of the 3 sites have a key. The keys send your logs. The WiGLE and WDGWars keys also read your [stats](stats.md); for Wardrift stats you sign in on the Stats page. See [Uploads](uploads.md). Before 1.4.17, Keys was a tile on the menu. |
 | About | The last line of Settings. It shows the version, who made Quartermaster, its license and the thanks. **T** on that screen opens the tips. Before 1.4.0, About was a tile on the menu. |

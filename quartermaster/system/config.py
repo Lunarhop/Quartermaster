@@ -55,15 +55,14 @@ SECTIONS = [
          "Warn above this estimated USB load. Port capacity and Power guard protections stay the same."),
     ]),
     ("DEEP SCAN", [
-        ("deep_scan", "Deep scan", [(False, "Off"), (True, "On")],
-         "Listens with a spare USB adapter: Flock probes, deauth floods, evil twins, and every network it hears. "
-         "6 GHz stays covered."),
+        ("deep_scan", "USB monitor mode", [(False, "Off"), (True, "On")],
+         "Off: normal scans. On: passive listening on eligible USB radios. Internal and connected Wi-Fi stay managed."),
         ("deep_scan_plan", "Listen pattern", [("balanced", "Balanced"), ("flock", "Flock first")],
-         "Balanced also covers busy 5 GHz channels. Flock first stays on 1, 6 and 11."),
+         "Auto/Off: Balanced adds busy 5 GHz channels; Flock first favors 1, 6 and 11. All USB covers every enabled channel."),
         ("deep_scan_all", "All adapters listen", [("auto", "Auto"), (False, "Off"), ("usb", "All USB")],
-         "With Deep scan On, All USB listens with capable USB radios. Auto keeps a normal scanner for each band."),
+         "With USB monitor mode On, All USB listens with capable USB radios. Auto keeps normal scans too."),
         ("deep_scan_adapter", "Monitor adapter", [("auto", "Auto")],
-         "Auto picks a spare adapter and never the only 6 GHz one."),
+         "Leave Auto for All USB, including one USB radio. A manual choice requires other radios to keep normal band coverage."),
         ("direct_scan", "Direct scans", [(False, "Off"), (True, "On")],
          "USB adapters scan through Quartermaster's radio helper instead of NetworkManager: fresher results."),
         ("radio_tuning", "Radio tuning", [(False, "Off"), (True, "During a wardrive")],
@@ -170,6 +169,7 @@ SECTIONS = [
          "Battery, USB mode and RTC status. Reads the board without changing USB mode or scheduling a power cut."),
     ]),
     ("KEYS AND ABOUT", [
+        ("diagnostics", "Diagnostics", None, "Drive performance and a support report without keys, network names or locations."),
         ("check_updates", "Check for updates", None, "Asks the AppStore and GitHub for a newer version. Nothing "
          "is downloaded."),
         ("keys", "Keys", None, "Your upload keys. They send your logs. The WiGLE and WDGWars keys also read your "

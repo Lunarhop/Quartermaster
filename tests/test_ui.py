@@ -2740,6 +2740,7 @@ def test_aircraft_files_are_listed_with_their_own_marks_and_are_never_for_wigle(
     assert "Not for WiGLE" in text and "WDGWars has it" in text and "WDGWars and Wardrift only" in text
     press(app, "D", "RIGHT", "ENTER")
     assert sorted(p.name for p in (tmp_path / "logs").iterdir()) == [
+        "quartermaster_20261118-110640.performance.json",
         "quartermaster_20261118-110640.summary.csv", "quartermaster_20261118-110640.wigle.csv"]
     assert "quartermaster_20261118-110640.aircraft.json.gz" not in app.uploader.ledger.data
 
@@ -3202,6 +3203,7 @@ def test_mesh_files_are_listed_with_their_own_tag_and_are_never_for_wigle(tmp_pa
     assert "Mesh nodes\n1" in text and "Not for WiGLE" in text and "Mesh nodes go to WDGWars and Wardrift only." in text
     press(app, "D", "RIGHT", "ENTER")
     assert sorted(p.name for p in (tmp_path / "logs").iterdir()) == [
+        "quartermaster_20261118-110640.performance.json",
         "quartermaster_20261118-110640.summary.csv", "quartermaster_20261118-110640.wigle.csv"]
 
 

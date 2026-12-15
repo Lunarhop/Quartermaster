@@ -135,7 +135,7 @@ class LogDetail(Details):
         return not (self.entry.get("aircraft") or self.entry.get("mesh"))
 
     def hints(self, app):
-        report = [("R", "Report")] if self.wardrive else []
+        report = [("R", "Report"), ("P", "Performance")] if self.wardrive else []
         return report + [("U", "Upload again"), ("D", "Delete"), ("Esc", "Back")]
 
     def rows(self, app):
@@ -180,7 +180,13 @@ class LogDetail(Details):
         return rows
 
     def handle(self, key, app):
-        if key == "R" and self.wardrive:
+        if key == "P" and self.wardrive:
+            if self.entry["path"] == app.active_log():
+                app.toast("Performance is saved when the wardrive stops", AMBER)
+            else:
+                from quartermaster.ui.screens.performance import DrivePerformance
+                app.push(DrivePerformance(self.entry["path"]))
+        elif key == "R" and self.wardrive:
             if self.entry["path"] == app.active_log():
                 app.toast("Still recording. The report is ready after the wardrive stops.", AMBER)
             else:

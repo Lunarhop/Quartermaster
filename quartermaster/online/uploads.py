@@ -6,6 +6,7 @@ site accepts it or says it already has it. Anything else is kept and tried again
 later. Aircraft and mesh files go to WDGWars and Wardrift only.
 """
 
+import errno
 import fnmatch
 import json
 import os
@@ -55,11 +56,12 @@ def log_paths(folder):
 
 
 class Outcome:
-    """What a site did with a file. sent: how many of a mesh file's nodes Wardrift already confirmed."""
-    __slots__ = ("state", "detail", "ref", "sent")
+    """What a site did with a file. sent: confirmed mesh nodes, or confirmed Wardrift aircraft parts."""
+    __slots__ = ("state", "detail", "ref", "sent", "counts")
 
-    def __init__(self, state, detail="", ref="", sent=0):
+    def __init__(self, state, detail="", ref="", sent=0, counts=None):
         self.state, self.detail, self.ref, self.sent = state, str(detail)[:160], str(ref)[:64], sent
+        self.counts = counts
 
     def __repr__(self):
         return "Outcome(%r, %r, %r)" % (self.state, self.detail, self.ref)
@@ -175,7 +177,7 @@ def _wigle_upload(path, accounts, base):
                             {"Authorization": "Basic " + keys.wigle_basic(accounts), "Content-Type": content_type},
                             parts, timeout=180)
     data = _json(body)
-    if status == 200 and data.get("success") is not False:
+    if status == 200 and data.get("success") is True and not data.get("error"):
         results = data.get("results") if isinstance(data.get("results"), dict) else {}
         ids = [t.get("transId") for t in results.get("transids") or () if isinstance(t, dict) and t.get("transId")]
         return Outcome(DONE, "WiGLE has it" + (" (%s)" % ids[0] if ids else ""), ids[0] if ids else "")
@@ -183,6 +185,8 @@ def _wigle_upload(path, accounts, base):
         reason = _reason(data)
         if "already" in reason.lower() or "duplicate" in reason.lower():
             return Outcome(DUPLICATE, "WiGLE already had it")
+        if data.get("success") is not False and not data.get("error"):
+            return Outcome(RETRY, "WiGLE answered without a valid receipt. Delivery is unconfirmed; will retry")
         return Outcome(REJECTED, "WiGLE refused the file%s" % (": " + reason if reason else ""))
     return _refused("WiGLE", status, data)
 
@@ -211,10 +215,12 @@ def _wdgwars_upload(path, accounts, base, file_type="text/csv"):
     data = _json(body)
     if status == 409 and b"duplicate" in body.lower():
         return Outcome(DUPLICATE, "WDGWars already had it")
-    if status in (200, 201, 202) and data.get("ok") is not False and not data.get("error"):
+    if status in (200, 201, 202) and data.get("ok") is True and not data.get("error"):
         job = data.get("job_id")
         return Outcome(DONE, "WDGWars has it" + (" (job %s)" % job if job else ""), job or "")
     if status in (200, 201, 202):
+        if data.get("ok") is not False and not data.get("error"):
+            return Outcome(RETRY, "WDGWars answered without a valid receipt. Delivery is unconfirmed; will retry")
         return Outcome(REJECTED, "WDGWars refused the file: %s" % (_reason(data) or "no reason given"))
     return _refused("WDGWars", status, data)
 
@@ -235,6 +241,29 @@ def _wardrift_headers(accounts, name):
     return {"X-API-Key": accounts["wardrift_key"], "Content-Type": "text/csv", "X-File-Name": name}
 
 
+def _wardrift_receipt(data, kind):
+    """An HTTP success is delivery only when Wardrift confirms records or a duplicate."""
+    if data.get("ok") is False or data.get("success") is False or data.get("error"):
+        return Outcome(REJECTED, "Wardrift refused the file: %s" % (_reason(data) or "no reason given"))
+    if data.get("duplicate") is True:
+        return Outcome(DUPLICATE, "Wardrift already had it")
+    count = data.get("item_count")
+    if type(count) is not int or count < 0:
+        return Outcome(RETRY, "Wardrift answered without a valid receipt. Delivery is unconfirmed; will retry")
+    if count == 0:
+        return Outcome(REJECTED, "Wardrift accepted no %s. The file is kept; check the site before retrying" % kind)
+    return Outcome(DONE, "Wardrift has it (%d %s)" % (count, kind))
+
+
+def _checkpoint(progress, sent, counts=None):
+    """Persist confirmed batches before sending another; callers without a ledger still work as before."""
+    outcome = Outcome(RETRY, "Upload is incomplete; remaining parts are pending", sent=sent, counts=counts)
+    if progress is not None and not progress(outcome):
+        return Outcome(RETRY, "Upload progress could not be saved. Uploads paused until storage recovers",
+                       sent=sent, counts=counts)
+    return None
+
+
 def _wardrift_upload(path, accounts, base):
     if path.stat().st_size > WARDRIFT_MAX_BYTES:
         return Outcome(REJECTED, "Too large for Wardrift (10 MB limit)")
@@ -242,14 +271,11 @@ def _wardrift_upload(path, accounts, base):
                             timeout=180)
     data = _json(body)
     if status == 200:
-        if data.get("duplicate") is True:
-            return Outcome(DUPLICATE, "Wardrift already had it")
-        count = data.get("item_count")
-        return Outcome(DONE, "Wardrift has it" + (" (%s signals)" % count if isinstance(count, int) else ""))
+        return _wardrift_receipt(data, "signals")
     return _refused("Wardrift", status, data)
 
 
-def _wardrift_aircraft(path, accounts, base):
+def _wardrift_aircraft(path, accounts, base, sent=0, progress=None):
     """Aircraft go to Wardrift as gzipped JSON with their times counted back from now, in parts of 5000 at most."""
     try:
         data = adsb.load(path)
@@ -258,17 +284,34 @@ def _wardrift_aircraft(path, accounts, base):
     now = time.time()
     headers = {"X-API-Key": accounts["wardrift_key"], "Content-Type": "application/gzip"}
     counted, duplicates, parts = 0, 0, 0
-    for body in adsb.batches(data, now):
+    confirmed = max(int(sent or 0), 0)
+    for number, body in enumerate(adsb.batches(data, now), 1):
+        if number <= confirmed:
+            parts += 1
+            continue
         name = adsb.part_name(path.name, parts + 1)
-        status, reply = _request("POST", base + "/v1/ingest/signals", dict(headers, **{"X-File-Name": name}), [body],
-                                 timeout=180)
-        answer = _json(reply)
-        if status != 200:
-            return _refused("Wardrift", status, answer)
+        response = _guarded(lambda: _request("POST", base + "/v1/ingest/signals",
+                                            dict(headers, **{"X-File-Name": name}), [body], timeout=180))
+        answer = {}
+        if isinstance(response, Outcome):
+            receipt = response
+        else:
+            status, reply = response
+            answer = _json(reply)
+            receipt = _wardrift_receipt(answer, "aircraft") if status == 200 else _refused("Wardrift", status, answer)
+        if receipt.state not in (DONE, DUPLICATE):
+            receipt.sent = parts
+            if parts:
+                receipt.detail = "Part %d not completed; earlier parts may be accepted. %s" % (parts + 1,
+                                                                                           receipt.detail)
+            return receipt
         parts += 1
-        duplicates += answer.get("duplicate") is True
-        if isinstance(answer.get("item_count"), int):
+        duplicates += receipt.state == DUPLICATE
+        if receipt.state == DONE:
             counted += answer["item_count"]
+        paused = _checkpoint(progress, parts)
+        if paused is not None:
+            return paused
     if not parts:
         return Outcome(REJECTED, "The aircraft file holds no aircraft")
     newest = max((data["now"] - item["seen"] for item in data["aircraft"]
@@ -302,7 +345,7 @@ def _reasons(found):
     return ", ".join("%s %d" % (reason, count) for reason, count in sorted(found.items(), key=lambda i: -i[1])[:3])
 
 
-def _wdgwars_mesh(path, accounts, base):
+def _wdgwars_mesh(path, accounts, base, sent=0, counts=None, progress=None):
     """Mesh nodes go to WDGWars signed, 1000 at a time. A reply that counts none of them took none of them."""
     try:
         data = mesh.load(path)
@@ -313,32 +356,53 @@ def _wdgwars_mesh(path, accounts, base):
         return Outcome(NOTHING, "Nothing to send. No node gave its own position")
     key = accounts["wdgwars_key"]
     headers = {"X-API-Key": key, "Content-Type": "application/json"}
-    new = seen = merged = refused = skipped = 0
-    reasons = {}
-    for start in range(0, len(records), mesh.WDGWARS_BATCH):
+    taken = min(max(int(sent or 0), 0), len(records))
+    fields = ("new", "seen", "merged", "refused", "skipped")
+    if not taken or not isinstance(counts, dict) or any(type(counts.get(k)) is not int or counts[k] < 0 for k in fields):
+        taken, counts = 0, {key: 0 for key in fields}
+    new, seen, merged, refused, skipped = (counts[key] for key in fields)
+    reasons = counts.get("reasons")
+    reasons = dict(reasons) if isinstance(reasons, dict) else {}
+
+    def totals():
+        return dict(new=new, seen=seen, merged=merged, refused=refused, skipped=skipped, reasons=dict(reasons))
+
+    def partial(outcome):
+        outcome.sent, outcome.counts = taken, totals()
+        return outcome
+
+    for start in range(taken, len(records), mesh.WDGWARS_BATCH):
         part = records[start:start + mesh.WDGWARS_BATCH]
-        status, reply = _request("POST", base + "/api/upload", headers,
-                                 [mesh.wdgwars_body(part, key, secrets.token_hex(8))], timeout=180)
+        response = _guarded(lambda: _request("POST", base + "/api/upload", headers,
+                                             [mesh.wdgwars_body(part, key, secrets.token_hex(8))], timeout=180))
+        if isinstance(response, Outcome):
+            return partial(response)
+        status, reply = response
         answer = _json(reply)
         if status == 413 and answer.get("error") != "payload-too-large":
-            return Outcome(RETRY, "WDGWars is busy (413). Will try again")
+            return partial(Outcome(RETRY, "WDGWars is busy (413). Will try again"))
         if status != 200:
-            return _refused("WDGWars", status, answer)
+            return partial(_refused("WDGWars", status, answer))
         if answer.get("ok") is False or answer.get("error"):
-            return Outcome(REJECTED, "WDGWars refused the nodes: %s" % (_reason(answer) or "no reason given"))
-        counts = [_count(answer, "meshcore_" + name) for name in ("imported", "already_seen", "merged", "rejected")]
+            return partial(Outcome(REJECTED, "WDGWars refused the nodes: %s" % (_reason(answer) or "no reason given")))
+        received = [_count(answer, "meshcore_" + name) for name in ("imported", "already_seen", "merged", "rejected")]
         note = " ".join(str(answer.get(field) or "") for field in ("info", "message", "note")).lower()
-        if not any(counts):
+        if not any(received):
             if "already uploaded recently" in note or "no new processing" in note:
                 skipped += len(part)
-                continue
-            return Outcome(REJECTED, "WDGWars answered but took none of the %d nodes" % len(part))
-        new, seen, merged, refused = new + counts[0], seen + counts[1], merged + counts[2], refused + counts[3]
+            else:
+                return partial(Outcome(REJECTED, "WDGWars answered but took none of the %d nodes" % len(part)))
+        new, seen, merged, refused = new + received[0], seen + received[1], merged + received[2], refused + received[3]
         why = answer.get("meshcore_reject_reasons")
         for reason, count in (why.items() if isinstance(why, dict) else ()):
             if isinstance(count, int) and count > 0:
                 reason = re.sub(r"[^a-z0-9_]", "", str(reason).lower())[:24] or "other"
                 reasons[reason] = reasons.get(reason, 0) + count
+        taken += len(part)
+        # Preserve receipt counts with the cursor: processing a refused node is not successful delivery.
+        paused = _checkpoint(progress, taken, totals())
+        if paused is not None:
+            return paused
     if new + merged == 0 and refused and not seen and not skipped:
         why = " (%s)" % _reasons(reasons) if reasons else ""
         return Outcome(REJECTED, "WDGWars refused all %d nodes%s" % (refused, why))
@@ -380,7 +444,7 @@ class Reporter:
         return value
 
 
-def _wardrift_mesh(path, accounts, base, reporter, sent=0):
+def _wardrift_mesh(path, accounts, base, reporter, sent=0, progress=None):
     """Mesh nodes go to Wardrift as JSON, 100 at a time. Each request is taken only when its receipt names it.
     The first `sent` nodes were confirmed on an earlier try and are not sent again."""
     try:
@@ -395,7 +459,12 @@ def _wardrift_mesh(path, accounts, base, reporter, sent=0):
     taken = min(max(int(sent or 0), 0), len(nodes))
     receipt = ""
     for body, batch, count in mesh.wardrift_bodies(nodes[taken:], now, reporter.id(), reporter.next):
-        status, reply = _request("POST", base + "/v1/ingest/mesh", headers, [body], timeout=90, agent=BROWSER_AGENT)
+        response = _guarded(lambda: _request("POST", base + "/v1/ingest/mesh", headers, [body], timeout=90,
+                                            agent=BROWSER_AGENT))
+        if isinstance(response, Outcome):
+            response.sent = taken
+            return response
+        status, reply = response
         answer = _json(reply)
         outcome = None
         if status == 409 and answer.get("error") == "sequence_conflict":
@@ -417,6 +486,9 @@ def _wardrift_mesh(path, accounts, base, reporter, sent=0):
             return outcome
         taken += count
         receipt = str(answer["receipt_id"])
+        paused = _checkpoint(progress, taken)
+        if paused is not None:
+            return paused
     return Outcome(DONE, "Wardrift has it (%d nodes)" % taken, receipt)
 
 
@@ -426,15 +498,17 @@ _AIRCRAFT = {"wdgwars": lambda path, accounts, base: _wdgwars_upload(path, accou
              "wardrift": _wardrift_aircraft}
 
 
-def upload(service, path, accounts, endpoints=None, reporter=None, sent=0):
+def upload(service, path, accounts, endpoints=None, reporter=None, sent=0, progress=None, counts=None):
     path = Path(path)
     if service not in sites(path.name):
         return Outcome(REJECTED, "Not for %s" % keys.SERVICE_NAMES[service])
     base = (endpoints or ENDPOINTS)[service]
     if mesh.is_mesh(path):
         if service == "wdgwars":
-            return _guarded(lambda: _wdgwars_mesh(path, accounts, base))
-        return _guarded(lambda: _wardrift_mesh(path, accounts, base, reporter or Reporter({}), sent))
+            return _guarded(lambda: _wdgwars_mesh(path, accounts, base, sent, counts, progress))
+        return _guarded(lambda: _wardrift_mesh(path, accounts, base, reporter or Reporter({}), sent, progress))
+    if adsb.is_aircraft(path) and service == "wardrift":
+        return _guarded(lambda: _wardrift_aircraft(path, accounts, base, sent, progress))
     send = _AIRCRAFT[service] if adsb.is_aircraft(path) else _UPLOAD[service]
     return _guarded(lambda: send(path, accounts, base))
 
@@ -478,9 +552,15 @@ class Ledger:
                          tries=int(entry.get("tries", 0)) + 1)
             if getattr(outcome, "sent", 0) and outcome.state != DONE:
                 entry["sent"] = outcome.sent
+                if outcome.counts is not None:
+                    entry["counts"] = outcome.counts
+                else:
+                    entry.pop("counts", None)
             else:
                 entry.pop("sent", None)
+                entry.pop("counts", None)
             self._save()
+            return not self.unsaved
 
     def reopen(self, name=None):
         """Let refused files be sent again: one file, or all of them."""
@@ -512,7 +592,10 @@ class Ledger:
             fd = os.open(str(tmp), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
             with os.fdopen(fd, "w", encoding="utf-8") as out:
                 out.write(json.dumps(self.data, indent=1, sort_keys=True))
+                out.flush()
+                wigle.fsync(out.fileno())
             os.replace(tmp, self.path)
+            self._sync_folder()
             self.unsaved = False
         except OSError:
             self.unsaved = True
@@ -521,6 +604,21 @@ class Ledger:
                 tmp.unlink()
             except OSError:
                 pass
+
+    def _sync_folder(self):
+        """Persist the new ledger name where directory fsync is supported, surfacing actual storage failures."""
+        if os.name == "nt":
+            return
+        try:
+            fd = os.open(str(self.path.parent), os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+        except OSError as exc:
+            if exc.errno in (errno.EINVAL, errno.ENOTSUP):
+                return
+            raise
+        try:
+            wigle.fsync(fd)
+        finally:
+            os.close(fd)
 
 
 class Uploader:
@@ -623,6 +721,8 @@ class Uploader:
     def run_pass(self):
         """Try every file that a site still lacks. Returns True when something has to be retried."""
         with self._pass:
+            if not self.ledger.save():
+                return True
             accounts = self._accounts()
             services = [s for s in keys.ready(accounts) if s not in self.blocked]
             retry = False
@@ -631,21 +731,30 @@ class Uploader:
                     waiting = [s for s in services if s in sites(path.name) and not self.ledger.settled(path.name, s)]
                     if not waiting:
                         continue
-                    if not self.ledger.save():
-                        return True
                     for service in waiting:
                         if self._stop.is_set():
                             return retry
                         self.current = (path.name, service)
                         extra = {}
-                        if mesh.is_mesh(path) and service == "wardrift":
-                            extra = {"reporter": self.reporter,
-                                     "sent": self.ledger.entry(path.name, service).get("sent", 0)}
+                        if mesh.is_mesh(path) or adsb.is_aircraft(path) and service == "wardrift":
+                            entry = self.ledger.entry(path.name, service)
+                            extra = {"sent": entry.get("sent", 0),
+                                     "progress": lambda outcome: path.exists() and
+                                     self.ledger.record(path.name, service, outcome, self.clock())}
+                            if mesh.is_mesh(path) and service == "wardrift":
+                                extra["reporter"] = self.reporter
+                            elif mesh.is_mesh(path):
+                                extra["counts"] = entry.get("counts")
                         outcome = self.sender(service, path, accounts, self.endpoints, **extra)
+                        if self.ledger.unsaved:
+                            self.last[service] = (outcome.state, outcome.detail, self.clock())
+                            return True
                         if not path.exists():
                             continue
-                        self.ledger.record(path.name, service, outcome, self.clock())
+                        saved = self.ledger.record(path.name, service, outcome, self.clock())
                         self.last[service] = (outcome.state, outcome.detail, self.clock())
+                        if not saved:
+                            return True
                         if outcome.state == AUTH:
                             self.blocked[service] = True
                             services.remove(service)
