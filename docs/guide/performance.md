@@ -2,7 +2,9 @@
 
 [Back to the guide](README.md)
 
-These additions are in the **unreleased development branch**. Published 1.5.5 packages do not contain them yet.
+These additions are in the **1.5.6~rc1 CardputerZero test prerelease**. Published 1.5.5 store packages and DIY images
+do not contain them. The [test download](https://github.com/valleytechsolutions/Quartermaster/releases/tag/cardputer-1.5.6-rc1)
+is separate from the stable release and needs physical acceptance testing.
 
 ## Turn USB monitor mode on or off
 

@@ -1,6 +1,8 @@
 # Quartermaster user guide
 
-This guide explains how to use Quartermaster 1.5.5 on the M5Stack CardputerZero and the two Waveshare DIY profiles.
+This branch documents the Quartermaster **1.5.6~rc1 CardputerZero test prerelease** and the shared application features.
+Published CardputerZero store packages and Waveshare DIY downloads remain at **1.5.5**. The Pi download links below
+continue to point to those published images; the CardputerZero test package is not a DIY installer.
 
 The AppStore and the one command install stable CardputerZero builds. Store publication can take time after a GitHub release. Check **Settings > About** for your installed version and the [changelog](../../CHANGELOG.md) for its features. About is the last line of **Settings**. In versions before 1.4.0 it is a tile on the menu.
 

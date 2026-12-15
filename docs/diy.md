@@ -322,11 +322,11 @@ These pictures show the main DIY screens on both HATs. The 1.44inch HAT is on th
 | --- | --- |
 | <img src="screens/diy/128/recon.png" width="256" alt="Recon on the 1.44inch HAT in the CardputerZero layout: four flagged devices, a Flock camera, an Axon body camera, a Ring camera and an AirTag"> | <img src="screens/diy/240/recon.png" width="240" alt="Recon on the 1.3inch HAT in the CardputerZero layout: four flagged devices, a Flock camera, an Axon body camera, a Ring camera and an AirTag"> |
 
-**About.** This screen shows the version, 1.5.5, and **Raspberry Pi DIY**, which tells you that this is the DIY version. On a CardputerZero, this screen says "for the CardputerZero" instead. **K3** offers **Tips**, with a few tips on the controls, wardrives, uploads, Stats and Recon. About is the last setting: open **Settings**, move the joystick up once to go round to it, and press **OK**.
+**About.** Published DIY packages remain at 1.5.5; these development screenshots do not represent a new image release. This branch shows the development version, 1.5.6~rc1, and **Raspberry Pi DIY**, which tells you that this is the DIY version. On a CardputerZero, this screen says "for the CardputerZero" instead. **K3** offers **Tips**, with a few tips on the controls, wardrives, uploads, Stats and Recon. About is the last setting: open **Settings**, move the joystick up once to go round to it, and press **OK**.
 
 | Waveshare 1.44inch LCD HAT | Waveshare 1.3inch LCD HAT |
 | --- | --- |
-| <img src="screens/diy/128/about.png" width="256" alt="The About screen on the 1.44inch HAT: Quartermaster 1.5.5, Raspberry Pi DIY, Valleytech Solutions and GPL-3.0"> | <img src="screens/diy/240/about.png" width="240" alt="The About screen on the 1.3inch HAT: Quartermaster 1.5.5, Raspberry Pi DIY, Valleytech Solutions and GPL-3.0"> |
+| <img src="screens/diy/128/about.png" width="256" alt="The About screen on the 1.44inch HAT: Quartermaster 1.5.6~rc1, Raspberry Pi DIY, Valleytech Solutions and GPL-3.0"> | <img src="screens/diy/240/about.png" width="240" alt="The About screen on the 1.3inch HAT: Quartermaster 1.5.6~rc1, Raspberry Pi DIY, Valleytech Solutions and GPL-3.0"> |
 
 ## Using Quartermaster on the HAT
 

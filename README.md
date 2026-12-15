@@ -47,7 +47,7 @@ Plug in your radios and a GPS, press one key, and drive. Quartermaster finds you
 
 Quartermaster runs on the M5Stack CardputerZero and on a Raspberry Pi with a Waveshare LCD HAT, a small screen with a joystick and three buttons. Find your device in the table below, or see the [experimental R36MAX port](#on-an-r36max-with-rocknix) for ROCKNIX.
 
-Each platform has its own release, so version numbers can differ. This page is for Quartermaster 1.5.5. CardputerZero and both Waveshare DIY profiles use this version with separate packages. The CardputerZero release has the **Latest** badge; DIY images remain marked **Pre-release** pending physical acceptance.
+Each platform has its own release, so version numbers can differ. This branch contains the **Quartermaster 1.5.6~rc1 CardputerZero test prerelease**. Published CardputerZero store packages and both Waveshare DIY downloads remain at **1.5.5**. The stable CardputerZero release keeps the **Latest** badge. The [test package](https://github.com/valleytechsolutions/Quartermaster/releases/tag/cardputer-1.5.6-rc1) is marked **Pre-release**, is for CardputerZero only, and needs physical acceptance testing. The DIY installation links below still point to the published 1.5.5 images.
 
 The **About** screen shows which version you have, and the [changelog](CHANGELOG.md) says what each version brought. About is the last line of **Settings**. In versions before 1.4.0 it is a tile on the menu.
 
@@ -921,7 +921,7 @@ The line at the bottom of each DIY screen shows its controls too. [Where the Car
 A DIY Pi has the same settings, except **LoRa mesh**, **Cap and Grove power**, **Top port TX/RX** and **Top port USB**, which are for the Cap LoRa-1262 and the Grove port of the CardputerZero. On a Pi, **GPS source** has no **Cap / Grove** choice, **Alert me about** has no **LoRaWAN networks**, and **Check for updates** asks GitHub for a newer Pi release. [Settings on a Pi](docs/guide/settings.md#on-a-diy-raspberry-pi) shows how the settings screen of a Pi works.
 
 The development branch adds an explicit **USB monitor mode > Off/On** label, saved drive measurements and
-**Settings > Diagnostics**. These changes are not in the published 1.5.5 package yet. See
+**Settings > Diagnostics**. These changes are in the 1.5.6~rc1 test package, and are not in stable 1.5.5. See
 [Drive performance and diagnostics](docs/guide/performance.md) for controls, privacy and measurement limits.
 
 Your nodes, flashing a node and the two node modes are not in Settings. They are on the **Node** tile of the menu. See [Nodes](#nodes).
@@ -1043,7 +1043,7 @@ On a very long drive, Quartermaster keeps at most 25,000 devices in memory, or 3
 Every log starts with a header that names the app:
 
 ```
-WigleWifi-1.6,appRelease=Quartermaster 1.5.5,model=CardputerZero,release=...,device=Quartermaster,display=320x170,board=M5Stack CardputerZero,brand=Valleytech Solutions,star=Sol,body=3,subBody=0
+WigleWifi-1.6,appRelease=Quartermaster 1.5.6~rc1,model=CardputerZero,release=...,device=Quartermaster,display=320x170,board=M5Stack CardputerZero,brand=Valleytech Solutions,star=Sol,body=3,subBody=0
 ```
 
 On a DIY Pi, `model` and `board` name the Pi, such as Raspberry Pi Zero 2 W Rev 1.0, and `display` is `128x128` or `240x240`.

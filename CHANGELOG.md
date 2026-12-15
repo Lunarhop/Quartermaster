@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 1.5.6~rc1
+
+- **CardputerZero test prerelease.** Stable stores and published 1.5.5 DIY images remain unchanged. Physical reception, normal device operation and live upload processing still need acceptance testing.
 
 - **Wardrift upload receipts.** Wi-Fi and aircraft uploads require a positive accepted-record count or an explicit duplicate receipt. Empty or malformed HTTP 200 replies stay unconfirmed and retry; explicit zero-record replies and errors are shown as refused. Every aircraft batch is checked, and the original file is retained. Server acceptance does not confirm leaderboard credit or later processing.
 - **Upload and recording safety.** WiGLE and WDGWars require explicit success receipts. Confirmed aircraft/mesh upload progress is saved before sending later batches; a failed local upload-list save pauses further requests. Aircraft and mesh checkpoint errors produce storage warnings, and successful aircraft-only checkpoints count as saved data.
