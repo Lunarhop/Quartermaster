@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.5~rc2
+
+- **CardputerZero audio test.** Loud and Kinda loud now use lower peaks in previews, Drive Alerts and Recon. Siren keeps both sweeps and uses a smoother sound on those two steps.
+- **Speaker volume.** Quartermaster limits automatic gain on ordinary alerts. Low system volume can make these tones quieter. The fallback player now matches the full-volume target and follows the system volume below that. Battery, storage and GPS warning sounds retain their previous levels.
+- Includes the RC1 changes below. This preview leaves the stable release, stores and DIY downloads unchanged. Built-in speaker testing is still needed.
+
 ## 1.5.5~rc1
 
 - **CardputerZero test release.** The stores and DIY downloads remain on their existing releases.

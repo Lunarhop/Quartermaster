@@ -96,7 +96,8 @@ You can add your own MP3 or WAV files and pick them as tones, up to 20 sounds. E
 In **Alert me about**, your sounds come after the built-in tones, just before **Silent**. **Settings > My alert sounds** lists them and the kinds that play each one. **OK** plays it, **A** opens the setup page and **D** deletes it. Kinds that played a deleted sound go back to their default tone. Only add sounds you have the right to use.
 
 - **Settings > Alert tones** turns off Drive Alerts audio. Alerts still show on screen.
-- **Settings > Tone volume** sets the volume in Drive Alerts and Recon, whatever the speaker volume of the CardputerZero is. Choose Loud (the most the speaker gives), Kinda loud (70 %), Medium (45 %, the default), Quiet (20 %) or Silent. Each step sounds that share as loud as Loud. Silent shows alerts on the screen with no tone.
+- **Settings > Tone volume** applies to previews, Drive Alerts and Recon. Choose Loud, Kinda loud, Medium (the default), Quiet or Silent. Silent keeps the on-screen alerts. The system speaker volume and mute still apply.
+- On CardputerZero, the two loudest steps have lower peaks and a smoother Siren. The player limits how much it boosts ordinary tones when the speaker volume is low. If PipeWire playback fails, the fallback player follows system volume directly and can sound quieter. The battery, storage and GPS warnings keep their own levels.
 - If no speaker is found, a note says "No speaker found: alerts show on screen only".
 
 ### The banner

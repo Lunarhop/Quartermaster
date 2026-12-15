@@ -19,15 +19,15 @@ import time
 import wave
 
 RATE = 22050
-# Tone volume: how loud each step sounds next to Loud, the most the speaker gives. Heard loudness goes with about the
-# 0.6th power of the sound's amplitude, so a step that sounds 45 % as loud plays at 0.45 ** (1 / 0.6) of it.
+# Original tone curve, also used for dedicated device warnings.
 LOUDNESS = {"high": 1.0, "kinda": 0.70, "medium": 0.45, "low": 0.20, "off": 0.0}
 PEAK = 0.95             # the loudest a tone may peak, kept just under full scale so it never clips
 VOLUMES = {name: round(PEAK * share ** (1 / 0.6), 4) for name, share in LOUDNESS.items()}
-CARDPUTER_VOLUMES = VOLUMES
-# What aplay plays at, as up to 1.4.23. Its sound is turned down by the speaker slider, so only the stream that asks
-# back what the slider took plays at the levels above.
 PLAIN_VOLUMES = {"high": 0.7, "kinda": 0.55, "medium": 0.4, "low": 0.2, "off": 0.0}
+# Keep the PipeWire Medium and quieter samples intact. Leave headroom on the two louder steps.
+CARDPUTER_VOLUMES = dict(VOLUMES, high=0.44, kinda=0.34)
+# Maximum ordinary alert peak before sink attenuation is 0.44 * 1.6 = 0.704, leaving room for resampling.
+ALERT_MAX_GAIN = 1.6
 # A boosted player that ends this soon after it started could not play: aplay plays from then on.
 EARLY_SECONDS = 2.0
 PIPEWIRE_AGAIN_SECONDS = 120.0     # after pw-play failed, aplay plays the tones this long, then pw-play again
@@ -41,11 +41,13 @@ WRITE_PRIORITY = PREVIEW + 1
 BATTERY_PRIORITY = WRITE_PRIORITY + 1
 RETRY_SECONDS = (2.0, 10.0, 60.0)
 PLAY_TIMEOUT, END_TIMEOUT = 10.0, 0.1
-# A speaker slider under 10 % keeps part of its cut: PipeWire takes stream volumes up to 10.
+# Upper bound on compensation for device warnings and other audio users of speaker_gain.
 MAX_GAIN, GAIN_SECONDS, GAIN_TIMEOUT = 10.0, 10.0, 2.0
-# The CardputerZero's speaker crackles and skips when a tone comes out above half of its own level, so Loud plays
-# at half of it, by ear on the device: clean, and still the loudest it sounds right.
+# Target after software speaker attenuation, before the alert-specific gain limit.
 SPEAKER_CLEAN = 0.5
+# aplay cannot set per-stream gain. Bake in the full-slider target so a failed pw-play cannot
+# suddenly switch to a louder alert. At lower system volume the fallback will also be quieter.
+CARDPUTER_PLAIN_VOLUMES = {name: level * SPEAKER_CLEAN for name, level in CARDPUTER_VOLUMES.items()}
 
 
 def _seg(f0, f1, ms, kind="sine", level=1.0, curve="lin"):
@@ -323,9 +325,13 @@ def _sing(syllable, angle, freq, n, noise):
 
 
 def render(tone, volume="high", *, cardputer=False, plain=False):
-    """The tone as signed 16-bit samples at RATE. plain: for aplay, at the levels it always played at."""
+    """The tone as signed 16-bit samples at RATE. Use the plain levels for aplay."""
     import numpy as np
-    levels = PLAIN_VOLUMES if plain else CARDPUTER_VOLUMES if cardputer else VOLUMES
+    alert = cardputer and tone not in DEVICE_TONES
+    if alert:
+        levels = CARDPUTER_PLAIN_VOLUMES if plain else CARDPUTER_VOLUMES
+    else:
+        levels = PLAIN_VOLUMES if plain else VOLUMES
     peak = 32767 * levels.get(volume, levels["high"])
     if isinstance(tone, str) and tone.startswith(MY):
         path = my_path(tone)
@@ -387,9 +393,11 @@ def render(tone, volume="high", *, cardputer=False, plain=False):
             elif kind == "square":
                 wave_ = np.where(np.sin(angle) >= 0, 1.0, -1.0)
             elif kind == "wail":
-                # The hard buzz of a siren horn: a square wave, which at the same peak carries far more sound than
-                # a smooth one, with its edges kept clean so the high notes do not fold back.
-                wave_ = 0.85 * _clean_square(angle, freq) + 0.15 * np.sin(angle)
+                if alert and volume in ("high", "kinda"):
+                    # Keep the sweep and a little horn character, without the sustained square-wave buzz.
+                    wave_ = (np.sin(angle) + 0.1 * np.sin(3 * angle)) / 0.9
+                else:
+                    wave_ = 0.85 * _clean_square(angle, freq) + 0.15 * np.sin(angle)
                 wave_ = np.clip(wave_, -1.0, 1.0) * np.minimum(1, t / 0.006) * np.minimum(1, (1 - t) / 0.02)
             elif kind == "chip":
                 wave_ = _clean_square(angle, freq)
@@ -458,13 +466,10 @@ def find_player():
 
 
 def speaker_gain(run=subprocess.run):
-    """pw-play and how much louder than 1.0 a tone's stream must be to reach its own level, or None for aplay.
+    """Return pw-play and the requested stream gain, or None for aplay.
 
-    PipeWire scales every stream by the speaker volume, which wpctl shows on a cubic scale: the CardputerZero's
-    60 % is 0.216, about a fifth of full, and turned Loud alerts into a whisper in a car. An alert stream asks back
-    what the slider took, so Loud is loud whatever the slider says, up to SPEAKER_CLEAN of the tone's own level: louder,
-    the speaker crackles. The CardputerZero's speaker volume is in software and PipeWire mixes in floating point, so
-    the stream is not clipped on its way. A muted speaker stays muted."""
+    wpctl shows the cubic-root volume (60 % corresponds to a linear gain of 0.216).
+    Player limits ordinary alert compensation separately. The system slider and mute are read only."""
     command, wpctl = shutil.which("pw-play"), shutil.which("wpctl")
     if not command or not wpctl:
         return None
@@ -751,7 +756,8 @@ class Player:
             route = self.route()
             path = self.path(tone, volume, plain=not route)
             if route:
-                argv = [route[0], "--media-role=Notification", "--volume=%.3f" % route[1], str(path)]
+                gain = route[1] if tone in DEVICE_TONES else min(route[1], ALERT_MAX_GAIN)
+                argv = [route[0], "--media-role=Notification", "--volume=%.3f" % gain, str(path)]
             else:
                 argv = [self.command, "-q", str(path)]
             with self._lock:
@@ -806,7 +812,7 @@ class Player:
         directory = self.directory or Path(os.environ.get("XDG_RUNTIME_DIR") or tempfile.gettempdir()) / (
             "quartermaster-tones-%d-v5" % os.getuid())       # a new name whenever a tone changes
         if self.cardputer:
-            directory = directory / "cardputer-v2"
+            directory = directory / "cardputer-v3"
         # Off the CardputerZero aplay always plays, so its tones are the plain ones under their own names.
         stem = tone
         mine = my_path(tone)

@@ -118,7 +118,7 @@ SECTIONS = [
         ("drive_alert_tones", "Alert tones", ON_OFF, "Off shows alerts on screen without a sound."),
         ("drive_alert_volume", "Tone volume", [("high", "Loud"), ("kinda", "Kinda loud"), ("medium", "Medium"),
                                                ("low", "Quiet"), ("off", "Silent")],
-         "Wardrive alerts and Recon. Kinda loud is 70 %, Medium 45 %, Quiet 20 % of Loud."),
+         "Sets alert volume for previews, wardriving and Recon. Speaker volume also matters."),
         ("alert_place", "Alert position", [("bottom", "Bottom"), ("top", "Top")],
          "Where alert banners show, in wardrive alerts and in Recon. Del hides one, Q is quiet for 10 min."),
         ("drive_alert_min", "Alert from", [("medium", "Medium evidence"), ("high", "Strong only"),
