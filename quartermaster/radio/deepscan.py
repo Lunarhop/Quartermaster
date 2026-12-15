@@ -231,7 +231,7 @@ def listen_cap(stats, listeners):
 
 def freq_of(band, channel):
     if band == "6":
-        return 5950 + 5 * channel
+        return 5935 if channel == 2 else 5950 + 5 * channel
     return (2484 if channel == 14 else 2407 + 5 * channel) if band == "2.4" else 5000 + 5 * channel
 
 
@@ -240,7 +240,7 @@ def band_channel(freq):
     if freq < 3000:
         return "2.4", (14 if freq == 2484 else (freq - 2407) // 5)
     if freq > 5925:
-        return "6", (freq - 5950) // 5
+        return "6", (2 if freq == 5935 else (freq - 5950) // 5)
     return "5", (freq - 5000) // 5
 
 
@@ -379,6 +379,46 @@ class SplitPlan(HopPlan):
             head = [s for s in steps if s[0] in flock_freqs and s[1] == FLOCK_DWELL]
             rest = sorted((s for s in steps if s not in head), key=lambda s: s[0])
             out[vif] = (head + rest)[:MAX_STEPS]
+        return out
+
+
+class FullBandPlan(HopPlan):
+    """Share every enabled Wi-Fi frequency across USB listeners, with bounded plans and fair overflow.
+
+    Frequencies come from the helper's kernel report. A missing report schedules nothing. Each round gives
+    previously omitted frequencies priority, so one radio's 64-step limit never permanently removes a channel.
+    Scarce frequencies go first when ages match, leaving flexible radios available for the remaining work.
+    """
+
+    def __init__(self, country="US", radios=()):
+        super().__init__(country, "balanced")
+        self.radios = [(vif, tuple(bands or ()), set(allowed or ())) for vif, bands, allowed in radios]
+        self.visited = {}
+        self.round = 0
+
+    def build_all(self):
+        out = {vif: [] for vif, _, _ in self.radios}
+        load = dict.fromkeys(out, 0)
+        able = {}
+        for vif, bands, allowed in self.radios:
+            for freq in allowed:
+                if not (2412 <= freq <= 2484 or 4900 <= freq < 5925 or 5925 <= freq <= 7125):
+                    continue
+                if band_channel(freq)[0] in bands:
+                    able.setdefault(freq, []).append(vif)
+        self.visited = {freq: age for freq, age in self.visited.items() if freq in able}
+        # Rotate equal-capability assignments so both antennas hear each channel on successive rounds.
+        order = {vif: (i - self.round) % len(self.radios) for i, (vif, _, _) in enumerate(self.radios)}
+        for freq in sorted(able, key=lambda f: (self.visited.get(f, -1), len(able[f]), f)):
+            choices = [vif for vif in able[freq] if len(out[vif]) < MAX_STEPS]
+            if not choices:
+                continue
+            vif = min(choices, key=lambda v: (load[v], order[v]))
+            dwell = max(LOOK6, self.min_dwell)
+            out[vif].append((freq, dwell))
+            load[vif] += dwell + SWITCH_MS
+            self.visited[freq] = self.round
+        self.round += 1
         return out
 
 
@@ -569,21 +609,28 @@ class DeepScan:
         if not self.listeners:
             self.plan = None
             return
-        if len(self.listeners) == 1 and not self.usb_mode:
+        if self.usb_mode:
+            radios = [(vif, e["adapter"].get("bands") or (), e["freqs"]) for vif, e in self.listeners.items()]
+            plan = FullBandPlan(country, radios)
+            if isinstance(old, FullBandPlan):
+                plan.visited, plan.round = dict(old.visited), old.round
+        elif len(self.listeners) == 1:
             plan = HopPlan(country, mode, self.listeners[self.vif]["freqs"])
         else:
             radios = [(vif, e["adapter"].get("bands") or (), e["freqs"]) for vif, e in self.listeners.items()]
             plan = SplitPlan(country, mode, radios, self.usb_mode or self._six_kept())
         if old is not None:
             plan.rates2, plan.rates5, plan.rates6 = old.rates2, old.rates5, old.rates6
-            plan.min_dwell, plan.quiet_next, plan.mode = old.min_dwell, old.quiet_next, old.mode
+            plan.min_dwell, plan.quiet_next = old.min_dwell, old.quiet_next
+            if not self.usb_mode:
+                plan.mode = old.mode
         self.plan = plan
 
     def _send_plan(self):
         """Each monitor's steps to the helper. Returns the monitors whose plan was refused."""
         if self.plan is None:
             return []
-        if isinstance(self.plan, SplitPlan):
+        if isinstance(self.plan, (SplitPlan, FullBandPlan)):
             plans = self.plan.build_all()
         else:
             plans = {self.vif: self.plan.build()}
@@ -591,6 +638,9 @@ class DeepScan:
         for vif, built in plans.items():
             steps = [[freq, 20, dwell] for freq, dwell in built][:MAX_STEPS]
             if not steps:
+                if isinstance(self.plan, FullBandPlan):
+                    self.error = "No enabled listening channels. Scanning normally."
+                    failed.append(vif)
                 continue
             try:
                 reply = self.client.request("hop_plan", vif=vif, plan=steps)
@@ -779,6 +829,9 @@ class DeepScan:
                     self.client.request("capture", vif=vif, mgmt_only=True)
             elif self.level == 2:
                 self._forward.put_nowait(b"S")
+            elif self.level >= 3 and isinstance(self.plan, FullBandPlan):
+                self.cap = 0
+                self.release("Busy CPU: full-channel monitor stopped. Scanning normally.")
             elif self.level == 3 and self.plan is not None:
                 self.plan.mode = "flock"
                 self._send_plan()

@@ -68,7 +68,8 @@ Then unplug the adapter and plug it in again. The Hardware screen names the pack
 
 ## Which adapters can listen (for Deep scan)
 
-The CardputerZero 1.5.5 RC5 test build adds [automatic USB monitor mode](deep-scan.md#automatic-usb-monitor-mode).
+The CardputerZero 1.5.5 RC6 test build extends [automatic USB monitor mode](deep-scan.md#automatic-usb-monitor-mode)
+to every enabled channel reported by the adapter, including non-preferred 6 GHz channels.
 Select **Deep scan On**, **All adapters listen All USB**, and **Monitor adapter Auto** to use each capable USB
 radio during a wardrive or Recon. This mode checks the driver's reported monitor capability, including drivers
 outside the list below. It preserves internal Wi-Fi and connected USB adapters. Ordinary scanning resumes if

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.5.5~rc6
+
+- **Full USB monitor coverage.** All USB schedules every enabled 2.4, 5 and 6 GHz frequency reported by each adapter, including non-preferred 6 GHz channels. Channel lists respect the kernel's enabled frequencies. Matching tri-band adapters share the work and alternate channel assignments so each antenna hears each channel over successive rounds.
+- **Bounded channel rotation.** A single radio rotates through any channels beyond the helper's 64-step limit. The next round prioritizes omitted channels. Missing channel information returns the adapter to ordinary scans. Heavy CPU load returns full-channel monitoring to normal scanning instead of restricting it to Flock channels.
+- **6 GHz channel 2.** Recognize its special 5935 MHz frequency in scan results and monitor beacons when the kernel enables it.
+- **Saved scanning preferences.** Deep scan Off continues to use the existing ordinary scanner on both USB adapters. Full-channel monitoring remains an optional test mode and cannot guarantee the same network counts. All USB always uses full coverage regardless of the saved Flock first preference. RC4 audio is retained.
+
 ## 1.5.5~rc5
 
 - **Automatic USB monitor mode.** With Deep scan On, All adapters listen set to All USB and Monitor adapter on Auto, capable USB Wi-Fi adapters join passive monitoring during a wardrive or Recon, including the first adapter plugged in after scanning starts. The internal Wi-Fi and adapters carrying a connection or default route keep their existing mode.

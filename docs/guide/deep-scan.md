@@ -62,7 +62,7 @@ At the start of a drive, at most 3 adapters listen. Once Quartermaster has measu
 
 ### Automatic USB monitor mode
 
-The CardputerZero 1.5.5 RC5 test build adds **All USB** under **All adapters listen**.
+The CardputerZero 1.5.5 RC6 test build extends **All USB** under **All adapters listen** to all enabled channels.
 Stop the drive or Recon before changing these settings.
 
 1. Set **Deep scan** to **On**.
@@ -79,11 +79,22 @@ This option uses the Linux driver's reported monitor capability. Some drivers ad
 refuse to start it. Quartermaster then resumes ordinary scanning and retries later. The Hardware screen shows
 the failure. Stop the drive or Recon to restore the USB radios to normal mode.
 
-The listening channels are divided between adapters to avoid duplicate work. With All USB, a single tri-band
-adapter also listens on the preferred 6 GHz channels. These are only a subset of 6 GHz channels. Network counts
-can be lower than ordinary scans, depending on the access points and channel dwell times. Compare the same
-route with **Auto** before deciding which mode works best for your hardware. CPU and power limits can return
-some adapters to normal scanning.
+The listening channels are divided between adapters to avoid duplicate work. All USB uses every enabled
+2.4, 5 and 6 GHz frequency reported by the kernel, including non-preferred 6 GHz channels. A missing channel
+report returns the adapter to ordinary scans. Disabled frequencies remain excluded. The special 6 GHz channel 2
+at 5935 MHz is also supported when enabled by the kernel.
+
+Each radio receives at most 64 steps per plan. When there are more channels, subsequent plans prioritize those
+not yet visited, so the end of the channel list is not permanently skipped. Two matching tri-band adapters can
+share a full channel sweep and alternate their channel assignments on successive rounds. Each antenna then has
+a chance to hear each channel. All USB uses full channel coverage even if **Listen pattern** was left on **Flock first**.
+CPU and power limits can return adapters to normal scanning.
+
+Full channel coverage describes the scheduled frequencies. It cannot guarantee every nearby network will be
+heard. A monitor radio listens on one channel at a time, and longer channel lists take more time to revisit.
+**Deep scan Off keeps ordinary network scanning on both adapters**, and may produce higher network counts.
+Keep that setting for a baseline drive and compare similar routes before adopting monitor mode. **Auto** uses
+the earlier combination of ordinary scanning and spare monitor adapters.
 
 Existing saved choices remain unchanged. **Auto** retains the previous combination of ordinary scans and spare
 monitor adapters. **Off** retains the previous single-monitor behavior. The latest stable stores and DIY image
