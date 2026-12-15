@@ -47,7 +47,7 @@ Plug in your radios and a GPS, press one key, and drive. Quartermaster finds you
 
 Quartermaster runs on the M5Stack CardputerZero and on a Raspberry Pi with a Waveshare LCD HAT, a small screen with a joystick and three buttons. Find your device in the table below, or see the [experimental R36MAX port](#on-an-r36max-with-rocknix) for ROCKNIX.
 
-This page covers Quartermaster 1.5.5 for CardputerZero and both Waveshare DIY profiles. Each platform has its own package and release. The CardputerZero release has the **Latest** badge; DIY images remain marked **Pre-release** pending physical acceptance.
+Each platform has its own release, so version numbers can differ. This page is for Quartermaster 1.5.5. CardputerZero and both Waveshare DIY profiles use this version with separate packages. The CardputerZero release has the **Latest** badge; DIY images remain marked **Pre-release** pending physical acceptance.
 
 The **About** screen shows which version you have, and the [changelog](CHANGELOG.md) says what each version brought. About is the last line of **Settings**. In versions before 1.4.0 it is a tile on the menu.
 
@@ -183,7 +183,7 @@ Restart the Cardputer once after the first install, then open **Quartermaster** 
 
 **Settings > Check for updates** tells you when a newer version is out. It only asks the AppStore and GitHub, and never downloads anything.
 
-The AppStore and the one command install stable CardputerZero builds. Store publication can take time after a GitHub release. Check **About** for your installed version. Older releases may lack features such as **Power guard**, **Stop, don't save** or the aircraft viewer.
+The AppStore and the one command can give you an older version than 1.5.5 while publication is in progress. Check **About** for your installed version. Older releases may lack features such as **Power guard**, **Stop, don't save** or the aircraft viewer.
 
 ### On a DIY Raspberry Pi
 
