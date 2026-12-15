@@ -62,7 +62,7 @@ At the start of a drive, at most 3 adapters listen. Once Quartermaster has measu
 
 ### Automatic USB monitor mode
 
-The CardputerZero 1.5.5 RC6 test build extends **All USB** under **All adapters listen** to all enabled channels.
+Quartermaster 1.5.5 extends **All USB** under **All adapters listen** to all enabled channels. This optional mode remains experimental pending physical field acceptance.
 Stop the drive or Recon before changing these settings.
 
 1. Set **Deep scan** to **On**.

@@ -192,7 +192,7 @@ The Settings screen is a list. Each row shows a setting and its value, under sma
 
 What is different on a Pi:
 
-- **USB load warning** and **System clock** are available only on CardputerZero in this preview.
+- **USB load warning** and **System clock** are available only on CardputerZero.
 - Version 1.5.4 adds a **WAVESHARE DIY** section: **Display rotation** (0, 90, 180 or 270 degrees),
   **Expansion board** (None or HG HAT for Zero 2 W) and **HG board status**. Rotation applies immediately;
   expansion selection applies next launch. HG support is experimental. See the
