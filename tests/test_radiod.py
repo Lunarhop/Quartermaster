@@ -206,11 +206,13 @@ def test_scans_only_on_usb_adapters_and_only_on_frequencies_the_radio_has(radios
     assert radios.calls[-1] == ["iw", "dev", "wlan1", "scan"]
 
 
-def test_monitor_mode_only_on_a_free_usb_adapter_with_an_allowed_driver(radios):
+def test_monitor_mode_only_on_a_free_usb_adapter_with_kernel_support(radios):
     _, sess = session(radios)
     assert ask(sess, cmd="monitor_start", iface="wlan0")["error"] == "not a USB adapter"
     radios.add("wlan3", "phy3", "rtl88xxau", mac="00:c0:ca:00:00:03")
-    assert "driver" in ask(sess, cmd="monitor_start", iface="wlan3")["error"]
+    vif = ask(sess, cmd="monitor_start", iface="wlan3")["vif"]
+    assert ask(sess, cmd="monitor_stop", vif=vif)["ok"]
+    assert radios.links["wlan3"] == "managed"
     radios.add("wlan4", "phy4", "mt76x2u", mac="00:c0:ca:00:00:04", monitor=False)
     assert ask(sess, cmd="monitor_start", iface="wlan4")["error"] == "no monitor mode"
     radios.route.write_text("Iface\tDestination\tGateway\nwlan1\t00000000\t0101A8C0\n")

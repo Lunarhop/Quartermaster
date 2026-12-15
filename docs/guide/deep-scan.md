@@ -40,6 +40,9 @@ A single listening adapter never listens on 6 GHz. With **All adapters listen** 
 
 ## Which adapter listens
 
+These rules describe the existing **Auto** and **Off** choices under **All adapters listen**. The **All USB** test
+option described below can also use the only tri-band adapter.
+
 - Never the built-in Wi-Fi.
 - Never an adapter that is connected to a network.
 - Never the only adapter that can scan 6 GHz.
@@ -56,6 +59,35 @@ With **Settings > All adapters listen** on **Auto** (the default), **Settings > 
 At the start of a drive, at most 3 adapters listen. Once Quartermaster has measured how much processor time reading their frames costs, the limit can rise to 6. Nodes do not count toward band coverage in this mode. The rest keep scanning normally. A listening adapter that drops out hands its channels to the others at once, and listens again 1.5 seconds after it is back.
 
 **Off** keeps one listening adapter. If you pick one adapter in **Monitor adapter**, only that adapter listens, whatever this setting says.
+
+### Automatic USB monitor mode
+
+The CardputerZero 1.5.5 RC5 test build adds **All USB** under **All adapters listen**.
+Stop the drive or Recon before changing these settings.
+
+1. Set **Deep scan** to **On**.
+2. Set **All adapters listen** to **All USB**.
+3. Leave **Monitor adapter** on **Auto** and **Listen pattern** on **Balanced**.
+4. Start a wardrive or Recon. Check **Hardware** for **MON** on the USB radios.
+
+Capable USB radios switch to passive monitor mode automatically when scanning starts or when plugged in during
+the session, including when no USB radio was connected at startup. The internal Wi-Fi stays in its original mode
+and remains available for internet access. A USB adapter connected to a network or carrying a default route is
+also preserved. Other USB devices, including GPS receivers, are unaffected.
+
+This option uses the Linux driver's reported monitor capability. Some drivers advertise the capability but
+refuse to start it. Quartermaster then resumes ordinary scanning and retries later. The Hardware screen shows
+the failure. Stop the drive or Recon to restore the USB radios to normal mode.
+
+The listening channels are divided between adapters to avoid duplicate work. With All USB, a single tri-band
+adapter also listens on the preferred 6 GHz channels. These are only a subset of 6 GHz channels. Network counts
+can be lower than ordinary scans, depending on the access points and channel dwell times. Compare the same
+route with **Auto** before deciding which mode works best for your hardware. CPU and power limits can return
+some adapters to normal scanning.
+
+Existing saved choices remain unchanged. **Auto** retains the previous combination of ordinary scans and spare
+monitor adapters. **Off** retains the previous single-monitor behavior. The latest stable stores and DIY image
+downloads do not yet include All USB.
 
 ### When the processor gets busy
 

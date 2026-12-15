@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.5.5~rc5
+
+- **Automatic USB monitor mode.** With Deep scan On, All adapters listen set to All USB and Monitor adapter on Auto, capable USB Wi-Fi adapters join passive monitoring during a wardrive or Recon, including the first adapter plugged in after scanning starts. The internal Wi-Fi and adapters carrying a connection or default route keep their existing mode.
+- **Driver capabilities.** All USB uses the kernel's monitor capability report. Refused starts return to ordinary scanning. Existing Auto and Off choices and saved settings are preserved.
+- **Channel sharing.** Two tri-band listeners divide the 2.4 GHz, 5 GHz and preferred 6 GHz listening channels between them. A single tri-band listener can cover those bands too. CPU and power limits remain active. Passive listening can yield different network counts from ordinary scans, especially outside preferred 6 GHz channels.
+- Includes the RC4 audio changes without further sound adjustments. This CardputerZero test package requires a physical radio test before store publication.
+
 ## 1.5.5~rc4
 
 - **CardputerZero audio test.** Ordinary alert tones use a level calibrated on a built-in speaker with the launcher at 60%. The player applies no extra boost below that setting and limits the output above it. Some tones will be quieter than RC3. Battery, storage and GPS warning levels are unchanged.

@@ -36,8 +36,8 @@ class Settings(Screen, ListMixin):
                "adsb": "Auto listens when an RTL-SDR stick is plugged in. Aircraft go to WDGWars and Wardrift only.",
                "deep_scan": "A spare USB adapter listens for Flock probes, deauth floods, evil twins and every "
                             "network.",
-               "deep_scan_all": "With 2 or more USB adapters that can listen, every spare one does. One per band "
-                                "keeps scanning.",
+               "deep_scan_all": "With Deep scan On, All USB listens with capable USB radios. "
+                                "Auto keeps normal scans too.",
                "direct_scan": "USB adapters scan through the radio helper, not NetworkManager: fresher results.",
                "radio_tuning": "Power save off and full legal transmit power on USB adapters, put back after.",
                "drive_alerts": "Warns you about the devices you pick while you wardrive.",
