@@ -18,7 +18,7 @@ import threading
 import time
 import wave
 
-from . import tone_stream
+from quartermaster.alerts import tone_stream
 
 RATE = 22050
 # Original tone curve, also used for dedicated device warnings.
