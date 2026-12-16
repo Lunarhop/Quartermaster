@@ -2,7 +2,7 @@
 
 [Back to the guide](README.md)
 
-A **node** is a small ESP32 board running the Quartermaster Node firmware. It scans Wi-Fi (and Bluetooth if you ask) beside your adapters. Quartermaster shares the channels out between the nodes, so with more nodes each channel is heard more often. An ESP32-C5 scans 2.4 and 5 GHz. An ESP32-C3, C6 or S3 scans 2.4 GHz only, so Quartermaster gives those the 2.4 GHz channels and the C5s are free for the many 5 GHz channels. Nodes have no GPS and keep no logs: Quartermaster adds its own position and writes the log.
+A **node** is a small ESP32 board running the Quartermaster Node firmware. In its **Scanner** role, it scans Wi-Fi (and Bluetooth if you ask) beside your adapters. Quartermaster shares the channels out between the scanner nodes, so with more nodes each channel is heard more often. An ESP32-C5 scans 2.4 and 5 GHz. An ESP32-C3, C6 or S3 scans 2.4 GHz only, so Quartermaster gives those the 2.4 GHz channels and the C5s are free for the many 5 GHz channels. A **Hub** forwards observations from wireless nodes and does not scan itself. Nodes have no GPS and keep no logs: Quartermaster adds its own position and writes the log.
 
 You can use up to **20 nodes** in all, in any mix of chips: up to **8 on USB**, and up to **17 wireless nodes** through one hub.
 
@@ -122,6 +122,15 @@ If gpsd is installed, plug a node in by its own USB port, not a serial (UART) po
 
 Press **OK** on a node in **Node > My nodes**:
 
+The development build uses **Role > Scanner / Hub** and adds **Add a wireless node** to a ready hub's detail
+screen. Stable Quartermaster 1.5.6 uses the earlier **Hub for wireless nodes** switch. The previews below show
+the development build with sample nodes.
+
+<p align="center">
+  <img src="../screens/node-role.png" width="320" alt="Choose Scanner or Hub as the node's role">
+  <img src="../screens/node-hub.png" width="320" alt="Ready hub with Add a wireless node on its own detail screen">
+</p>
+
 | Row | What it does |
 | --- | --- |
 | Name | The name shown in lists and on the Hardware screen. |
@@ -129,25 +138,39 @@ Press **OK** on a node in **Node > My nodes**:
 | Wi-Fi bands | All supported (default), 2.4 GHz only, or 5 GHz only on a capable C5. The country and global wardrive band setting still apply. This row is hidden for the hub. |
 | Light | Which light the board has. A node uses no light until you choose one. |
 | Identify | Blinks its light for 5 seconds, to tell it from the others. |
-| Hub for wireless nodes | Makes this node the hub (see below). |
+| Role | Choose **Scanner** to collect observations or **Hub** to forward wireless nodes. Available for a managed wired node with hub support. A hub does not scan itself. |
+| Add a wireless node | Opens pairing through this hub. Appears on its detail screen only when the selected hub is connected and ready. |
 | Update firmware | Shows when the node's firmware is older than Quartermaster's, and only while the node is plugged in by USB. A wireless node must be plugged in first. Settings stay. |
 | Remove | Quartermaster stops using it. Add it back from My nodes. |
 
-The Hardware screen has a card for each node with the channels it scans.
+The selected **Role** is a saved setting, separate from the node's current connection and readiness. **Hub role
+selected** confirms the choice was saved; it does not confirm a live hub. Wait for the hub to become ready before
+pairing. Choosing **Scanner** does not start a scan: a ready scanner collects observations when a wardrive or Recon
+starts. Quartermaster asks for confirmation when changing roles would leave wireless nodes without their hub or
+require them to be added again.
+
+The Hardware screen shows each node's current state and, for scanners, its assigned channels.
+In the development build, **Nodes** at the right of the wardrive's band counters counts confirmed active scanners
+for that drive, including wireless scanners. Saved or disconnected nodes and the relay-only hub do not increase
+this count. The hub's own detail screen shows how many wireless nodes are connected through it.
 
 ### PINGEQUA Scout Cap
 
 Scout support is exclusive to the **CardputerZero image**. Waveshare DIY, R36Max and other hosts keep the standard
 ESP32 node options and do not offer the Scout profile. A known Scout cannot fall back to a standard image there.
 
-In Quartermaster 1.5.6, **Node > My nodes > Scout Cap** opens the **Factory GPIO** entry
+In the development build, **Node > My nodes > Scout Cap** opens the **Top connector** entry
 when the CardputerZero's separate GPIO UART is prepared. **Settings > Scout Cap status** and the Node menu's
 Scout shortcut lead to the same entry when it is available. Opening it does not probe the board.
+Stable Quartermaster 1.5.6 labels this entry **Factory GPIO**.
 The top-connector check requires original Pingequa `1.1.0` firmware. Choose **Check** to verify the C5
 connection while viewing Quartermaster's existing GPS status. It does not configure the host, power the cap,
 create a scanning node, or pair a hub. A physical identification trial retained GPS lock and normal controls.
 **Last verified** refers to an explicit check during this app session, not continuous node traffic.
 This entry is listed separately from saved scanner nodes and never changes their settings or channel counts.
+A **5 GHz** or other band selection is only a saved preference; it does not show that the C5 is listening.
+Factory GPIO identification does not provide the managed-node **Role** picker or wireless pairing. The GPS lock
+is the separate GPS receiver's status and is not evidence of a C5 scan or hub connection.
 
 Press **U** for **Scout USB** in **My nodes** to check a detached Scout without reflashing it. Stop scanning,
 power off the CardputerZero and detach the Scout, then connect the Scout's USB socket to a CardputerZero USB host
@@ -186,7 +209,7 @@ A Stamp-C5 can also be wired to the top port of the CardputerZero instead of USB
 
 1. Set **Settings > Top port TX/RX** to **Stamp C5 node**. Quartermaster switches on the 5 V of the top port and talks to the Stamp-C5 at 115200 baud.
 2. It shows up as **New node found**, like a node on USB. Press **OK** to add it. Its screen says **on the top port**.
-3. To use it as the bridge to a cluster of wireless ESP32 nodes over ESP-NOW, open it in **Node > My nodes** and turn on **Hub for wireless nodes**, then add the wireless nodes as in [Wireless nodes](#wireless-nodes).
+3. To use it as the bridge to a cluster of wireless ESP32 nodes over ESP-NOW, open it in **Node > My nodes** and choose **Role > Hub** in the development build (**Hub for wireless nodes** in stable 1.5.6), then add the wireless nodes as in [Wireless nodes](#wireless-nodes).
 
 The top port shares its UART with the Cap and the Grove port, so while it is set to **Stamp C5 node** a GPS on the cap or the Grove port is not used. A USB GPS works as before. Its firmware is updated over its USB-C port, not over the top port. The top port is slower than USB, so a busy cluster can report sightings later. Buffers are finite: sustained traffic can drop observations, which the node counts in its status reports.
 
@@ -194,8 +217,8 @@ The top port shares its UART with the Cap and the Grove port, so while it is set
 
 Nodes do not have to be plugged in. One node stays on the Cardputer as the **hub**. Up to 17 more run on a battery or a USB charger and send what they hear to the hub by radio.
 
-1. Open the node that stays plugged in and turn on **Hub for wireless nodes**. The hub does not scan itself. There is one hub: turning it on for one node turns it off for the others. It needs node firmware 1.1.0 or later.
-2. In **Node > My nodes**, choose **Add a wireless node**. Pairing stays open for 60 seconds. Press **OK** to open it again.
+1. Open the node that stays plugged in and choose **Role > Hub** in the development build (**Hub for wireless nodes** in stable 1.5.6). The hub does not scan itself. There is one hub: selecting another node moves that role. It needs node firmware 1.1.0 or later. Wait for a live, ready hub; the saved role alone does not establish a connection.
+2. In the development build, open that ready hub's detail screen and choose **Add a wireless node**. The same action remains available in **Node > My nodes**, including stable 1.5.6. Pairing stays open for 60 seconds. Press **OK** to open it again.
 3. Power the new node from a battery or a USB charger, **not from the Cardputer**, and hold its **BOOT** button for 2 seconds (on a Stamp-C5, hold G28 to GND). It shows up as **New wireless node**. Press **OK** to add it.
 
    On a Stamp-C5 whose **Light** is set to G28, this button no longer works, so holding it cannot add the node. Quartermaster warns you before you pick G28. To add such a node, plug it in and set its **Light** to something other than G28 first. (People with a serial terminal can instead send it `#UNPAIR` while it is plugged in. See the [node firmware notes](../../firmware/README.md).)
@@ -227,7 +250,7 @@ The hub also takes nodes of JustCallMeKoko's [ESP32 Dual Band Wardriver](https:/
 | Did not take its channels | Replug it. If it stays, flash it again. |
 | No Bluetooth: the node is short of memory | Boards without extra memory (PSRAM), such as the Stamp-C5, may scan Wi-Fi only. |
 | Quartermaster takes up to 20 nodes / Quartermaster takes up to 8 plugged-in nodes / The hub takes up to 17 wireless nodes | Remove one first. A hub with node firmware 1.1.x takes only 8 wireless nodes: update it. |
-| No hub. Make a plugged-in node the hub. | Turn on Hub for wireless nodes on a USB node. |
+| No hub. Make a plugged-in node the hub. | Choose Role > Hub on a managed USB node in the development build, or turn on Hub for wireless nodes in stable 1.5.6. Wait for it to become ready. |
 | Not on this hub. Add it again. | Hold BOOT for 2 seconds and add it again. |
 | Needs a firmware update to be a hub | Update the node's firmware. |
 | Could not start as a hub. Plug it in again. | Replug it. |

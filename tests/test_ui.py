@@ -1644,7 +1644,7 @@ def test_on_a_hat_node_names_actions_and_troubles_are_shown_in_full(tmp_path, dr
     monkeypatch.setattr(rig.manager, "node", lambda node_id: dict(real(node_id), capabilities=["espnow"]))
     open_node(app, TWO)
     actions = [key for key, _, _ in app.screen.actions(rig.manager.node(TWO))]
-    for key, label in (("hub", "Hub for wireless nodes"), ("update", "Update firmware")):
+    for key, label in (("hub", "Role"), ("update", "Update firmware")):
         app.screen.index = actions.index(key)
         words = hat_words(app, drawn, monkeypatch)
         assert (label if app.square.large else screens.NodeDetail.SHORT[key]) in screen_text(app, drawn).split("\n")
@@ -2141,21 +2141,156 @@ def open_node(app, node_id):
     press(app, "ENTER")
 
 
+def test_node_role_picker_does_not_toggle_on_navigation_cancel_or_same_role(tmp_path, drawn, ports_let_go,
+                                                                          monkeypatch):
+    app, rig, hub = hub_app(tmp_path)
+    open_node(app, HUB)
+    app.screen.index = [action for action, _, _ in app.screen.actions(rig.manager.node(HUB))].index("hub")
+    calls = []
+    monkeypatch.setattr(rig.manager, "set_hub", lambda *args: calls.append(args))
+    press(app, "LEFT", "RIGHT", "SPACE")
+    assert isinstance(app.screen, screens.NodeDetail) and calls == []
+    press(app, "ENTER")
+    assert isinstance(app.screen, screens.Picker) and app.screen.options[app.screen.index][0] == "scanner"
+    press(app, "ESC", "ENTER", "ENTER")
+    assert isinstance(app.screen, screens.NodeDetail) and calls == []
+    assert hub.role == "usb" and rig.manager.hub() is None
+    assert ("hub", "Role", "Scanner") in app.screen.actions(rig.manager.node(HUB))
+
+
+@pytest.mark.parametrize("change", ["removed", "already-hub", "unsupported"])
+def test_node_role_picker_uses_current_node_state_when_selected(tmp_path, drawn, ports_let_go, monkeypatch, change):
+    app, rig, hub = hub_app(tmp_path)
+    open_node(app, HUB)
+    app.screen.index = [action for action, _, _ in app.screen.actions(rig.manager.node(HUB))].index("hub")
+    press(app, "ENTER")
+    if change == "removed":
+        rig.manager.remove(HUB)
+    elif change == "already-hub":
+        rig.manager.set_hub(HUB, True)
+    else:
+        real = rig.manager.node
+        monkeypatch.setattr(rig.manager, "node", lambda node_id: dict(real(node_id), capabilities=[]))
+    calls = []
+    monkeypatch.setattr(rig.manager, "set_hub", lambda *args: calls.append(args))
+    press(app, "DOWN", "ENTER")
+    assert calls == []
+    if change != "already-hub":
+        assert app.toast_text == "This node's role is unavailable"
+
+
+def test_node_role_picker_keeps_backend_rejection_and_does_not_claim_live_success(tmp_path, drawn, ports_let_go,
+                                                                               monkeypatch):
+    app, rig, hub = hub_app(tmp_path)
+    open_node(app, HUB)
+    app.screen.index = [action for action, _, _ in app.screen.actions(rig.manager.node(HUB))].index("hub")
+    def reject(node_id, on):
+        raise ValueError(esp32.NO_ESPNOW)
+    monkeypatch.setattr(rig.manager, "set_hub", reject)
+    press(app, "ENTER", "DOWN", "ENTER")
+    assert app.toast_text == esp32.NO_ESPNOW and rig.manager.hub() is None and hub.role == "usb"
+
+
+def test_ready_hub_detail_can_add_wireless_node_and_returns_to_the_same_hub(tmp_path, drawn, ports_let_go):
+    app, rig, hub = hub_app(tmp_path)
+    rig.manager.set_hub(HUB, True)
+    rig.settle()
+    open_node(app, HUB)
+    actions = app.screen.actions(rig.manager.node(HUB))
+    assert ("hub", "Role", "Hub") in actions
+    assert ("pair", "Add a wireless node", "") in actions
+    assert not {"ble", "band"}.intersection(action[0] for action in actions)
+    app.screen.index = [action[0] for action in actions].index("pair")
+    press(app, "ENTER")
+    assert isinstance(app.screen, screens.Pairing)
+    rig.settle(2)
+    assert hub.hub_commands[-1] == ("PAIR", "60")
+    press(app, "ESC")
+    rig.settle()
+    assert hub.hub_commands[-1] == ("PAIR", "0")
+    assert isinstance(app.screen, screens.NodeDetail) and app.screen.node_id == HUB
+    hub.unplug()
+    rig.settle()
+    assert "pair" not in [action[0] for action in app.screen.actions(rig.manager.node(HUB))]
+
+
+@pytest.mark.parametrize("current", [None, {"id": TWO, "ready": True}, {"id": HUB, "ready": False}])
+def test_hub_detail_never_pairs_through_a_changed_or_unready_hub(tmp_path, drawn, ports_let_go, monkeypatch,
+                                                               current):
+    app, rig, hub = hub_app(tmp_path)
+    rig.manager.set_hub(HUB, True)
+    rig.settle()
+    open_node(app, HUB)
+    app.screen.index = [action[0] for action in app.screen.actions(rig.manager.node(HUB))].index("pair")
+    calls = []
+    monkeypatch.setattr(rig.manager, "hub", lambda: current)
+    monkeypatch.setattr(rig.manager, "pair", lambda: calls.append(True))
+    press(app, "ENTER")
+    assert calls == [] and isinstance(app.screen, screens.NodeDetail)
+    assert app.toast_text == "The hub is not ready yet"
+
+
+def test_role_confirmation_refuses_changed_wireless_membership(tmp_path, drawn, ports_let_go):
+    app, rig, hub = hub_app(tmp_path)
+    rig.manager.set_hub(HUB, True)
+    rig.settle()
+    rig.manager.pair()
+    rig.settle(2)
+    rig.manager.admit(AIR1, "Bow")
+    rig.settle(3)
+    open_node(app, HUB)
+    app.screen.index = [action[0] for action in app.screen.actions(rig.manager.node(HUB))].index("hub")
+    press(app, "ENTER", "UP", "ENTER")
+    assert isinstance(app.screen, screens.Confirm)
+    rig.manager.admit(AIR2, "Stern")
+    rig.settle(3)
+    press(app, "Y")
+    assert rig.manager.hub()["id"] == HUB and hub.role == "hub"
+    assert app.toast_text == "Wireless setup changed. Choose the role again."
+
+
+def test_pairing_screen_never_admits_reopens_or_closes_a_replacement_hub(tmp_path, drawn, ports_let_go):
+    hub = FakeHub(HUB, airs=[FakeAir(AIR1)], firmware=screens.bundled_firmware())
+    other = FakeHub(TWO, airs=[FakeAir(AIR2)], firmware=screens.bundled_firmware())
+    ports = {"ttyACM0": ("303a:1001", HUB_LINK, hub), "ttyACM1": ("303a:1001", NATIVE, other)}
+    app, rig = node_app(tmp_path, ports=ports, configured=(HUB, TWO))
+    rig.manager.set_hub(HUB, True)
+    rig.settle()
+    open_node(app, HUB)
+    app.screen.index = [action[0] for action in app.screen.actions(rig.manager.node(HUB))].index("pair")
+    press(app, "ENTER")
+    assert isinstance(app.screen, screens.Pairing) and app.screen.hub_id == HUB
+    rig.settle(2)
+    rig.manager.set_hub(TWO, True)
+    rig.settle()
+    rig.manager.pair()
+    rig.settle(2)
+    before = list(other.hub_commands)
+    assert app.screen.rows(app) == [] and app.screen.hints(app) == [("Esc", "Done")]
+    press(app, "ENTER", "ESC")
+    rig.settle()
+    assert other.hub_commands == before and rig.manager.hub()["pairing"] > 0
+    assert isinstance(app.screen, screens.NodeDetail) and app.screen.node_id == HUB
+
+
 def test_a_node_is_made_the_hub_and_wireless_nodes_are_added_by_pairing(tmp_path, drawn, ports_let_go):
     app, rig, hub = hub_app(tmp_path)
     open_entry(app, "nodes")
     assert "Add a wireless node" not in screen_text(app, drawn)
     press(app, "ENTER", "ESC")
     open_node(app, ONE)
-    assert "Hub for wireless nodes" not in screen_text(app, drawn)
+    assert "Role" not in screen_text(app, drawn).split("\n")
     press(app, "ESC", "ESC")
     open_node(app, HUB)
     app.screen.index = [action for action, _, _ in app.screen.actions(rig.manager.node(HUB))].index("hub")
     press(app, "ENTER")
+    assert isinstance(app.screen, screens.Picker)
+    assert [(value, label) for value, label, _ in app.screen.options] == [("scanner", "Scanner"), ("hub", "Hub")]
+    press(app, "DOWN", "ENTER")
     rig.settle()
     key = config.load(tmp_path / "config.json")["cluster_key"]
     assert len(key) == 32 and hub.role == "hub" and hub.saved_key == key and app.cfg["cluster_key"] == key
-    assert app.toast_text == "It is the hub now. It does not scan."
+    assert app.toast_text == "Hub role selected"
     saved = {"id": HUB, "name": "N1", "ble": False, "hub": True, "last_hub": True}
     assert config.load(tmp_path / "config.json")["nodes"][1] == saved
     text = screen_text(app, drawn)
@@ -2342,33 +2477,33 @@ def test_moving_the_hub_asks_first_when_its_wireless_nodes_must_be_added_again(t
     rig.settle(3)
     open_node(app, TWO)
     app.screen.index = [action for action, _, _ in app.screen.actions(rig.manager.node(TWO))].index("hub")
-    press(app, "ENTER")
+    press(app, "ENTER", "DOWN", "ENTER")
     text = screen_text(app, drawn)
     assert "Move the hub here?" in text and "Your 1 wireless node must be added again." in text
     press(app, "ESC")
     rig.settle()
     assert rig.manager.hub()["id"] == HUB and hub.role == "hub" and other.role == "usb"
-    press(app, "ENTER", "Y")
+    press(app, "ENTER", "DOWN", "ENTER", "Y")
     rig.settle()
     assert rig.manager.hub()["id"] == TWO and other.role == "hub" and hub.role == "usb"
-    assert app.toast_text == "It is the hub now. It does not scan."
+    assert app.toast_text == "Hub role selected"
     app.screen.index = [action for action, _, _ in app.screen.actions(rig.manager.node(TWO))].index("hub")
-    press(app, "ENTER")
+    press(app, "ENTER", "UP", "ENTER")
     text = screen_text(app, drawn).replace("\n", " ")
     assert "Stop the hub?" in text and "Your 1 wireless node stops until this node is the hub again." in text
     press(app, "Y")
     rig.settle()
-    assert rig.manager.hub() is None and app.toast_text == "It scans again"
+    assert rig.manager.hub() is None and app.toast_text == "Scanner role selected"
     open_node(app, HUB)
     app.screen.index = [action for action, _, _ in app.screen.actions(rig.manager.node(HUB))].index("hub")
-    press(app, "ENTER")
+    press(app, "ENTER", "DOWN", "ENTER")
     assert "Move the hub here?" in screen_text(app, drawn)
     press(app, "ESC")
     open_node(app, TWO)
     app.screen.index = [action for action, _, _ in app.screen.actions(rig.manager.node(TWO))].index("hub")
-    press(app, "ENTER")
+    press(app, "ENTER", "DOWN", "ENTER")
     rig.settle()
-    assert rig.manager.hub()["id"] == TWO and app.toast_text == "It is the hub now. It does not scan."
+    assert rig.manager.hub()["id"] == TWO and app.toast_text == "Hub role selected"
     app.screen.index = [action for action, _, _ in app.screen.actions(rig.manager.node(TWO))].index("remove")
     press(app, "ENTER")
     assert "Your 1 wireless node stops until this node is the hub again." in screen_text(app, drawn).replace("\n", " ")

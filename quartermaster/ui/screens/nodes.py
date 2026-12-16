@@ -253,7 +253,7 @@ class Nodes(Screen, ListMixin):
                 from quartermaster.ui.scout_gpio import last_check_word
                 word, color = last_check_word(app)
                 c.text((11, y + 2), "Scout Cap", font("ui", 10), TEXT, width=130)
-                c.text((150, y + 3), "Factory GPIO", font("mono", 8), MUTED, width=80)
+                c.text((150, y + 3), "Top connector", font("mono", 8), MUTED, width=80)
                 c.text_right(W - 14, y + 2, word, font("ui", 9), color)
                 continue
             if kind == "new":
@@ -306,10 +306,7 @@ class Nodes(Screen, ListMixin):
                 app.push(NodeDetail(node["id"]))
                 return True
             if kind == "pair":
-                if app.nodes.pair():
-                    app.push(Pairing())
-                else:
-                    app.toast("The hub is not ready yet", AMBER)
+                Pairing.open(app)
                 return True
             if node.get("error") in (IDENTITY_REVIEW, IDENTITY_SAVE_FAILED, IDENTITY_SAVING):
                 app.review_node_identity(node["id"])
@@ -375,13 +372,14 @@ class NodeDetail(Screen, ListMixin):
             "ble": "Bluetooth halves the node's time for Wi-Fi.",
             "light": "Which light the board has. Identify needs it.",
             "identify": "Blinks its light for 5 seconds, to tell it from the others.",
-            "hub": "Stays plugged in and talks to the wireless nodes. It does not scan.",
+            "hub": "Scanner scans devices. Hub links nodes and does not scan.",
+            "pair": "Add a wireless node through this hub.",
             "update": "Writes the firmware that came with Quartermaster. Settings stay.",
             "remove": "Quartermaster stops using it. Add it back from My nodes.",
             "forget": "The hub forgets it. Hold BOOT on it for 2 seconds to add it again."}
     STRANDED = "Hold BOOT on it for 2 seconds, then add it from My nodes."
     AGAIN = "It shows up again while pairing is open."
-    SHORT = {"hub": "Wireless hub", "update": "Update"}
+    SHORT = {"hub": "Role", "pair": "Add wireless node", "update": "Update"}
 
     def __init__(self, node_id):
         self.node_id = node_id
@@ -397,14 +395,16 @@ class NodeDetail(Screen, ListMixin):
             return [("forget" if node["wireless"] else "remove", "Remove", "")]
         air = node["wireless"] and not node["port"]
         actions = [("name", "Name", node["name"])]
+        if not node["wireless"] and (node["hub"] or "espnow" in node["capabilities"]):
+            actions.append(("hub", "Role", "Hub" if node["hub"] else "Scanner"))
+        if node["hub"] and node["hub_ready"]:
+            actions.append(("pair", "Add a wireless node", ""))
         if not node["hub"] and not foreign(node):
             actions.append(("ble", "Bluetooth", "On" if node["ble"] else "Off"))
             actions.append(("band", "Wi-Fi bands", BAND_NAMES.get(node.get("wifi_band"), "All supported")))
         if not foreign(node) and node.get("board") != "scout-c5":
             actions.append(("light", "Light", light_name(node)))
             actions.append(("identify", "Identify", "Blink its light"))
-        if not node["wireless"] and (node["hub"] or "espnow" in node["capabilities"]):
-            actions.append(("hub", "Hub for wireless nodes", "On" if node["hub"] else "Off"))
         if old_firmware(node) and not air:
             actions.append(("update", "Update firmware", "%s to %s" % (node["firmware"], node_firmware(node))))
         return actions + [("forget" if node["wireless"] else "remove", "Remove", "")]
@@ -532,15 +532,14 @@ class NodeDetail(Screen, ListMixin):
                     app.toast(str(exc), AMBER)
             app.push(Picker("Node Wi-Fi bands", band_choices(node), node.get("wifi_band", "auto"), chosen))
         elif action == "hub":
-            stranded = 0 if node["hub"] else app.nodes.stranded(node_id)
-            waiting = app.nodes.wireless() if node["hub"] else 0
-            if stranded:
-                app.confirm("Move the hub here?", "Your %s must be added again. Hold BOOT on each one for 2 seconds."
-                            % plural(stranded, "wireless node"), "Move", lambda: self.make_hub(app, node_id))
-            elif waiting:
-                app.confirm("Stop the hub?", self.stops(waiting), "Stop", lambda: self.make_hub(app, node_id, False))
-            else:
-                self.make_hub(app, node_id, not node["hub"])
+            if key == "ENTER":
+                app.push(Picker("Node role", [("scanner", "Scanner", "Wi-Fi / Bluetooth scans"),
+                                             ("hub", "Hub", "Relays nodes; no local scan")],
+                                "hub" if node["hub"] else "scanner",
+                                lambda value: self.choose_role(app, node_id, value)))
+        elif action == "pair":
+            if key == "ENTER":
+                Pairing.open(app, node_id)
         elif key != "ENTER":
             return True
         elif action == "name":
@@ -597,13 +596,57 @@ class NodeDetail(Screen, ListMixin):
             chosen()
 
     @staticmethod
-    def make_hub(app, node_id, on=True):
+    def role_context(app, node_id):
+        """The hub and membership affected by a role-change confirmation."""
+        entries = app.nodes.entries()
+        hub = app.nodes.hub()
+        return (hub["id"] if hub is not None else None,
+                tuple(sorted(entry["id"] for entry in entries if entry.get("wireless"))),
+                next((bool(entry.get("last_hub")) for entry in entries if entry["id"] == node_id), False))
+
+    @staticmethod
+    def choose_role(app, node_id, value):
+        """Use the current role when a picker closes; it may have changed while open."""
+        if value not in ("scanner", "hub"):
+            return
+        on = value == "hub"
+        with app.nodes.lock:
+            node = app.nodes.node(node_id)
+            if not node["configured"] or not any(action[0] == "hub" for action in NodeDetail.actions(node)):
+                app.toast("This node's role is unavailable", AMBER)
+                return
+            if bool(node["hub"]) == on:
+                return
+            context = NodeDetail.role_context(app, node_id)
+            stranded = app.nodes.stranded(node_id) if on else 0
+            waiting = app.nodes.wireless() if not on else 0
+        apply = lambda: NodeDetail.make_hub(app, node_id, on, expected=context)
+        if stranded:
+            app.confirm("Move the hub here?", "Your %s must be added again. Hold BOOT on each one for 2 seconds."
+                        % plural(stranded, "wireless node"), "Move", apply)
+        elif waiting:
+            app.confirm("Stop the hub?", NodeDetail.stops(waiting), "Stop", apply)
+        else:
+            apply()
+
+    @staticmethod
+    def make_hub(app, node_id, on=True, *, expected=None):
         try:
-            app.nodes.set_hub(node_id, on)
+            with app.nodes.lock:
+                node = app.nodes.node(node_id)
+                if not node["configured"] or not any(action[0] == "hub" for action in NodeDetail.actions(node)):
+                    app.toast("This node's role is unavailable", AMBER)
+                    return
+                if bool(node["hub"]) == bool(on):
+                    return
+                if expected is not None and NodeDetail.role_context(app, node_id) != expected:
+                    app.toast("Wireless setup changed. Choose the role again.", AMBER)
+                    return
+                app.nodes.set_hub(node_id, on)
         except ValueError as exc:
             app.toast(str(exc), AMBER)
             return
-        app.toast("It is the hub now. It does not scan." if on else "It scans again")
+        app.toast("Hub role selected" if on else "Scanner role selected")
 
 
 class Pairing(Screen, ListMixin):
@@ -613,19 +656,43 @@ class Pairing(Screen, ListMixin):
     short_title = "ADD WIRELESS"
     VISIBLE = 4
 
-    def __init__(self):
+    def __init__(self, hub_id=None):
         self.index = self.top = 0
         self.pending, self.added = set(), []
+        self.hub_id, self.bound = hub_id, hub_id is not None
+        self.hub_changed = False
+
+    @classmethod
+    def open(cls, app, hub_id=None):
+        with app.nodes.lock:
+            hub = app.nodes.hub()
+            if hub is None or (hub_id is not None and hub["id"] != hub_id) or not hub["ready"] or \
+                    not app.nodes.pair():
+                app.toast("The hub is not ready yet", AMBER)
+                return
+            selected = hub["id"]
+        app.push(cls(selected))
+
+    def hub(self, app):
+        hub = app.nodes.hub()
+        if not self.bound:
+            self.hub_id, self.bound = hub["id"] if hub is not None else None, True
+        self.hub_changed = hub is None or hub["id"] != self.hub_id
+        return None if self.hub_changed else hub
 
     def follow(self, app):
         """A node being added shows as added once it is in the settings."""
         names = app.nodes.names()
+        if self.hub(app) is None:
+            return names
         for node_id in sorted(self.pending & set(names)):
             self.pending.discard(node_id)
             self.added.append(node_id)
         return names
 
     def rows(self, app, names=None):
+        if self.hub(app) is None:
+            return []
         names = app.nodes.names() if names is None else names
         return [("join", join) for join in app.nodes.joining() if join["id"] not in self.added] + \
             [("added", {"id": node_id, "name": names[node_id]}) for node_id in self.added if node_id in names]
@@ -634,18 +701,20 @@ class Pairing(Screen, ListMixin):
         rows = self.rows(app)
         if rows and rows[min(self.index, len(rows) - 1)][0] == "join":
             return [("OK", "Add"), ("F/X", "Move"), ("Esc", "Done")]
-        hub = app.nodes.hub()
+        hub = self.hub(app)
         if hub is not None and hub["ready"] and not hub["pairing"]:
             return [("OK", "Pair again"), ("Esc", "Done")]
         return [("Esc", "Done")]
 
     def render(self, c, app):
         names = self.follow(app)
-        hub = app.nodes.hub()
+        hub = self.hub(app)
         left = hub["pairing"] if hub is not None and hub["ready"] else 0
         y0 = TOP - 2
         c.rect((4, y0, W - 4, y0 + 40), fill=SURFACE, radius=5)
-        if hub is None or not hub["connected"]:
+        if self.hub_changed:
+            first, second, color = "Hub selection changed.", "Go back and open pairing again.", AMBER
+        elif hub is None or not hub["connected"]:
             first, second, color = "The hub is unplugged.", "Plug it in to add wireless nodes.", AMBER
         elif not hub["ready"]:
             first, second, color = "Waiting for the hub to answer.", hub["error"] or "This takes a few seconds.", AMBER
@@ -687,34 +756,42 @@ class Pairing(Screen, ListMixin):
             return super().handle(key, app)
         if key.repeat:
             return True
-        hub = app.nodes.hub()
-        if rows and rows[self.index][0] == "join":
-            join = rows[self.index][1]
-            if join["adding"]:
+        with app.nodes.lock:
+            hub = self.hub(app)
+            if hub is None:
+                app.toast("Hub selection changed. Open pairing again.", AMBER)
                 return True
-            name = saved_name(join)
-            try:
-                sent = app.nodes.admit(join["id"], name)
-            except ValueError as exc:
-                app.toast(str(exc), AMBER)
-                return True
-            if sent:
-                self.pending.add(join["id"])
-            else:
-                app.toast("The hub is not ready yet", AMBER)
-        elif hub is not None and hub["ready"] and not hub["pairing"]:
-            app.nodes.pair(PAIR_SECONDS)
+            if rows and rows[self.index][0] == "join":
+                join = rows[self.index][1]
+                if join["adding"]:
+                    return True
+                name = saved_name(join)
+                try:
+                    sent = app.nodes.admit(join["id"], name)
+                except ValueError as exc:
+                    app.toast(str(exc), AMBER)
+                    return True
+                if sent:
+                    self.pending.add(join["id"])
+                else:
+                    app.toast("The hub is not ready yet", AMBER)
+            elif hub["ready"] and not hub["pairing"]:
+                app.nodes.pair(PAIR_SECONDS)
         return True
 
     def closed(self, app):
-        app.nodes.pair(0)
+        with app.nodes.lock:
+            if self.hub(app) is not None:
+                app.nodes.pair(0)
 
     def square(self, ui, c, app):
         """On a square HAT: what to do now with the time left, then the nodes that asked and the ones added."""
         names = self.follow(app)
-        hub = app.nodes.hub()
+        hub = self.hub(app)
         left = hub["pairing"] if hub is not None and hub["ready"] else 0
-        if hub is None or not hub["connected"]:
+        if self.hub_changed:
+            first, color = "Hub selection changed. Go back and open pairing again.", AMBER
+        elif hub is None or not hub["connected"]:
             first, color = "The hub is unplugged. Plug it in to add wireless nodes.", AMBER
         elif not hub["ready"]:
             first, color = "Waiting for the hub to answer.", AMBER

@@ -45,7 +45,7 @@ def last_check_word(app):
         return "Scanning", GREEN
     checked = getattr(app, "_scout_gpio_last_check", None)
     if checked is not None and checked.status is not None:
-        return "Last verified", GREEN
+        return "Last verified", MUTED
     if checked is not None and checked.error:
         return "Check again", AMBER
     return "Check", GOLD
@@ -285,13 +285,13 @@ class ScoutGPIO(Screen):
         if not supported(app):
             return empty_state(c, "chip", "Scout check unavailable", "CardputerZero only")
         self._restore(app)
-        c.text((10, TOP + 2), "Scout Cap · ESP32-C5 · Factory GPIO", font("bold", 12), TEXT)
+        c.text((10, TOP + 2), "Scout Cap · ESP32-C5 · Top connector", font("bold", 12), TEXT)
         if self.worker:
             link, color = "Checking…", GOLD
         elif self.error:
             link, color = "Not verified", AMBER
         elif self.status is not None:
-            link, color = "Verified at last check", GREEN
+            link, color = "Verified at last check", MUTED
         else:
             link, color = "Not checked", MUTED
         gps, gps_color = gps_status(app)
@@ -319,4 +319,4 @@ class ScoutGPIO(Screen):
             detail = "Press OK to check the seated Scout."
         for index, line in enumerate(c.wrap(detail, W - 20, font("ui", 10))[:2]):
             c.text((10, TOP + 92 + index * 12), line, font("ui", 9), AMBER if self.error or reason else MUTED)
-        c.text((10, TOP + 117), "Factory firmware has no cluster bridge.", font("ui", 9), GOLD)
+        c.text((10, TOP + 117), "Factory firmware: hub unavailable.", font("ui", 9), GOLD)

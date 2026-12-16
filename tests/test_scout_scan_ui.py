@@ -56,7 +56,7 @@ def test_my_nodes_band_picker_saves_preference_without_claiming_scans(tmp_path, 
     assert app.cfg["scout_scan_band"] == "2.4"
     text = screen_text(app, drawn)
     assert "2.4 GHz" in text and "Unavailable" in text
-    assert "Factory firmware has no cluster bridge" in text
+    assert "Factory firmware: hub unavailable" in text
     assert not rig.bus.ports
 
 
@@ -72,6 +72,14 @@ def test_hardware_names_scout_but_identity_does_not_imply_scanning(tmp_path, mon
     assert "5 GHz selected" in card["detail"]
     assert any(card["tag"] == "GPS" for card in cards)
     assert not rig.bus.ports
+
+
+def test_cached_identity_does_not_use_live_scanning_color(tmp_path):
+    app, _ = app_with_nodes(tmp_path)
+    app._scout_gpio_last_check = ui.LastCheck(verified(), "", time.monotonic())
+    assert ui.last_check_word(app) == ("Last verified", ui.MUTED)
+    app.scout = SimpleNamespace(status=lambda: {"scanning": True})
+    assert ui.last_check_word(app) == ("Scanning", ui.GREEN)
 
 
 def test_actual_source_status_and_counters_are_visible(tmp_path, monkeypatch):
