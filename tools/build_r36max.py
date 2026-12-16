@@ -14,6 +14,9 @@ BUNDLE = Path("quartermaster-r36max")
 def files(folder):
     for path in sorted(folder.rglob("*")):
         relative = path.relative_to(folder)
+        # Scout Cap firmware is specific to the CardputerZero; ordinary USB node images remain available.
+        if relative.parts[:3] == ("assets", "node", "scout"):
+            continue
         if (path.is_file() and path.suffix != ".pyc" and "__pycache__" not in relative.parts
                 and not any(part.startswith(".") for part in relative.parts)):
             yield path, relative

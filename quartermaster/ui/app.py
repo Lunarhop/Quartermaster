@@ -1,6 +1,7 @@
 """Navigation, the status bar and key hints, and the main loop."""
 
 from collections import deque
+import json
 import os
 from pathlib import Path
 import threading
@@ -17,7 +18,7 @@ from quartermaster.modes.foxhunt import FoxHunt
 from quartermaster.modes.recon_engine import AlertSound, Recon
 from quartermaster.nodes import flasher
 from quartermaster.nodes.biscuit import BiscuitLink
-from quartermaster.nodes.esp32 import NodeManager
+from quartermaster.nodes.esp32 import NodeManager, SCOUT_PLATFORM
 from quartermaster.nodes.jcmk import JcmkLink
 from quartermaster.online import accounts, updates_check, uploads
 from quartermaster.online.setup_server import SetupServer
@@ -162,8 +163,10 @@ class FlashJob:
 
     state is "starting", "writing", "done" or "failed", with error in words when it failed."""
 
-    def __init__(self, nodes, target, mode, flasher_class=flasher.Flasher, manifest=flasher.MANIFEST):
+    def __init__(self, nodes, target, mode, flasher_class=flasher.Flasher, manifest=flasher.MANIFEST, *,
+                 cardputer=False):
         self.nodes, self.target, self.mode = nodes, target, mode
+        self.cardputer = cardputer is True
         self.flasher_class, self.manifest = flasher_class, manifest
         if target.get("profile") == "scout" and manifest == flasher.MANIFEST:
             self.manifest = flasher.SCOUT_MANIFEST
@@ -198,7 +201,8 @@ class FlashJob:
 
     def node_on(self, path):
         real = os.path.realpath(path)
-        return next((node["id"] for node in self.nodes.known() + self.nodes.found()
+        detected = getattr(self.nodes, "detected", self.nodes.found)
+        return next((node["id"] for node in self.nodes.known() + detected()
                      if node["connected"] and os.path.realpath(node["port"]) == real), None)
 
     def hold(self, path):
@@ -234,6 +238,19 @@ class FlashJob:
     def run(self):
         error, held, path = "", False, None
         try:
+            if not self.cardputer and (self.target.get("profile") == "scout" or
+                                       self.manifest == flasher.SCOUT_MANIFEST):
+                raise flasher.FlashError(SCOUT_PLATFORM)
+            if not self.cardputer:
+                # A copied manifest must not bypass the host boundary by changing its path.
+                try:
+                    index = json.loads(Path(self.manifest).read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    raise flasher.FlashError(flasher.DAMAGED)
+                if not isinstance(index, dict):
+                    raise flasher.FlashError(flasher.DAMAGED)
+                if index.get("profile") == "scout":
+                    raise flasher.FlashError(SCOUT_PLATFORM)
             node_id = self.target["node"]
             if node_id is None:
                 node_id = self.hold(self.target["path"])
@@ -242,6 +259,8 @@ class FlashJob:
             if node_id is not None:
                 node = self.nodes.node(node_id)
                 if node is not None and node.get("board") == "scout-c5":
+                    if not self.cardputer:
+                        raise flasher.FlashError(SCOUT_PLATFORM)
                     # Discovery can finish after the port was listed as an unknown ESP32.
                     # Keep the known Scout's USB-only image even if the stale target was generic.
                     flasher.verify_selection(flasher.chip_named("esp32c5"),
@@ -301,6 +320,7 @@ class App:
         set_theme(cfg.get("theme"))
         self.square = None
         profile = getattr(display, "profile", "cardputer")
+        self.cardputer = getattr(display, "profile", None) == "cardputer"
         self.waveshare = profile in ("st7735-128", "st7789-240")
         self.diy_hat = diy_hat if self.waveshare else None
         if profile in ("st7735-128", "st7789-240", "r36max"):
@@ -314,7 +334,9 @@ class App:
         self.top_board = top_board if top_board is not None else TopBoard(
             cfg.get("top_board", "standard"), module=cfg.get("top_module", "none"), cardputer=profile == "cardputer")
         self.nodes = nodes if nodes is not None else NodeManager(
-            cfg, rails=getattr(gps, "rails", None), top_reserved=self.top_board.active)
+            cfg, rails=getattr(gps, "rails", None), top_reserved=self.top_board.active, allow_scout=self.cardputer)
+        if hasattr(self.nodes, "scout_platform"):
+            self.nodes.scout_platform(self.cardputer)
         if self.top_board.active:
             self.nodes.use_adapter(self.top_board)
             self.gps.allow_uart = self.top_board.gps_enabled
@@ -886,13 +908,16 @@ class App:
         node = self.nodes.node(target["node"]) if target["node"] else None
         if node is not None and node.get("board") == "scout-c5":
             target = dict(target, profile="scout", expected_chip="esp32c5")
+        if target.get("profile") == "scout" and not self.cardputer:
+            return self.toast(SCOUT_PLATFORM, AMBER, 5)
         if target["node"] is None and not target.get("firmware_selected"):
             options = [("auto", "Auto-detect ESP32", "Standard node firmware"),
                        ("esp32c5", "ESP32-C5", "2.4 and 5 GHz capable"),
                        ("esp32c3", "ESP32-C3", "2.4 GHz"),
                        ("esp32c6", "ESP32-C6", "2.4 GHz"),
-                       ("esp32s3", "ESP32-S3", "2.4 GHz"),
-                       ("scout", "Scout Cap / Pro C5", "Native USB profile; experimental")]
+                       ("esp32s3", "ESP32-S3", "2.4 GHz")]
+            if self.cardputer:
+                options.append(("scout", "Scout Cap / Pro C5", "Native USB profile; experimental"))
             initial = target.get("expected_chip", "auto")
             if target.get("profile") == "scout":
                 options, initial = options[-1:], "scout"
@@ -918,7 +943,7 @@ class App:
                 self.flash(selected, mode)
 
         def chosen(mode):
-            if mode == "first" and target.get("profile") != "scout" and target.get("native") and \
+            if self.cardputer and mode == "first" and target.get("profile") != "scout" and target.get("native") and \
                     target.get("expected_chip") == "esp32c5":
                 def profile(choice):
                     selected = dict(target, profile=choice, expected_chip="esp32c5", firmware_selected=True)
@@ -953,7 +978,7 @@ class App:
         if self.flashing():
             return self.toast("Another board is being flashed", AMBER)
         before = [node["id"] for node in self.nodes.found()]
-        self.flash_job = FlashJob(self.nodes, target, mode, self.flasher_class)
+        self.flash_job = FlashJob(self.nodes, target, mode, self.flasher_class, cardputer=self.cardputer)
         self.flash_job.start()
         self.push(screens.Flashing(self.flash_job, before))
 

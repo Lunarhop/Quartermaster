@@ -129,7 +129,7 @@ def test_chip_and_profile_selection_is_checked_before_any_install(tmp_path, sele
     fake = FakeFlasher(log)
     fake.chip = flasher.chip_named(actual)
     target = dict(node=None, path=str(tmp_path / "ttyACM0"), native=native, expected_chip=selected, profile=profile)
-    job = FlashJob(rig.manager, target, "first", fake)
+    job = FlashJob(rig.manager, target, "first", fake, cardputer=True)
     job.run()
     assert (("install", "first") in log) is accepted
     assert job.state == ("done" if accepted else "failed")
@@ -279,7 +279,7 @@ def test_scout_reenumeration_ignores_new_nodes_with_another_profile(board):
 def test_boot_help_uses_the_selected_board_profile_without_guessed_scout_pins(tmp_path, drawn, profile):
     rig = Rig(tmp_path, {})
     target = dict(node=None, path=str(tmp_path / "ttyACM0"), native=True, profile=profile, title="USB board")
-    job = FlashJob(rig.manager, target, "first", FakeFlasher([], error=flasher.NO_ANSWER))
+    job = FlashJob(rig.manager, target, "first", FakeFlasher([], error=flasher.NO_ANSWER), cardputer=True)
     job.run()
     screen = ui.Flashing(job)
     screen.render(gfx.Canvas(), SimpleNamespace(nodes=rig.manager))
@@ -310,7 +310,7 @@ def test_late_scout_discovery_preserves_its_identity_and_usb_profile(tmp_path, s
     target = dict(node=selected_node, path=path, native=True, profile="standard", expected_chip="auto",
                   title="ESP32", configured=False)
     log = []
-    job = FlashJob(rig.manager, target, "update", FakeFlasher(log))
+    job = FlashJob(rig.manager, target, "update", FakeFlasher(log), cardputer=True)
     job.run()
     assert job.state == "done" and ("install", "update") in log
     assert job.manifest == flasher.SCOUT_MANIFEST
@@ -325,7 +325,7 @@ def test_late_scout_discovery_refuses_a_conflicting_explicit_chip_selection(tmp_
     path = rig.manager.node(ONE)["port"]
     target = dict(node=None, path=path, native=True, profile="standard", expected_chip="esp32c3")
     log = []
-    job = FlashJob(rig.manager, target, "first", FakeFlasher(log))
+    job = FlashJob(rig.manager, target, "first", FakeFlasher(log), cardputer=True)
     job.run()
     assert job.state == "failed" and "Selected ESP32-C3, but found ESP32-C5" in job.error
     assert log == [] and hardware.port_holder(path) == "node"
@@ -339,7 +339,7 @@ def test_known_scout_refuses_a_custom_standard_manifest_before_connecting(tmp_pa
     manifest.write_bytes(Path(flasher.MANIFEST).read_bytes())
     target = dict(node=ONE, path=path, native=True, profile="standard", expected_chip="auto")
     log = []
-    job = FlashJob(rig.manager, target, "first", FakeFlasher(log), manifest=str(manifest))
+    job = FlashJob(rig.manager, target, "first", FakeFlasher(log), manifest=str(manifest), cardputer=True)
     job.run()
     assert job.state == "failed" and job.error == flasher.SCOUT_PROFILE
     assert log == [] and hardware.port_holder(path) == "node"
@@ -353,7 +353,7 @@ def test_unknown_board_selected_as_scout_refuses_a_custom_standard_manifest_befo
     target = dict(node=None, path=str(tmp_path / "ttyACM0"), native=True,
                   profile="scout", expected_chip="esp32c5")
     log = []
-    job = FlashJob(rig.manager, target, "first", FakeFlasher(log), manifest=str(manifest))
+    job = FlashJob(rig.manager, target, "first", FakeFlasher(log), manifest=str(manifest), cardputer=True)
     job.run()
     assert job.state == "failed" and job.error == flasher.SCOUT_PROFILE
     assert log == [] and hardware.port_holder(target["path"]) is None

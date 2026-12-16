@@ -36,7 +36,7 @@ def no_port_left_held():
 class Rig:
     """USB serial ports with devices behind them, and a NodeManager without threads looking at them."""
 
-    def __init__(self, tmp_path, ports, cfg=None, on_change=None, bridge_wait=0):
+    def __init__(self, tmp_path, ports, cfg=None, on_change=None, bridge_wait=0, allow_scout=True):
         self.clock = Clock()
         self.bus = FakeBus(self.clock)
         self.sys_tty, self.dev, self.by_id = usb_serial(tmp_path, {name: port[:2] for name, port in ports.items()})
@@ -48,7 +48,7 @@ class Rig:
                     device.last_host = device.last_status = device.last_hello = self.clock()
                 self.devices[name] = self.bus.add(self.dev / name, device)
         self.manager = NodeManager(cfg or {}, self.bus.factory, self.sys_tty, self.dev, self.by_id, clock=self.clock,
-                                   threads=False, on_change=on_change, bridge_wait=bridge_wait)
+                                   threads=False, on_change=on_change, bridge_wait=bridge_wait, allow_scout=allow_scout)
 
     def settle(self, seconds=1.0):
         end = self.clock() + seconds

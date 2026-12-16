@@ -23,6 +23,7 @@ from quartermaster.system.config import MAX_NODES, MAX_TOTAL, MAX_WIRELESS, NODE
 
 BAUD = 921600
 TOP_BAUD = 115200
+SCOUT_PLATFORM = "Scout Cap is supported only on CardputerZero"
 READ_SECONDS = 0.2
 PROBE_SECONDS = 1.5
 HELLO_SECONDS = 10.0
@@ -495,8 +496,9 @@ class NodeManager:
 
     def __init__(self, cfg=None, serial_factory=None, sys_tty=hardware.SYS_TTY, dev=Path("/dev"),
                  by_id=hardware.BY_ID, clock=time.monotonic, threads=True, on_change=None, bridge_wait=BRIDGE_SECONDS,
-                 rails=None, top_port=hardware.top_port, top_reserved=False):
+                 rails=None, top_port=hardware.top_port, top_reserved=False, allow_scout=False):
         cfg = cfg or {}
+        self.allow_scout = allow_scout is True
         self.rails, self.top_port = rails, top_port
         self.top_reserved = top_reserved
         self.top_baud, self.top_power, self.top_protocol = TOP_BAUD, True, False
@@ -543,6 +545,18 @@ class NodeManager:
         self._stop = threading.Event()
         self._wake = threading.Event()
         self._thread = None
+
+    def scout_platform(self, enabled):
+        """The host supplies this once before discovery; configuration files cannot enable another platform."""
+        with self.lock:
+            self.allow_scout = enabled is True
+            self._key = None
+            self._replan()
+
+    def supported(self, node_id):
+        link = self._link(node_id)
+        hello = link.hello if link is not None and link.hello else (self.last.get(node_id) or {}).get("hello")
+        return self.allow_scout or not hello or hello.get("board") != "scout-c5"
 
     def use_adapter(self, board):
         """Set once, before starting discovery. The adapter owns power; the legacy Stamp setting is retained."""
@@ -747,7 +761,7 @@ class NodeManager:
             self.given.pop(link.node_id, None)
             self.started.discard(link.node_id)
             entry = self._entry(link.node_id)
-            if entry is not None and entry.get("led"):
+            if entry is not None and entry.get("led") and self.supported(link.node_id):
                 link.send("LED", *entry["led"].split(","))
             self._replan()
         if self.threads:
@@ -796,14 +810,16 @@ class NodeManager:
         """The nodes in use: in the settings, plugged in or heard through the hub, and speaking this protocol. The
         hub is not one: it scans nothing."""
         usb = [node_id for node_id, link in self.links.items() if self._entry(node_id) is not None
-               and not self._entry(node_id).get("hub") and link.hello and link.hello["protocol"] == PROTOCOL]
+               and not self._entry(node_id).get("hub") and link.hello and link.hello["protocol"] == PROTOCOL
+               and self.supported(node_id)]
         return sorted(usb + self._air_members(self.clock()))
 
     def _air_members(self, now):
         if self.hub_link is None or not self.hub_ok:
             return []
         return [node_id for node_id, air in self.air.items() if node_id not in self.links and air.up(now)
-                and air.hello and air.hello["protocol"] == PROTOCOL and (self._entry(node_id) or {}).get("wireless")]
+                and air.hello and air.hello["protocol"] == PROTOCOL and (self._entry(node_id) or {}).get("wireless")
+                and self.supported(node_id)]
 
     def _hub_id(self):
         return next((entry["id"] for entry in self.configured if entry.get("hub")), None)
@@ -813,7 +829,7 @@ class NodeManager:
         lock."""
         node_id = self._hub_id()
         hub = self.links.get(node_id) if node_id is not None else None
-        if hub is not None and not (hub.hello and hub.hello["protocol"] == PROTOCOL):
+        if hub is not None and not (hub.hello and hub.hello["protocol"] == PROTOCOL and self.supported(node_id)):
             hub = None
         if hub is self.hub_link:
             return
@@ -1223,6 +1239,8 @@ class NodeManager:
         return entry["name"] if entry is not None and entry["name"] else node_id[-4:].upper()
 
     def _error(self, node_id):
+        if not self.supported(node_id):
+            return SCOUT_PLATFORM
         link, entry = self.links.get(node_id), self._entry(node_id)
         if link is None and node_id in self.lent.values():
             return UPDATING
@@ -1302,6 +1320,10 @@ class NodeManager:
 
     def found(self):
         """Nodes plugged in that are not in the settings yet."""
+        return [node for node in self.detected() if self.supported(node["id"])]
+
+    def detected(self):
+        """Include unsupported identities so flashing cannot mistake them for blank generic boards."""
         with self.lock:
             ids = sorted(node_id for node_id in self.links if self._entry(node_id) is None)
         return [self.node(node_id) for node_id in ids]
@@ -1352,6 +1374,8 @@ class NodeManager:
 
     def add(self, node_id, name=""):
         """Put a node in the settings. Raises ValueError with words for the screen when there is no room."""
+        if not self.supported(node_id):
+            raise ValueError(SCOUT_PLATFORM)
         entry = node_entries([{"id": str(node_id), "name": name}])
         if not entry:
             raise ValueError(NOT_A_NODE)
@@ -1390,6 +1414,8 @@ class NodeManager:
         kept in the settings. Raises ValueError with words for the screen when the node cannot be a hub."""
         key = entries = None
         with self.lock:
+            if on and not self.supported(node_id):
+                raise ValueError(SCOUT_PLATFORM)
             entry = self._entry(node_id)
             if entry is None or bool(entry.get("hub")) == bool(on):
                 return

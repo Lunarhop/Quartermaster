@@ -106,6 +106,8 @@ class Gps:
 
 
 class Display:
+    profile = "cardputer"
+
     def __init__(self):
         self.frames = 0
         self.last = None

@@ -8,7 +8,7 @@ import time
 
 from quartermaster.nodes import flasher
 from quartermaster.nodes.esp32 import (CHIP_NAMES, NEWER, NO_HUB, NOT_ON_HUB, NOT_PLUGGED, OLDER, PAIR_SECONDS,
-                                       UNPLUGGED, chip_of)
+                                       SCOUT_PLATFORM, UNPLUGGED, chip_of)
 from quartermaster.online import updates_check
 from quartermaster.system import config, hardware
 from quartermaster.ui import icons
@@ -106,6 +106,8 @@ def old_firmware(node):
     """True when the firmware that came with Quartermaster is newer than the node's."""
     if foreign(node):
         return False
+    if node.get("error") == SCOUT_PLATFORM:
+        return False
     newer = scout_firmware_newer if node.get("board") == "scout-c5" else updates_check.newer
     return node["error"] == OLDER or newer(node_firmware(node), node["firmware"] or "")
 
@@ -139,6 +141,8 @@ def node_firmware(node):
 
 def node_word(node):
     """The word the lists show for a node, and its color."""
+    if node.get("error") == SCOUT_PLATFORM:
+        return "Unavailable", AMBER
     if node["updating"]:
         return "Updating", GOLD
     if not node["connected"] and node.get("wireless"):
@@ -339,6 +343,8 @@ class NodeDetail(Screen, ListMixin):
 
     @staticmethod
     def actions(node):
+        if node.get("error") == SCOUT_PLATFORM:
+            return [("forget" if node["wireless"] else "remove", "Remove", "")]
         air = node["wireless"] and not node["port"]
         actions = [("name", "Name", node["name"])]
         if not node["hub"] and not foreign(node):
@@ -698,10 +704,13 @@ def flash_targets(app):
     """What can be flashed: the nodes plugged in, then the ports of ESP32-C5 boards that run no node firmware."""
     ports = {port["real"]: port for port in app.hw.serial_ports}
     targets = []
-    for node in app.nodes.known() + app.nodes.found():
+    detected = getattr(app.nodes, "detected", app.nodes.found)
+    for node in app.nodes.known() + detected():
         if not node["connected"] or not node["port"] or node.get("top_port"):
             continue
         port = ports.pop(os.path.realpath(node["port"]), None)
+        if node.get("board") == "scout-c5" and getattr(app, "cardputer", False) is not True:
+            continue
         targets.append({"node": node["id"], "path": node["port"],
                         "native": port["native"] if port else node.get("board") != "scout-c5",
                         "title": node["name"] if node["configured"] else default_name(node),
@@ -802,7 +811,7 @@ class Flashing(Screen):
     title = "FLASHING"
     refresh = 0.25
     PERMANENT = (flasher.NOT_C5, flasher.TOO_BIG, flasher.DAMAGED, flasher.NO_SERIAL, flasher.DRAGON,
-                 flasher.GPS_PORT, flasher.SCOUT_USB, flasher.SCOUT_PROFILE)
+                 flasher.GPS_PORT, flasher.SCOUT_USB, flasher.SCOUT_PROFILE, SCOUT_PLATFORM)
     PERMANENT_LIKE = tuple(re.compile(re.escape(words).replace("%s", ".+").replace("%d", "[0-9]+"))
                            for words in (flasher.LOCKED, flasher.EARLY, flasher.NEWER, flasher.SMALL, flasher.NO_BUILD,
                                          flasher.CHIP_MISMATCH, flasher.SECURE_BOOT, flasher.ENCRYPTED))

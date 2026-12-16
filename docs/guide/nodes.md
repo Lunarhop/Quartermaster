@@ -137,6 +137,9 @@ The Hardware screen has a card for each node with the channels it scans.
 
 ### Scout Cap / Scout Pro
 
+Scout support is exclusive to the **CardputerZero image**. Waveshare DIY, R36Max and other hosts keep the standard
+ESP32 node options and do not offer the Scout profile. A known Scout cannot fall back to a standard image there.
+
 The experimental [Scout guide](../Scout-Cap.md) covers its separate native-USB firmware and the physical checks
 still needed for GPS coexistence and wireless peers. Select **Scout Cap / Pro C5** for a blank Scout; its chip
 identity alone cannot distinguish it from other C5 boards. Known Scouts keep the Scout image for updates.
@@ -146,9 +149,11 @@ The Scout can be a USB scanner or the one hub for wireless nodes. A hub relays r
 itself. Its GPIO light and Identify controls are hidden. Leave the working GPS configuration unchanged; do not
 select **Stamp C5 node** for the Scout's top connector. The implemented C5 data and flashing path uses its USB socket.
 
-For first flashing, detach the Scout from a powered-off CardputerZero and use USB only. If writing verifies but
-the Scout does not return, unplug its USB for five seconds and reconnect. Do not apply another board's GPIO
-shorting instructions to this unreleased board. The guide separates checked behavior from unverified wiring.
+For any USB flashing or USB node operation, detach the Scout from a powered-off CardputerZero and use USB only.
+The manufacturer prohibits simultaneous USB and top-connector power. If writing verifies but the Scout does not
+return, unplug its USB for five seconds and reconnect while still detached. Top-connector C5 communication and
+updates are not implemented in RC3; the [Scout guide](../Scout-Cap.md#top-connector-transport-status) explains the
+separate C5 and GPS contacts. Do not select the Stamp-C5 UART setting or short another board's boot pins.
 
 ## A Stamp-C5 on the top port
 
@@ -205,6 +210,9 @@ The hub also takes nodes of JustCallMeKoko's [ESP32 Dual Band Wardriver](https:/
 | Could not start as a hub. Plug it in again. | Replug it. |
 
 ## On a DIY Raspberry Pi
+
+The experimental Scout profile is CardputerZero-only and is excluded from DIY images. The standard node images,
+USB scanning and wireless hub support described below remain available.
 
 Nodes work the same way on a Pi. Choose **Node**, the last item of the menu. Every node screen has its own layout on both HATs: the Node menu, **My nodes** with the state of each node, a node's screen, **Flash a node**, flashing with its progress bar, and adding a wireless node. Every step uses the joystick and **OK**, and **K2** goes back. When flashing ends and the board is back as a node, **OK** adds it and **K2** leaves it for later. To type a node's name, hold **K3** for the keyboard on the screen. See [Typing in a text box on a Pi](wardrive.md#typing-in-a-text-box-on-a-pi). **K3** also offers **Pan details**, which shows the wider CardputerZero layout of the same screen.
 
