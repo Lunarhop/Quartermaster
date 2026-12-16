@@ -48,7 +48,7 @@ See [Deep scan and the radio helper](deep-scan.md) for the full story.
 
 If the radio helper is not ready, the help line says "Helper:" and what to do.
 
-The clearer USB monitor mode label and **Settings > Diagnostics** are unreleased additions. See
+Quartermaster 1.5.6 includes the clearer USB monitor mode label and **Settings > Diagnostics**. See
 [Drive performance and diagnostics](performance.md) for step-by-step controls, the saved report and its limits.
 
 ## Nodes

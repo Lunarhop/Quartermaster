@@ -12,10 +12,10 @@ Quartermaster can send your logs to three sites by itself: **WiGLE**, **WDGWars*
 
 ## Find aircraft and mesh uploads
 
-The **1.5.6~rc2 test build** adds direct links to saved radio logs. Stable 1.5.5 and the published DIY images keep their existing menus.
+Quartermaster **1.5.6** adds direct links to saved radio logs on CardputerZero and the Waveshare DIY profiles.
 
 1. Record a normal wardrive or a LoRa-only wardrive. Wait for a usable GPS fix and decoded aircraft or mesh nodes, then choose **Stop + save**.
-2. Open **Logs** and press **Tab** to cycle **All**, **Wi-Fi / BT**, **Aircraft** and **Mesh**. On a Waveshare development build, choose **Type** from the K3 actions menu.
+2. Open **Logs** and press **Tab** to cycle **All**, **Wi-Fi / BT**, **Aircraft** and **Mesh**. On Waveshare DIY, choose **Type** from the K3 actions menu.
 3. From the aircraft list or **Local Captures**, **U** opens the saved **Aircraft logs**. Local Captures holds separate track/frame files; opening uploads does not convert or send those raw captures.
 4. In **Radio > LoRa**, choose **Saved mesh logs**. **U** also opens them from the live nodes, chat or packet screen.
 5. Open a saved log to read its result for each service. **U** requests an upload. Aircraft and mesh require a WDGWars or Wardrift key; a WiGLE key does not enable those destinations.

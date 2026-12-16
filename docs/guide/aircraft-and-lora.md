@@ -41,10 +41,10 @@ What the Hardware screen says about the stick:
 
 ## HackRF and PortaPack HRF mode (experimental)
 
-The **1.5.6~rc2 test build** adds an optional HackRF aircraft source. It receives 1090 MHz ADS-B through the
+Quartermaster **1.5.6** adds an optional experimental HackRF aircraft source. It receives 1090 MHz ADS-B through the
 existing aircraft decoder, wardrive log and viewer. The default **Aircraft source > Default (RTL / system)**
-keeps the existing RTL-SDR and system-feed behavior. The published stable package and DIY images do not gain
-this feature until they are updated separately.
+keeps the existing RTL-SDR and system-feed behavior. Physical reception and simultaneous scanning performance
+still require acceptance on each host.
 
 1. Connect the HackRF to a Linux host. On a PortaPack, enter **HRF / HackRF USB mode**; the standalone ADS-B
    application on the PortaPack does not expose the host receiver. HackRF Pro and H4M Pro must present a
@@ -125,7 +125,7 @@ Good to know:
 - The files are written under hidden names and put on disk every few seconds. After a crash or a power cut, the capture is finished the next time the viewer opens.
 - A capture ends by itself at 128 MB, or when storage is almost full.
 - Captures are never uploaded.
-- In the 1.5.6~rc2 test build, **U > Upload logs** from the aircraft list or **Local Captures** opens saved wardrive AIR logs. It does not upload the track/frame capture. See [Find aircraft and mesh uploads](uploads.md#find-aircraft-and-mesh-uploads).
+- In Quartermaster 1.5.6, **U > Upload logs** from the aircraft list or **Local Captures** opens saved wardrive AIR logs. It does not upload the track/frame capture. See [Find aircraft and mesh uploads](uploads.md#find-aircraft-and-mesh-uploads).
 - When a readsb or dump1090 of your own holds the stick, the viewer shows its aircraft. There are no raw frames then, so a capture has only the track file.
 
 ### The viewer and a wardrive

@@ -98,7 +98,7 @@ images and must not be used for Scout. Power everything off and detach Scout fro
 connecting its USB cable; keep it detached throughout USB flashing and use.
 <a href="https://github.com/valleytechsolutions/Quartermaster/blob/main/docs/Scout-Cap.md">Scout instructions</a>.</p>
 <p><strong>Updating an existing C5 or C6 to Node 1.3.1:</strong> install the accompanying Quartermaster
-<strong>1.5.6~rc4 test candidate</strong> first. Its identity repair is not in the older stable app. After a browser
+<strong>1.5.6 application</strong> first. Older stable app versions lack its identity repair. After a browser
 update, open <strong>Node &gt; My nodes</strong>. If it shows <strong>Identity changed</strong>, select the node and
 review <strong>Use saved node settings?</strong> to keep its existing settings. Confirm only after checking that
 it is the same physical board. C3 and S3 IDs stay the same.

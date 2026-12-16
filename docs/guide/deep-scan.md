@@ -8,7 +8,7 @@ Normally each Wi-Fi adapter **scans**: it asks the air, channel by channel, whic
 
 Deep scan is **off** until you turn it on in **Settings > Deep scan**. It runs during a wardrive and during Recon.
 
-In the unreleased development branch, the switch is labeled **USB monitor mode** inside this section. Select
+In Quartermaster 1.5.6, the switch is labeled **USB monitor mode** inside this section. Select
 **Off** to use ordinary scans on USB radios, or **On** to enable eligible listeners. **All adapters listen > Off**
 only limits the number of listeners; it does not disable monitor mode. See [the controls and measurements](performance.md).
 
@@ -69,7 +69,7 @@ At the start of a drive, at most 3 adapters listen. Once Quartermaster has measu
 Quartermaster 1.5.5 extends **All USB** under **All adapters listen** to all enabled channels. This optional mode remains experimental pending physical field acceptance.
 Stop the drive or Recon before changing these settings.
 
-1. Set **USB monitor mode** to **On** in the Deep scan section. Published 1.5.5 packages label this switch **Deep scan**.
+1. Set **USB monitor mode** to **On** in the Deep scan section. Version 1.5.5 packages label this switch **Deep scan**.
 2. Set **All adapters listen** to **All USB**.
 3. Leave **Monitor adapter** on **Auto** and **Listen pattern** on **Balanced**.
 4. Start a wardrive or Recon. Check **Hardware** for **MON** on the USB radios.
@@ -104,7 +104,7 @@ Keep that setting for a baseline drive and compare similar routes before adoptin
 the earlier combination of ordinary scanning and spare monitor adapters.
 
 Existing saved choices remain unchanged. **Auto** retains the previous combination of ordinary scans and spare
-monitor adapters. **Off** retains the previous single-monitor behavior. All USB is included in the 1.5.5
+monitor adapters. **Off** retains the previous single-monitor behavior. All USB is included in the 1.5.6
 CardputerZero and DIY downloads, with the physical field-test limits described above.
 
 ### When the processor gets busy

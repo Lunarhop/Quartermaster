@@ -47,7 +47,7 @@ Version 1.5.4 added **Settings > WAVESHARE DIY > Display rotation** with 0, 90, 
 270 degrees. The GPIO joystick follows the picture; USB keyboard arrows keep their normal
 meaning. This applies only to the two Waveshare displays, not CardputerZero or R36MAX.
 
-The same development builds offer an optional **HG HAT (Zero 2 W)** expansion profile with
+Quartermaster 1.5.6 also offers an optional **HG HAT (Zero 2 W)** expansion profile with
 battery and board status. Its USB GPS and radio use the existing discovery. See the
 [HG setup and acceptance guide](hg-hat.md) for I2C, RTC, power and USB-mode requirements.
 The optional HG board profile is experimental; physical hardware acceptance is pending.
@@ -325,7 +325,7 @@ These pictures show the main DIY screens on both HATs. The 1.44inch HAT is on th
 | --- | --- |
 | <img src="screens/diy/128/recon.png" width="256" alt="Recon on the 1.44inch HAT in the CardputerZero layout: four flagged devices, a Flock camera, an Axon body camera, a Ring camera and an AirTag"> | <img src="screens/diy/240/recon.png" width="240" alt="Recon on the 1.3inch HAT in the CardputerZero layout: four flagged devices, a Flock camera, an Axon body camera, a Ring camera and an AirTag"> |
 
-**About.** Published DIY packages remain at 1.5.6; these development screenshots do not represent a new image release. This branch shows the development version, 1.5.6, and **Raspberry Pi DIY**, which tells you that this is the DIY version. On a CardputerZero, this screen says "for the CardputerZero" instead. **K3** offers **Tips**, with a few tips on the controls, wardrives, uploads, Stats and Recon. About is the last setting: open **Settings**, move the joystick up once to go round to it, and press **OK**.
+**About.** This screen shows version 1.5.6 and **Raspberry Pi DIY**, which tells you that this is the DIY version. On a CardputerZero, this screen says "for the CardputerZero" instead. The screenshots below are rendered examples; physical acceptance of the 1.5.6 DIY images remains open. **K3** offers **Tips**, with a few tips on the controls, wardrives, uploads, Stats and Recon. About is the last setting: open **Settings**, move the joystick up once to go round to it, and press **OK**.
 
 | Waveshare 1.44inch LCD HAT | Waveshare 1.3inch LCD HAT |
 | --- | --- |
@@ -418,7 +418,7 @@ The sites are asked only while Stats is open, and the Pi must be online. Without
 
 **Settings** shows one setting at a time. At the top is its section, such as **SCANNING**. Under it are the setting, its value and a line about what it does. Move the joystick up or down to go from setting to setting. Move it left or right to step through the values, or press **OK**. When a setting has more than two values, **OK** opens a list of them. During a wardrive, the settings for scanning, Deep scan, logging and the GPS cannot be changed, and the line says "Stop the wardrive to change this." During Recon, the Deep scan settings say "Stop Recon to change this."
 
-The unreleased development branch labels the Deep scan switch **USB monitor mode**, with explicit **Off** and
+Quartermaster 1.5.6 labels the Deep scan switch **USB monitor mode**, with explicit **Off** and
 **On** choices. Off keeps ordinary USB scans. It also adds drive performance reports and a diagnostics export; hold
 **K3** for their actions. See [Drive performance and diagnostics](guide/performance.md). These shared changes do not
 alter Waveshare rotation, HG board setup or CardputerZero's separate expansion-board settings.

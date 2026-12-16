@@ -2,9 +2,9 @@
 
 [Back to the guide](README.md)
 
-These are **unreleased development changes after 1.5.6~rc2**. They are not in the published RC2 package,
-stable stores or DIY images. They change save handling and the log-details screen; radio settings and
-recording formats keep their existing behavior.
+Quartermaster **1.5.6** includes these improvements to save handling and the log-details screen. Radio settings
+and recording formats keep their existing behavior. CardputerZero and Waveshare DIY have separate packages;
+the DIY images remain prereleases while physical acceptance continues.
 
 ## When a save fails
 

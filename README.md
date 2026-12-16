@@ -49,7 +49,7 @@ This page is for Quartermaster 1.5.6.
 
 Quartermaster runs on the M5Stack CardputerZero and on a Raspberry Pi with a Waveshare LCD HAT, a small screen with a joystick and three buttons. Find your device in the table below, or see the [experimental R36MAX port](#on-an-r36max-with-rocknix) for ROCKNIX.
 
-Each platform has its own package and release. [Quartermaster 1.5.6 for CardputerZero](https://github.com/valleytechsolutions/Quartermaster/releases/tag/v1.5.6) is the stable application release and keeps the **Latest** badge. The [1.5.6 Waveshare DIY release](https://github.com/valleytechsolutions/Quartermaster/releases/tag/pi-v1.5.6) is marked **Pre-release** while physical image acceptance continues. Scout Cap support is experimental and limited to CardputerZero. Its [hardware guide](docs/Scout-Cap.md) explains the available connection checks, USB node profile and GPIO setup limits.
+Each platform has its own package and release, so their version numbers can differ. [Quartermaster 1.5.6 for CardputerZero](https://github.com/valleytechsolutions/Quartermaster/releases/tag/v1.5.6) is the stable application release and keeps the **Latest** badge. The [1.5.6 Waveshare DIY release](https://github.com/valleytechsolutions/Quartermaster/releases/tag/pi-v1.5.6) is marked **Pre-release** while physical image acceptance continues. Scout Cap support is experimental and limited to CardputerZero. Its [hardware guide](docs/Scout-Cap.md) explains the available connection checks, USB node profile and GPIO setup limits.
 
 The **About** screen shows which version you have, and the [changelog](CHANGELOG.md) says what each version brought. About is the last line of **Settings**. In versions before 1.4.0 it is a tile on the menu.
 
@@ -187,7 +187,7 @@ Restart the Cardputer once after the first install, then open **Quartermaster** 
 
 **Settings > Check for updates** tells you when a newer version is out. It only asks the AppStore and GitHub, and never downloads anything.
 
-The AppStore and the installation command use stable CardputerZero builds. Check **About** for your installed version and refresh the store if an update has not appeared yet. GitHub's [1.5.6 release](https://github.com/valleytechsolutions/Quartermaster/releases/tag/v1.5.6) also provides the package and its checksum. Older releases may lack features such as **Power guard**, **Stop, don't save** or the aircraft viewer.
+The AppStore and the one command above use stable CardputerZero builds. If you have an older version than 1.5.6, check **About** and refresh the store if an update has not appeared yet. GitHub's [1.5.6 release](https://github.com/valleytechsolutions/Quartermaster/releases/tag/v1.5.6) also provides the package and its checksum. Older releases may lack features such as **Power guard**, **Stop, don't save** or the aircraft viewer.
 
 ### On a DIY Raspberry Pi
 
