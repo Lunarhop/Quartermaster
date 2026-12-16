@@ -109,7 +109,7 @@ Acceptance confirms the service's receipt, not that it has processed the data or
 own decoded positions; Quartermaster does not substitute the wardriver's GPS position for a plane's position. Check
 the aircraft log and the site's response when investigating missing credit.
 
-The rc2 test build also keeps unconfirmed mesh responses retryable and validates returned batch counts. Wardrift
+Quartermaster 1.5.6 also keeps unconfirmed mesh responses retryable and validates returned batch counts. Wardrift
 mesh details distinguish confirmed submitted nodes from the reported accepted count, which can be zero or
 unavailable. Batch progress and acceptance information survive retries. In Logs, **Tab > Aircraft** or **Tab > Mesh**
 finds the corresponding saved recordings; the aircraft and LoRa screens also link directly to these lists.
