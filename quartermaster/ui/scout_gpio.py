@@ -21,14 +21,35 @@ class LastCheck:
     checked_at: float
 
 
+def scout_nodes(app, managed=None):
+    """Known local identities only; a name or generic C5 chip never proves Scout."""
+    if not supported(app):
+        return []
+    managed = app.nodes.found() + app.nodes.known() if managed is None else managed
+    profile = getattr(app, "_scout_profile", None)
+    identity = getattr(profile, "expected_factory_id", None) if getattr(profile, "accepted", False) is True else None
+    return [node for node in managed if not node.get("wireless") and
+            (node.get("board") == "scout-c5" or identity is not None and node.get("id") == identity)]
+
+
 def slot_available(app, managed=None):
-    """Show a configured accessory slot, never infer a scanning node or physical identity."""
+    """Use the saved Scout row after identification; never merge saved identities."""
     if not supported(app):
         return False
-    managed = app.nodes.found() + app.nodes.known() if managed is None else managed
-    if any(node.get("board") == "scout-c5" and node.get("connected") and node.get("port")
-           for node in managed):
-        return False  # A verified managed Scout already has its own node row.
+    known = scout_nodes(app, managed)
+    profile = getattr(app, "_scout_profile", None)
+    expected = getattr(profile, "expected_factory_id", None) if getattr(profile, "accepted", False) is True else None
+    if expected is not None:
+        known = [node for node in known if node.get("id") == expected]
+    if known:
+        return False
+    return prepared(app)
+
+
+def prepared(app):
+    """Passive, cached host setup check; it never proves that a cap is seated."""
+    if not supported(app):
+        return False
     now = time.monotonic()
     cached = getattr(app, "_scout_gpio_presence", None)
     if cached is None or now - cached[0] >= 2.0 or now < cached[0]:
@@ -38,6 +59,23 @@ def slot_available(app, managed=None):
             present = False
         cached = app._scout_gpio_presence = (now, present)
     return cached[1]
+
+
+def saved_gpio_available(app, node):
+    """Keep the explicit top-connector action on an identified saved row."""
+    from quartermaster.nodes.esp32 import IDENTITY_REVIEW, IDENTITY_SAVE_FAILED, IDENTITY_SAVING
+    from quartermaster.ui.scout_link import available
+    if not scout_nodes(app, [node]) or not node.get("configured") or node.get("connected") or \
+            node.get("updating") or node.get("error") in (IDENTITY_REVIEW, IDENTITY_SAVE_FAILED, IDENTITY_SAVING):
+        return False
+    expected = getattr(getattr(app, "_scout_profile", None), "expected_factory_id", None)
+    return (not available(app) or expected is None or node.get("id") == expected) and prepared(app)
+
+
+def reconnect_available(app, node):
+    """Offer an explicit action only; disconnected status remains unchanged."""
+    from quartermaster.ui.scout_link import available
+    return available(app) and saved_gpio_available(app, node)
 
 
 def last_check_word(app):
@@ -126,7 +164,8 @@ def open_scout(app):
     """One entry point: focus the configured GPIO slot, or offer the USB status page."""
     if not supported(app):
         return
-    if slot_available(app):
+    managed = scout_nodes(app)
+    if managed or slot_available(app):
         from quartermaster.ui.screens.nodes import Nodes
         app.open_nodes()
         # A first-use country picker can sit above the Nodes page.
@@ -148,6 +187,10 @@ def blocked(app, own_worker=None):
         return "CardputerZero only"
     if any(worker is not own_worker for worker, _ in active_checks(app)):
         return "Finishing the previous Scout check"
+    from quartermaster.nodes.scout_managed import RECOVERY_MARK
+    from quartermaster.system import hardware
+    if hardware.port_mark(scout_gpio.PORT) == RECOVERY_MARK:
+        return "Scout link needs recovery before reconnecting."
     return app.flash_blocked() or ("Wait for flashing to finish" if app.flashing() else "")
 
 

@@ -221,8 +221,15 @@ class Nodes(Screen, ListMixin):
         self.clamp(len(self.rows(app)), self.VISIBLE)
 
     def choose_scout(self, app):
-        self.index = next((i for i, (kind, _) in enumerate(self.rows(app)) if kind == "scout-gpio"), self.index)
-        self.clamp(len(self.rows(app)), self.VISIBLE)
+        from quartermaster.ui.scout_gpio import scout_nodes
+        rows = self.rows(app)
+        ids = {node["id"] for node in scout_nodes(app, [node for _, node in rows if node])}
+        expected = getattr(getattr(app, "_scout_profile", None), "expected_factory_id", None)
+        wanted = expected if expected in ids else None
+        self.index = next((i for i, (kind, node) in enumerate(rows)
+                           if kind == "scout-gpio" or node and node["id"] in ids and
+                           (wanted is None or node["id"] == wanted)), self.index)
+        self.clamp(len(rows), self.VISIBLE)
 
     @staticmethod
     def scout_hint(app):
@@ -268,10 +275,18 @@ class Nodes(Screen, ListMixin):
                 c.text((W - 18, y), "›", font("bold", 11), FAINT)
                 continue
             word, color = node_word(node)
+            reconnect = False
+            if getattr(app, "cardputer", False) is True:
+                from quartermaster.ui.scout_gpio import reconnect_available
+                reconnect = reconnect_available(app, node)
+                if reconnect:
+                    word, color = "Disconnected", FAINT
             kind_text = "wireless" if node["wireless"] and not node["port"] else "hub" if node["hub"] else \
                 board_name(node) if node["board"] else ""
+            if reconnect:
+                kind_text = "Top connector"
             c.text((11, y + 2), node["name"], font("ui", 10), TEXT, width=130)
-            c.text((150, y + 3), kind_text, font("mono", 8), MUTED, width=95)
+            c.text((150, y + 3), kind_text, font("mono", 8), MUTED, width=80 if reconnect else 95)
             c.text_right(W - 14, y + 2, word, font("ui", 9), color)
         self.scrollbar(c, len(rows), self.VISIBLE, y1=TOP + self.VISIBLE * 17 - 2)
         if rows[self.index][0] == "scout-gpio":
@@ -281,6 +296,11 @@ class Nodes(Screen, ListMixin):
         else:
             note, color = (app.nodes.error, AMBER) if app.nodes.error else hub_note(app) or \
                 ("Up to %d nodes. Each one scans its share of the channels." % config.MAX_TOTAL, FAINT)
+            selected = rows[self.index][1]
+            if selected and getattr(app, "cardputer", False) is True:
+                from quartermaster.ui.scout_gpio import reconnect_available
+                if reconnect_available(app, selected):
+                    note, color = "Disconnected. Open for Connect C5 and saved settings.", MUTED
         c.text((10, CONTENT_BOTTOM - 13), note, font("ui", 8), color, width=W - 20)
 
     def handle(self, key, app):
@@ -375,6 +395,8 @@ class NodeDetail(Screen, ListMixin):
             "hub": "Scanner scans devices. Hub links nodes and does not scan.",
             "pair": "Add a wireless node through this hub.",
             "transport": "Queue pressure and record timing on the top-connector link.",
+            "connect": "Choose Connect C5 on its page. Settings stay saved.",
+            "scout-check": "Check factory firmware. This does not start scanning.",
             "update": "Writes the firmware that came with Quartermaster. Settings stay.",
             "remove": "Quartermaster stops using it. Add it back from My nodes.",
             "forget": "The hub forgets it. Hold BOOT on it for 2 seconds to add it again."}
@@ -391,11 +413,16 @@ class NodeDetail(Screen, ListMixin):
         return node if node["configured"] else None
 
     @staticmethod
-    def actions(node):
+    def actions(node, app=None):
         if node.get("error") == SCOUT_PLATFORM:
             return [("forget" if node["wireless"] else "remove", "Remove", "")]
         air = node["wireless"] and not node["port"]
         actions = [("name", "Name", node["name"])]
+        if app is not None and getattr(app, "cardputer", False) is True:
+            from quartermaster.ui.scout_gpio import reconnect_available, saved_gpio_available
+            if saved_gpio_available(app, node):
+                actions.insert(0, ("connect", "Connect C5", "Top connector") if reconnect_available(app, node)
+                                  else ("scout-check", "Top connector", "Check"))
         if not node["wireless"] and (node["hub"] or "espnow" in node["capabilities"]):
             actions.append(("hub", "Role", "Hub" if node["hub"] else "Scanner"))
         if node["hub"] and node["hub_ready"]:
@@ -419,9 +446,11 @@ class NodeDetail(Screen, ListMixin):
         node = self.node(app)
         if node is None:
             return
-        actions = self.actions(node)
+        actions = self.actions(node, app)
         self.clamp(len(actions), self.VISIBLE)
         word, color = node_word(node)
+        if any(key == "connect" for key, _, _ in actions):
+            word, color = "Disconnected", FAINT
         y0 = TOP - 2
         c.rect((4, y0, W - 4, y0 + 38), fill=SURFACE, radius=5)
         c.text((10, y0 + 2), node["name"], font("bold", 11), TEXT, width=200)
@@ -486,7 +515,7 @@ class NodeDetail(Screen, ListMixin):
         node = self.node(app)
         if node is None:
             return "K2 back"
-        actions = self.actions(node)
+        actions = self.actions(node, app)
         self.clamp(len(actions), len(actions))
         word, color = node_word(node)
         y = ui.top + 2
@@ -514,7 +543,7 @@ class NodeDetail(Screen, ListMixin):
         node = self.node(app)
         if node is None:
             return super().handle(key, app)
-        actions = self.actions(node)
+        actions = self.actions(node, app)
         self.clamp(len(actions), self.VISIBLE)
         if self.move(key, len(actions), self.VISIBLE):
             return True
@@ -523,7 +552,11 @@ class NodeDetail(Screen, ListMixin):
         if key.repeat:
             return True
         action, node_id = actions[self.index][0], self.node_id
-        if action == "ble":
+        if action in ("connect", "scout-check"):
+            if key == "ENTER":
+                from quartermaster.ui.scout_gpio import open_gpio
+                open_gpio(app)
+        elif action == "ble":
             app.nodes.set_ble(node_id, not node["ble"])
         elif action == "band":
             if key != "ENTER":
