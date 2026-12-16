@@ -202,7 +202,12 @@ class Nodes(Screen, ListMixin):
 
     @staticmethod
     def rows(app):
-        rows = [("new", node) for node in app.nodes.found()] + [("known", node) for node in app.nodes.known()]
+        found, known = app.nodes.found(), app.nodes.known()
+        rows = [("new", node) for node in found] + [("known", node) for node in known]
+        if getattr(app, "cardputer", False) is True:
+            from quartermaster.ui.scout_gpio import slot_available
+            if slot_available(app, found + known):
+                rows.insert(0, ("scout-gpio", None))
         hub = app.nodes.hub()
         if hub is not None and hub["ready"]:
             rows.append(("pair", None))
@@ -215,16 +220,24 @@ class Nodes(Screen, ListMixin):
                           self.index)
         self.clamp(len(self.rows(app)), self.VISIBLE)
 
+    def choose_scout(self, app):
+        self.index = next((i for i, (kind, _) in enumerate(self.rows(app)) if kind == "scout-gpio"), self.index)
+        self.clamp(len(self.rows(app)), self.VISIBLE)
+
+    @staticmethod
+    def scout_hint(app):
+        return [("U", "Scout USB")] if getattr(app, "cardputer", False) is True else []
+
     def hints(self, app):
         rows = self.rows(app)
         if not rows:
-            return [("OK", "Flash a node"), ("Esc", "Back")]
+            return [("OK", "Flash a node"), *self.scout_hint(app), ("Esc", "Back")]
         self.clamp(len(rows), self.VISIBLE)
         word = {"new": "Add", "pair": "Pair"}.get(rows[self.index][0], "Open")
         selected = rows[self.index][1]
         if selected and selected.get("error") in (IDENTITY_REVIEW, IDENTITY_SAVE_FAILED, IDENTITY_SAVING):
             word = "Review" if rows[self.index][0] == "new" else "Open"
-        return [("OK", word), ("F/X", "Move"), ("Esc", "Back")]
+        return [("OK", word), ("F/X", "Move"), *self.scout_hint(app), ("Esc", "Back")]
 
     def render(self, c, app):
         rows = self.rows(app)
@@ -236,6 +249,13 @@ class Nodes(Screen, ListMixin):
             y = TOP + row * 17
             if self.top + row == self.index:
                 c.select(y, 15)
+            if kind == "scout-gpio":
+                from quartermaster.ui.scout_gpio import last_check_word
+                word, color = last_check_word(app)
+                c.text((11, y + 2), "Scout Cap", font("ui", 10), TEXT, width=130)
+                c.text((150, y + 3), "Factory GPIO", font("mono", 8), MUTED, width=80)
+                c.text_right(W - 14, y + 2, word, font("ui", 9), color)
+                continue
             if kind == "new":
                 review = node.get("error") in (IDENTITY_REVIEW, IDENTITY_SAVE_FAILED, IDENTITY_SAVING)
                 c.text((11, y + 2), "Identity changed" if review else "New node found", font("bold", 10), GOLD,
@@ -254,11 +274,18 @@ class Nodes(Screen, ListMixin):
             c.text((150, y + 3), kind_text, font("mono", 8), MUTED, width=95)
             c.text_right(W - 14, y + 2, word, font("ui", 9), color)
         self.scrollbar(c, len(rows), self.VISIBLE, y1=TOP + self.VISIBLE * 17 - 2)
-        note, color = (app.nodes.error, AMBER) if app.nodes.error else hub_note(app) or \
-            ("Up to %d nodes. Each one scans its share of the channels." % config.MAX_TOTAL, FAINT)
+        if rows[self.index][0] == "scout-gpio":
+            note, color = "Factory status only. Open for the last check and GPS.", MUTED
+        else:
+            note, color = (app.nodes.error, AMBER) if app.nodes.error else hub_note(app) or \
+                ("Up to %d nodes. Each one scans its share of the channels." % config.MAX_TOTAL, FAINT)
         c.text((10, CONTENT_BOTTOM - 13), note, font("ui", 8), color, width=W - 20)
 
     def handle(self, key, app):
+        if key == "U" and not key.repeat and getattr(app, "cardputer", False) is True:
+            from quartermaster.ui.scout_usb import ScoutUSB
+            app.push(ScoutUSB())
+            return True
         rows = self.rows(app)
         self.clamp(len(rows), self.VISIBLE)
         if self.move(key, len(rows), self.VISIBLE):
@@ -268,6 +295,11 @@ class Nodes(Screen, ListMixin):
             return True
         if key == "ENTER" and rows:
             kind, node = rows[self.index]
+            if kind == "scout-gpio":
+                if not key.repeat:
+                    from quartermaster.ui.scout_gpio import ScoutGPIO
+                    app.push(ScoutGPIO())
+                return True
             if kind == "known":
                 app.push(NodeDetail(node["id"]))
                 return True

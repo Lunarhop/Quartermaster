@@ -9,7 +9,8 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
 BUNDLE = Path("quartermaster-r36max")
-CARDPUTER_ONLY = frozenset(("nodes/scout_status.py", "nodes/scout_usb.py", "ui/scout_usb.py"))
+CARDPUTER_ONLY = frozenset(("nodes/scout_status.py", "nodes/scout_usb.py", "nodes/scout_gpio.py",
+                            "ui/scout_usb.py", "ui/scout_gpio.py"))
 
 
 def files(folder):

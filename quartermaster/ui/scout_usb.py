@@ -132,7 +132,7 @@ class ScoutUSB(Screen, ListMixin):
         c.text((10, TOP + 48), "Scout C5", font("ui", 11), MUTED)
         c.text((112, TOP + 48), "No available USB port", font("bold", 11), GOLD)
         c.text((10, TOP + 77), "The top connector can supply GPS.", font("ui", 10), TEXT)
-        c.text((10, TOP + 92), "This build uses USB only for the Scout C5.", font("ui", 10), TEXT)
+        c.text((10, TOP + 92), "For GPIO, choose Top connector in Scout Cap.", font("ui", 10), TEXT)
         c.text((10, TOP + 115), "Power off and detach before connecting USB.", font("bold", 10), GOLD)
 
     def _details(self, c, app):

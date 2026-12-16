@@ -9,8 +9,10 @@ import types
 import pytest
 
 from quartermaster.system import hardware
+from quartermaster.nodes import scout_gpio
 from quartermaster.ui import node_screen, screens
 from quartermaster.ui.app import serial_ports
+from quartermaster.ui.scout_gpio import ScoutMenu
 from quartermaster.ui.scout_usb import ScoutUSB
 from tests.fakes import Boards, Display, FakeNode, Talker
 from tests.test_nodes import BRIDGE, GPS_LINK, NATIVE, ONE, Rig
@@ -31,6 +33,7 @@ def synthetic_serial_only(monkeypatch):
         raise AssertionError("UI tests must use the selected Rig FakeBus, never physical serial")
 
     monkeypatch.setitem(sys.modules, "serial", types.SimpleNamespace(Serial=forbidden))
+    monkeypatch.setattr(scout_gpio, "configured", lambda **kwargs: False)
     yield
     hardware._held.clear()
     hardware._marks.clear()
@@ -79,6 +82,8 @@ def open_check(app):
     assert isinstance(app.screen, node_screen.NodeMenu)
     assert any(key == "S" for key, _ in app.screen.hints(app))
     press(app, "S")
+    assert isinstance(app.screen, ScoutMenu)
+    press(app, "DOWN", "ENTER")
     assert isinstance(app.screen, ScoutUSB)
 
 
@@ -123,7 +128,7 @@ def test_host_gps_does_not_identify_a_seated_scout(tmp_path, drawn, valid, expec
     open_check(app)
     text = screen_text(app, drawn)
     assert "Host GPS" in text and expected in text
-    assert "No available USB port" in text and "USB only" in text
+    assert "No available USB port" in text and "Top connector in Scout Cap" in text
     assert "Power off and detach" in text and "Pingequa Scout Cap" not in text
     press(app, "ENTER")
     assert isinstance(app.screen, ScoutUSB) and app.cfg == before
@@ -222,7 +227,7 @@ def test_leaving_mid_check_releases_the_port_and_discards_completion(tmp_path, m
     press(app, "ENTER", "RIGHT", "ENTER")
     assert started.wait(1)
     press(app, "ESC")
-    assert isinstance(app.screen, node_screen.NodeMenu)
+    assert isinstance(app.screen, ScoutMenu)
     assert screen.cancel.is_set() and screen.status is None and not screen.worker.is_alive()
     assert scout.commands == ["PING"] and not scout.taken
     assert hardware.port_holder(rig.path("ttyACM0")) is None

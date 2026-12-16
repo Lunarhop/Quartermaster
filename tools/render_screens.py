@@ -376,6 +376,56 @@ def build(root, display=None, theme="dark"):
     return app
 
 
+def scout_status_pages(app, shot):
+    """Sample status only: rendering these pages never calls the GPIO backend."""
+    if not app.cardputer:
+        return
+    from quartermaster.nodes.scout_gpio import Status
+    from quartermaster.ui.node_screen import NodeMenu
+    from quartermaster.ui.scout_gpio import LastCheck, ScoutGPIO, ScoutMenu
+
+    def no_probe(**kwargs):
+        raise AssertionError("Screen renders must never check physical GPIO")
+
+    original_fix = app.gps.fix
+    original_presence = getattr(app, "_scout_gpio_presence", None)
+    original_check = getattr(app, "_scout_gpio_last_check", None)
+    depth = len(app.stack)
+    try:
+        # Explicit sample binding only. No sysfs or UART query is needed for these pictures.
+        app._scout_gpio_presence = (time.monotonic(), True)
+        app._scout_gpio_last_check = None
+        app.push(ScoutMenu())
+        shot("scout-menu")
+        app.pop()
+        app.push(NodeMenu())
+        shot("node-menu-scout")
+        app.pop()
+        app.push(screens.Nodes())
+        shot("nodes-scout")
+        page = ScoutGPIO(checker=no_probe, clock=lambda: 100.0)
+        app.push(page)
+        shot("scout-gpio-ready")
+        page.status, page.checked_at = Status("1.1.0"), 100.0
+        app._scout_gpio_last_check = LastCheck(page.status, "", 100.0)
+        shot("scout-gpio-verified")
+        app.gps.fix = dict(original_fix, valid=False, source="Cap / Grove UART")
+        shot("scout-gpio-gps-acquiring")
+        app.pop()
+        app.gps.fix = original_fix
+        shot("nodes-scout-verified")
+        page = ScoutGPIO(checker=no_probe, clock=lambda: 100.0)
+        page.error = "Scout GPIO link is not configured."
+        app.push(page)
+        shot("scout-gpio-unavailable")
+    finally:
+        app.gps.fix = original_fix
+        app._scout_gpio_presence = original_presence
+        app._scout_gpio_last_check = original_check
+        while len(app.stack) > depth:
+            app.pop()
+
+
 def plug_in_nodes(app, root):
     """One node in the settings that scans, and one just plugged in."""
     bus, nodes = app.bus, app.nodes
@@ -1126,6 +1176,7 @@ def tour(app, root, shot):
     app.top_board = previous_board
     app.cfg["top_board"] = previous_choice
     app.cfg["top_module"] = previous_module
+    scout_status_pages(app, shot)
     press(app, "ENTER")
     shot("picker")
     press(app, "ESC")

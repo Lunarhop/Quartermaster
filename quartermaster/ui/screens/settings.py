@@ -44,7 +44,7 @@ class Settings(Screen, ListMixin):
                "drive_alerts": "Warns you about the devices you pick while you wardrive.",
                "drive_alert_again": "When a moving device may alert again. Fixed cameras alert once."}
 
-    def __init__(self, diy=False, *, updates=True, waveshare=False):
+    def __init__(self, diy=False, *, updates=True, waveshare=False, cardputer=False):
         self.index, self.top = 1, 0
         self._helper = None
         self.items = []
@@ -53,7 +53,11 @@ class Settings(Screen, ListMixin):
                 continue
             self.items.append((None, section, None, ""))
             if not diy:
-                self.items.extend(entries)
+                for entry in entries:
+                    self.items.append(entry)
+                    if cardputer is True and entry[0] == "top_board_status":
+                        self.items.append(("scout_status", "Scout Cap status", None,
+                                           "Check Scout factory firmware through the top connector or detached USB."))
                 continue
             for key, label, choices, help_line in entries:
                 if key in ("lora", "gps_power", "top_port", "top_usb", "top_board", "top_board_status", "top_module",
@@ -77,7 +81,7 @@ class Settings(Screen, ListMixin):
         if key == "system_clock":
             from quartermaster.ui.screens.system_clock import clock_label
             return clock_label(app)
-        if key == "top_board_status":
+        if key in ("top_board_status", "scout_status"):
             return "Open"
         if key == "top_board":
             name = config.shown(key, app.cfg.get(key, "standard"))
@@ -199,6 +203,10 @@ class Settings(Screen, ListMixin):
         if name == "system_clock":
             from quartermaster.ui.screens.system_clock import SystemClock
             app.push(SystemClock())
+        elif name == "scout_status":
+            if getattr(app, "cardputer", False) is True:
+                from quartermaster.ui.scout_gpio import open_scout
+                open_scout(app)
         elif name == "top_board_status":
             from quartermaster.ui.screens.topboard import TopBoardStatus
             app.push(TopBoardStatus())

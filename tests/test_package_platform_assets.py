@@ -15,7 +15,8 @@ from tools import build_deb, build_r36max
 
 ROOT = Path(__file__).resolve().parents[1]
 NODE_ASSETS = ROOT / "quartermaster/assets/node"
-SCOUT_MODULES = ("nodes/scout_status.py", "nodes/scout_usb.py", "ui/scout_usb.py")
+SCOUT_MODULES = ("nodes/scout_status.py", "nodes/scout_usb.py", "nodes/scout_gpio.py",
+                 "ui/scout_usb.py", "ui/scout_gpio.py")
 
 
 def assert_node_assets(files, *, cardputer):

@@ -518,7 +518,7 @@ class App:
         factory = {"Recon": recon_screens.Recon, "Logs": screens.Logs, "Radio": RadioMenu,
                    "Hardware": screens.Hardware,
                    "Settings": lambda: screens.Settings(diy=bool(self.square), updates=self.updates is not None,
-                                                        waveshare=self.waveshare),
+                                                        waveshare=self.waveshare, cardputer=self.cardputer),
                    "Keys": screens.Keys, "Node": NodeMenu, "Stats": StatsPages}
         self.home()
         self.push(factory[name]())
@@ -1975,6 +1975,11 @@ class App:
                 self.launcher.close(preserve=self.restart_for is not None)
 
     def _shutdown(self):
+        if self.cardputer and getattr(self, "_scout_gpio_workers", ()):
+            from quartermaster.ui.scout_gpio import cancel_and_wait
+            if not cancel_and_wait(self):
+                # Never replace the process while a cancelled Scout check still owns its port.
+                self.restart_for = None
         self.biscuit.stop(wait=True)
         self.jcmk.stop(wait=True)
         if self.wardriving:

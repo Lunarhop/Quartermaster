@@ -8,6 +8,66 @@ import pytest
 from tests.test_node_startup import MAIN, function
 
 
+@pytest.mark.parametrize("scout", [False, True])
+def test_hello_uses_the_image_descriptor_version(tmp_path, scout):
+    cc = shutil.which("cc") or shutil.which("gcc")
+    if not cc:
+        pytest.skip("A native C compiler is required for firmware identity checks")
+    headers = tmp_path / "sdk"
+    (headers / "freertos").mkdir(parents=True)
+    (headers / "freertos/FreeRTOS.h").write_text(
+        "typedef int portMUX_TYPE;\ntypedef unsigned TickType_t;\n")
+    (headers / "sdkconfig.h").write_text("#define CONFIG_IDF_TARGET_ESP32C5 1\n" +
+                                        ("#define CONFIG_QM_SCOUT_USB 1\n" if scout else ""))
+    (headers / "esp_app_desc.h").write_text(
+        "typedef struct { char version[32]; } esp_app_desc_t;\n"
+        "const esp_app_desc_t *esp_app_get_description(void);\n")
+    source = r'''
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+#include "node.h"
+#define CHIP_CAPS "wifi24+wifi5"
+typedef struct { unsigned revision; } esp_chip_info_t;
+static void esp_chip_info(esp_chip_info_t *info) { info->revision = 102; }
+static esp_app_desc_t descriptor;
+const esp_app_desc_t *esp_app_get_description(void) { return &descriptor; }
+node_t node;
+static char node_id[13] = "021122334455", legacy_node_id[13] = "021122a1b233";
+static unsigned flash_mb = 4, psram_mb;
+static const char *board = NODE_SCOUT_USB ? "scout-c5" : "c5";
+void node_plan(proto_plan_t *plan) {
+    memset(plan, 0, sizeof(*plan));
+    memcpy(plan->country, "US", 3);
+    plan->version = 11;
+}
+'''
+    source += function("main.c", "void node_hello(")
+    source += r'''
+int main(void) {
+    const char *versions[] = {"1.3.1", "1.3.1-scout.1", "2.0.0"};
+    for (unsigned i = 0; i < sizeof(versions) / sizeof(versions[0]); ++i) {
+        strcpy(descriptor.version, versions[i]);
+        proto_hello_t hello;
+        node_hello(&hello);
+        assert(!strcmp(hello.fw, descriptor.version));
+        assert(!strcmp(NODE_FW, descriptor.version));
+        char line[PROTO_LINE_MAX + 1], field[40];
+        assert(proto_hello(line, sizeof(line), &hello) > 0);
+        snprintf(field, sizeof(field), ",%s,", descriptor.version);
+        assert(strstr(line, field));
+    }
+    return 0;
+}
+'''
+    path, binary = tmp_path / "firmware-version.c", tmp_path / "firmware-version-test"
+    path.write_text(source)
+    subprocess.run([cc, "-std=c11", "-Wall", "-Werror", "-fsanitize=address,undefined",
+                    "-I", str(headers), "-I", str(MAIN), str(path), str(MAIN / "proto.c"), "-o", str(binary)],
+                   check=True, capture_output=True, text=True)
+    subprocess.run([str(binary)], check=True, capture_output=True, text=True)
+
+
 @pytest.mark.parametrize("ieee802154", [0, 1])
 @pytest.mark.parametrize("checks_enabled", [0, 1])
 def test_identity_uses_sized_factory_reads_and_stops_on_failure(tmp_path, ieee802154, checks_enabled):

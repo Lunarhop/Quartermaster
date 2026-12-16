@@ -3,16 +3,14 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "esp_app_desc.h"
 #include "freertos/FreeRTOS.h"
 #include "proto.h"
 #include "wire.h"
 #include "profile.h"
 
-#if NODE_SCOUT_USB
-#define NODE_FW "1.3.0-scout.2"
-#else
-#define NODE_FW "1.3.0"
-#endif
+/* Share the image descriptor's version with USB greetings and wireless pairing. */
+#define NODE_FW (esp_app_get_description()->version)
 #define NODE_WIFI_MAX 2048
 #define NODE_BLE_MAX 1024
 #define NODE_HOST_TIMEOUT_MS 30000

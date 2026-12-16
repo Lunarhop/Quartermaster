@@ -32,7 +32,8 @@ COPYRIGHT = ("Quartermaster\nCopyright (c) 2026 Valleytech Custom Solutions (You
              "The LoveSpouse command advert from the Adult Toys app of Mayhem for the PortaPack "
              "(GPL-2.0-or-later).\n\n")
 UNITS = ("quartermaster-radio.socket", "quartermaster-radio.service")
-CARDPUTER_ONLY = frozenset(("nodes/scout_status.py", "nodes/scout_usb.py", "ui/scout_usb.py"))
+CARDPUTER_ONLY = frozenset(("nodes/scout_status.py", "nodes/scout_usb.py", "nodes/scout_gpio.py",
+                            "ui/scout_usb.py", "ui/scout_gpio.py"))
 # The AppStore installs with plain dpkg when Depends are met, so anything left in Recommends would never arrive.
 # rtl-sdr brings rtl_adsb for aircraft, the stick's udev rules and the TV driver blacklist, and starts no service.
 # usb-modeswitch turns adapters that first show a driver disc into Wi-Fi adapters. The firmware packages are the ones
