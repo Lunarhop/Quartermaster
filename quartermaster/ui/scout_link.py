@@ -107,12 +107,16 @@ class ScoutLink(Screen):
         c.text((10, TOP + 28), "Host GPS", font("ui", 10), MUTED)
         c.text((95, TOP + 28), gps, font("bold", 10), color)
         c.text((10, TOP + 48), "C5 link", font("ui", 10), MUTED)
-        c.text((95, TOP + 48), "Connecting…" if self.worker else "Not connected", font("bold", 10), GOLD)
-        detail = self.error or ("Verifying the installed node firmware. GPS keeps running." if self.worker else
-                                scout_gpio.blocked(app) or "Press OK to connect the reviewed node firmware.")
+        interrupted = scout_gpio.recovery_required(app)
+        word = "Interrupted" if interrupted else "Connecting…" if self.worker else "Not connected"
+        c.text((95, TOP + 48), word, font("bold", 10), AMBER if interrupted else GOLD)
+        detail = ("Connection stopped after a transport error. Recovery is required." if interrupted else
+                  self.error or ("Verifying the installed node firmware. GPS keeps running." if self.worker else
+                                 scout_gpio.blocked(app) or "Press OK to connect the reviewed node firmware."))
         for index, line in enumerate(c.wrap(detail, W - 20, font("ui", 10))[:3]):
-            c.text((10, TOP + 73 + index * 13), line, font("ui", 10), AMBER if self.error else MUTED)
-        c.text((10, TOP + 117), "Factory firmware needs a separate status check.", font("ui", 9), MUTED)
+            c.text((10, TOP + 73 + index * 13), line, font("ui", 10), AMBER if interrupted or self.error else MUTED)
+        footer = "Saved node settings are unchanged." if interrupted else "Factory firmware needs a separate status check."
+        c.text((10, TOP + 117), footer, font("ui", 9), MUTED)
 
 
 class ScoutLinkStatus(Screen):
@@ -128,9 +132,10 @@ class ScoutLinkStatus(Screen):
         node = app.nodes.node(self.node_id)
         status = node.get("transport_status") or {}
         sampled = status.get("sampled_at")
-        current = node.get("connected") and sampled is not None and 0 <= time.monotonic() - sampled <= 5
-        c.text((10, TOP + 1), "Top connector · " + ("Live" if current else "Waiting for status"),
-               font("bold", 11), GOLD if current else MUTED)
+        interrupted = scout_gpio.recovery_required(app, node)
+        current = not interrupted and node.get("connected") and sampled is not None and 0 <= time.monotonic() - sampled <= 5
+        heading = "Connection interrupted" if interrupted else "Top connector · " + ("Live" if current else "Waiting for status")
+        c.text((10, TOP + 1), heading, font("bold", 11), AMBER if interrupted else GOLD if current else MUTED)
         reason = status.get("reset_reason")
         if current and type(reason) is int:
             c.text_right(W - 12, TOP + 2, "Last boot · " + _RESETS.get(reason, "Unknown"), font("ui", 9), MUTED)
@@ -144,5 +149,8 @@ class ScoutLinkStatus(Screen):
             y = TOP + 22 + index * 14
             c.text((10, y), label, font("ui", 10), MUTED)
             c.text_right(W - 12, y, "—" if value is None else "{:,}".format(value), font("mono", 10), TEXT)
-        c.text((10, TOP + 112), "Queue retries are not a lost-record count.", font("ui", 9), MUTED)
-        c.text((10, TOP + 125), "Unplaced records have no verified GPS time.", font("ui", 9), MUTED)
+        c.text((10, TOP + 112), "Recovery required. No automatic retry." if interrupted else
+               "Queue retries are not a lost-record count.", font("ui", 9), AMBER if interrupted else MUTED)
+        c.text((10, TOP + 125), "Counters show the last verified status." if interrupted and sampled is not None else
+               "No cached status is available." if interrupted else
+               "Unplaced records have no verified GPS time.", font("ui", 9), MUTED)

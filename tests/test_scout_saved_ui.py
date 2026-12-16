@@ -123,14 +123,61 @@ def test_quarantined_scout_shows_recovery_without_connect_or_retry(tmp_path, mon
     app, _ = disconnected(tmp_path)
     hardware.mark_port(scout_gpio.scout_gpio.PORT, RECOVERY_MARK)
     monkeypatch.setattr(app.nodes, "connect_scout", lambda _: pytest.fail("Quarantined port must not reconnect"))
+    before, gps = copy.deepcopy(app.cfg), app.gps.snapshot()
     app.open_nodes()
-    press(app, "ENTER", "ENTER")
+    text = screen_text(app, drawn)
+    assert "Interrupted" in text and "Recovery required" in text
+    assert "Not plugged in" in text  # ordinary disconnected USB node is unchanged
+    press(app, "ENTER")
+    text = screen_text(app, drawn)
+    assert "Interrupted" in text and "Recovery required" in text and "Connection status" in text
+    assert "Disconnected" not in text and "Connect C5" not in text
+    press(app, "ENTER")
     assert isinstance(app.screen, scout_link.ScoutLink)
     text = screen_text(app, drawn)
-    assert "recovery before reconnecting" in text and "Not connected" in text
+    assert "Recovery is required" in " ".join(text.split()) and "Interrupted" in text
+    assert "Not connected" not in text and "Host GPS" in text
     assert ("OK", "Connect C5") not in app.screen.hints(app)
     press(app, "ENTER")
     assert app.screen.worker is None and hardware.port_mark(scout_gpio.scout_gpio.PORT) == RECOVERY_MARK
+    assert app.cfg == before and app.gps.snapshot() == gps
+
+
+def test_recovery_status_only_applies_to_the_bound_gpio_scout(tmp_path):
+    app, _ = disconnected(tmp_path, second_scout=True)
+    hardware.mark_port(scout_gpio.scout_gpio.PORT, RECOVERY_MARK)
+    one, two = app.nodes.node(ONE), app.nodes.node(TWO)
+    assert scout_gpio.recovery_required(app, one)
+    assert not scout_gpio.recovery_required(app, two)
+    one.update(connected=True, transport="")  # the same board connected by USB
+    assert not scout_gpio.recovery_required(app, one)
+    one.update(connected=False, wireless=True)
+    assert not scout_gpio.recovery_required(app, one)
+    app.cardputer = False
+    assert not scout_gpio.recovery_required(app) and not scout_gpio.recovery_required(app, two)
+
+
+def test_recovery_without_bound_identity_needs_actual_gpio_provenance(tmp_path):
+    app, _ = disconnected(tmp_path, second_scout=True)
+    app._scout_profile = FirmwareProfile("1.3.2-scout-gpio-exp.2", accepted=True,
+                                         clock_rate_error_ppm=10000)
+    hardware.mark_port(scout_gpio.scout_gpio.PORT, RECOVERY_MARK)
+    node = app.nodes.node(ONE)
+    assert not scout_gpio.recovery_required(app, node)
+    node["transport"] = "scout-gpio-poll-v2"
+    assert scout_gpio.recovery_required(app, node)
+
+
+def test_interrupted_hub_note_does_not_claim_physical_unplug(tmp_path, monkeypatch):
+    from quartermaster.ui.screens.nodes import hub_note
+    app, _ = disconnected(tmp_path)
+    hardware.mark_port(scout_gpio.scout_gpio.PORT, RECOVERY_MARK)
+    hub = app.nodes.node(ONE)
+    hub["hub"] = True
+    monkeypatch.setattr(app.nodes, "hub", lambda: hub)
+    assert hub_note(app)[0] == "Scout hub link interrupted. Recovery required."
+    hub["id"] = TWO
+    assert hub_note(app)[0] == "The hub is unplugged. Wireless nodes wait for it."
 
 
 def test_saved_scout_connection_action_is_cardputer_only(tmp_path):

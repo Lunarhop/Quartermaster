@@ -6,9 +6,11 @@ GPS, display, clock and power configuration is checked, never changed here.
 """
 
 from dataclasses import dataclass
+import os
 import platform
 import re
 import secrets
+import select
 import time
 
 from quartermaster.nodes import scout_gpio
@@ -56,6 +58,18 @@ def _command(name):
     return b"#" + name + b"*%02X\n" % value
 
 
+def _read_ready(fd, size, timeout):
+    """Read one available TTY burst with fixed raw settings, including surplus checks."""
+    if not select.select([fd], [], [], timeout)[0]:
+        return b""
+    # pyserial opens this Linux descriptor nonblocking. A readiness race
+    # cannot extend the exchange deadline. Never ignore a hangup as silence.
+    data = os.read(fd, size)
+    if not data:
+        raise TransportError("Scout UART closed while reading")
+    return data
+
+
 def _write_request(serial, data, timeout, clock, pause=time.sleep):
     """Pace short bursts on the CardputerZero firmware UART.
 
@@ -63,7 +77,9 @@ def _write_request(serial, data, timeout, clock, pause=time.sleep):
     ends this exchange immediately, without sending the remaining bytes.
     """
     deadline = clock() + timeout
-    serial.write_timeout = min(timeout, .2)
+    limit = min(timeout, .2)
+    if serial.write_timeout != limit:
+        serial.write_timeout = limit
     sent = 0
     while sent < len(data):
         remaining = deadline - clock()
@@ -166,6 +182,8 @@ class ScoutConnector:
             return _write_request(serial, data, timeout, self.monotonic)
 
         def read(size, timeout):
+            if fd is not None:
+                return _read_ready(fd, size, min(timeout, .5))
             serial.timeout = min(timeout, .5)
             first = serial.read(1)
             if not first or size == 1:
@@ -188,8 +206,12 @@ class ScoutConnector:
             if after != before:
                 raise ValueError("Scout GPIO environment changed")
             environment.clock(remaining())
-            serial.timeout = 0
-            if serial.read(1):
+            # Only the physical UART exposes a POSIX descriptor. The injected
+            # in-memory port keeps the same timed read contract.
+            fd = serial.fileno() if hasattr(serial, "fileno") else None
+            if fd is not None and os.get_blocking(fd):
+                raise ValueError("Scout UART is not nonblocking")
+            if read(1, 0):
                 raise ValueError("Scout GPIO has stale data; no command sent")
             client = self.client_factory(Exchange(write, read, self.monotonic, timeout=.5,
                                                   before_transaction=guard), self.nonce())

@@ -5,7 +5,8 @@ import time
 
 import pytest
 
-from quartermaster.nodes.scout_managed import FirmwareProfile
+from quartermaster.nodes.scout_managed import FirmwareProfile, RECOVERY_MARK
+from quartermaster.system import hardware
 from quartermaster.ui import scout_gpio, scout_link, screens
 from tests.test_scout_gpio_ui import app_with_nodes
 from tests.test_ui import press, screen_text
@@ -153,3 +154,51 @@ def test_link_status_renders_cached_counters_without_requesting_io(rig, monkeypa
     assert ("transport", "GPIO link", "Status") in screens.NodeDetail.actions(node)
     node["transport"] = ""
     assert "transport" not in {key for key, _, _ in screens.NodeDetail.actions(node)}
+
+
+@pytest.mark.parametrize("sampled", [None, 0.0, "fresh"])
+def test_terminal_link_status_never_claims_live_or_waiting(rig, monkeypatch, drawn, sampled):
+    app, rig = rig
+    node = app.nodes.node("112233445566")
+    sampled = time.monotonic() if sampled == "fresh" else sampled
+    node.update(connected=True, board="scout-c5", transport="scout-gpio-poll-v2",
+                transport_status={"sampled_at": sampled, "queued": 3, "reset_reason": 1})
+    monkeypatch.setattr(app.nodes, "node", lambda _: node)
+    monkeypatch.setattr(hardware, "port_mark", lambda _: RECOVERY_MARK)
+    monkeypatch.setattr(app.nodes, "connect_scout", lambda _: pytest.fail("Render cannot retry"))
+    app.push(scout_link.ScoutLinkStatus(node["id"]))
+    before, gps, ports = dict(app.cfg), app.gps.snapshot(), len(rig.bus.ports)
+    text = screen_text(app, drawn)
+    assert "Connection interrupted" in text and "Recovery required. No automatic retry." in text
+    assert "Live" not in text and "Waiting" not in text and "Last boot" not in text
+    assert ("No cached status is available." if sampled is None else
+            "Counters show the last verified status.") in text
+    assert node["transport_status"]["queued"] == 3
+    assert app.cfg == before and app.gps.snapshot() == gps and len(rig.bus.ports) == ports
+
+
+def test_terminal_placeholder_and_connection_page_do_not_offer_retry(rig, monkeypatch, drawn):
+    app, rig = rig
+    enable(app)
+    monkeypatch.setattr(hardware, "port_mark", lambda _: RECOVERY_MARK)
+    monkeypatch.setattr(app.nodes, "connect_scout", lambda _: pytest.fail("Must remain blocked"))
+    app.open_nodes()
+    assert scout_gpio.last_check_word(app)[0] == "Interrupted"
+    assert "Recovery required" in screen_text(app, drawn)
+    press(app, "ENTER")
+    assert isinstance(app.screen, scout_link.ScoutLink)
+    assert "Interrupted" in screen_text(app, drawn)
+    press(app, "ENTER")
+    assert app.screen.worker is None and not rig.bus.ports
+
+
+def test_terminal_status_labels_fit_cardputer_screen():
+    from quartermaster.ui.gfx import Canvas, W, font
+    canvas = Canvas()
+    for words in ("Recovery required. No automatic retry.", "Counters show the last verified status.",
+                  "No cached status is available.", "Saved node settings are unchanged."):
+        assert canvas.text_width(words, font("ui", 9)) <= W - 20
+    assert canvas.text_width("Connection interrupted", font("bold", 11)) <= W - 20
+    assert canvas.text_width("Interrupted", font("bold", 10)) <= W - 105
+    assert len(canvas.wrap("Connection stopped after a transport error. Recovery is required.",
+                           W - 20, font("ui", 10))) <= 3

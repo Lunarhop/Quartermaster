@@ -186,6 +186,9 @@ def hub_note(app):
     hub = app.nodes.hub()
     if hub is None:
         return None
+    from quartermaster.ui.scout_gpio import recovery_required
+    if recovery_required(app, hub):
+        return "Scout hub link interrupted. Recovery required.", AMBER
     if not hub["connected"]:
         return "The hub is unplugged. Wireless nodes wait for it.", AMBER
     if hub["error"]:
@@ -277,9 +280,11 @@ class Nodes(Screen, ListMixin):
             word, color = node_word(node)
             reconnect = False
             if getattr(app, "cardputer", False) is True:
-                from quartermaster.ui.scout_gpio import reconnect_available
+                from quartermaster.ui.scout_gpio import reconnect_available, recovery_required
                 reconnect = reconnect_available(app, node)
-                if reconnect:
+                if recovery_required(app, node):
+                    word, color = "Interrupted", AMBER
+                elif reconnect:
                     word, color = "Disconnected", FAINT
             kind_text = "wireless" if node["wireless"] and not node["port"] else "hub" if node["hub"] else \
                 board_name(node) if node["board"] else ""
@@ -290,16 +295,20 @@ class Nodes(Screen, ListMixin):
             c.text_right(W - 14, y + 2, word, font("ui", 9), color)
         self.scrollbar(c, len(rows), self.VISIBLE, y1=TOP + self.VISIBLE * 17 - 2)
         if rows[self.index][0] == "scout-gpio":
-            from quartermaster.ui.scout_gpio import band_label, scan_word
+            from quartermaster.ui.scout_gpio import band_label, recovery_required, scan_word
             word, color = scan_word(app)
             note = "%s selected · Scan %s · Open for GPS and link" % (band_label(app), word.lower())
+            if recovery_required(app):
+                note, color = "Connection interrupted. Recovery required.", AMBER
         else:
             note, color = (app.nodes.error, AMBER) if app.nodes.error else hub_note(app) or \
                 ("Up to %d nodes. Each one scans its share of the channels." % config.MAX_TOTAL, FAINT)
             selected = rows[self.index][1]
             if selected and getattr(app, "cardputer", False) is True:
-                from quartermaster.ui.scout_gpio import reconnect_available
-                if reconnect_available(app, selected):
+                from quartermaster.ui.scout_gpio import reconnect_available, recovery_required
+                if recovery_required(app, selected):
+                    note, color = "Connection interrupted. Recovery required.", AMBER
+                elif reconnect_available(app, selected):
                     note, color = "Disconnected. Open for Connect C5 and saved settings.", MUTED
         c.text((10, CONTENT_BOTTOM - 13), note, font("ui", 8), color, width=W - 20)
 
@@ -419,9 +428,10 @@ class NodeDetail(Screen, ListMixin):
         air = node["wireless"] and not node["port"]
         actions = [("name", "Name", node["name"])]
         if app is not None and getattr(app, "cardputer", False) is True:
-            from quartermaster.ui.scout_gpio import reconnect_available, saved_gpio_available
+            from quartermaster.ui.scout_gpio import reconnect_available, recovery_required, saved_gpio_available
             if saved_gpio_available(app, node):
-                actions.insert(0, ("connect", "Connect C5", "Top connector") if reconnect_available(app, node)
+                actions.insert(0, ("connect", "Connection status", "Recovery") if recovery_required(app, node) else
+                                  ("connect", "Connect C5", "Top connector") if reconnect_available(app, node)
                                   else ("scout-check", "Top connector", "Check"))
         if not node["wireless"] and (node["hub"] or "espnow" in node["capabilities"]):
             actions.append(("hub", "Role", "Hub" if node["hub"] else "Scanner"))
@@ -449,13 +459,19 @@ class NodeDetail(Screen, ListMixin):
         actions = self.actions(node, app)
         self.clamp(len(actions), self.VISIBLE)
         word, color = node_word(node)
-        if any(key == "connect" for key, _, _ in actions):
+        from quartermaster.ui.scout_gpio import recovery_required
+        interrupted = recovery_required(app, node)
+        if interrupted:
+            word, color = "Interrupted", AMBER
+        elif any(key == "connect" for key, _, _ in actions):
             word, color = "Disconnected", FAINT
         y0 = TOP - 2
         c.rect((4, y0, W - 4, y0 + 38), fill=SURFACE, radius=5)
         c.text((10, y0 + 2), node["name"], font("bold", 11), TEXT, width=200)
         c.text_right(W - 10, y0 + 3, word, font("ui", 9), color)
         facts, left, tint, right = self.summary(node)
+        if interrupted:
+            left, tint = "Recovery required", AMBER
         c.text((10, y0 + 16), facts, font("mono", 8), MUTED, width=W - 20)
         c.text_right(W - 10, y0 + 27, right, font("mono", 8), MUTED)
         room = W - 26 - (int(c.text_width(right, font("mono", 8))) if right else 0)
@@ -471,6 +487,8 @@ class NodeDetail(Screen, ListMixin):
         self.scrollbar(c, len(actions), self.VISIBLE, y0=y0 + 42, y1=y0 + 41 + self.VISIBLE * 15)
         stranded = node["error"] == NOT_ON_HUB and actions[self.index][0] == "forget"
         words = self.HELP[actions[self.index][0]]
+        if interrupted and actions[self.index][0] == "connect":
+            words = "Recovery is required before reconnecting."
         if foreign(node) and actions[self.index][0] == "forget":
             words = "The hub forgets it. " + self.AGAIN
         lost = self.AGAIN + " Add it from My nodes." if foreign(node) else self.STRANDED

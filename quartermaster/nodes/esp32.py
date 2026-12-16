@@ -311,6 +311,7 @@ class NodeLink:
         self._ending = None
         self._buffer = b""
         self._outbox = deque()
+        self._idle_wake = None
         self._wifi, self._ble, self._batch_at = [], [], None
         self._thread = None
         self.riders = ()
@@ -334,6 +335,8 @@ class NodeLink:
                 self.notes.append((self.clock(), "Command unavailable on experimental link"))
                 return False
             self._outbox.append(line)
+            if self._idle_wake is not None:
+                self._idle_wake.set()
             return True
         return False
 
@@ -343,11 +346,27 @@ class NodeLink:
 
     def _run(self):
         try:
-            while self.pump():
-                pass
+            if self.transport == "scout-gpio-poll-v2":
+                self._idle_wake = threading.Event()
+                self._run_scout(self._idle_wake)
+            else:
+                while self.pump():
+                    pass
         except Exception:
             faults.note("Node link")
             self._close(SILENT)
+
+    def _run_scout(self, wake):
+        """Leave a gap between empty polls of an idle, verified GPIO board."""
+        while not self.closed:
+            wake.clear()
+            before = self.port.empty_polls
+            if not self.pump():
+                return
+            if self.port.empty_polls == before or self._outbox or self.closed:
+                continue
+            if (self.status or self.hello or {}).get("state") == "idle":
+                wake.wait(.09)
 
     def wait_hello(self, seconds):
         deadline = self.clock() + seconds
@@ -358,6 +377,8 @@ class NodeLink:
     def stop(self, error=""):
         """Send what is waiting and close the port. With a reading thread, waits up to a second for it to let go."""
         self._ending = error
+        if self._idle_wake is not None:
+            self._idle_wake.set()
         if getattr(self.port, "bounded_poll", False):
             # Cancel between bounded frames; never flush a command queue from
             # the UI thread while the worker owns a physical transaction.

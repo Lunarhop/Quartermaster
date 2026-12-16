@@ -78,8 +78,28 @@ def reconnect_available(app, node):
     return available(app) and saved_gpio_available(app, node)
 
 
+def recovery_required(app, node=None):
+    """Read the existing quarantine mark without changing or probing the link."""
+    from quartermaster.nodes.scout_managed import RECOVERY_MARK
+    from quartermaster.system import hardware
+    if not supported(app) or hardware.port_mark(scout_gpio.PORT) != RECOVERY_MARK:
+        return False
+    if node is None:
+        return True
+    if node.get("wireless"):
+        return False
+    transport = node.get("transport", "").startswith("scout-gpio-")
+    if node.get("connected") and not transport:
+        return False
+    profile = getattr(app, "_scout_profile", None)
+    expected = getattr(profile, "expected_factory_id", None) if getattr(profile, "accepted", False) is True else None
+    return node.get("id") == expected if expected is not None else transport
+
+
 def last_check_word(app):
     from quartermaster.ui.scout_link import available
+    if recovery_required(app):
+        return "Interrupted", AMBER
     if available(app):
         return "Connect C5", GOLD
     if scan_snapshot(app).get("scanning") is True:

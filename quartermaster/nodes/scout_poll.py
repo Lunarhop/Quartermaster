@@ -149,6 +149,7 @@ class Exchange:
         self._last_time = None
         self._lock = threading.Lock()
         self._phase, self._received = "idle", 0
+        self._bursts = []
 
     def abort(self):
         self.failed = True
@@ -164,8 +165,11 @@ class Exchange:
         now = self._now()
         if now < start or now - start >= self.timeout:
             elapsed = round(min(999.999, max(0.0, now - start)) * 1000)
-            raise TransportError("Transaction expired during %s (%d ms, %d/%d reply bytes)" %
-                                 (self._phase, elapsed, self._received, WIRE_BYTES))
+            # Bound the diagnostic and never include payload bytes or session IDs.
+            timings = ", ".join("%dB at %dms" % pair for pair in self._bursts[:4])
+            raise TransportError("Transaction expired during %s (%d ms, %d/%d reply bytes) %s%s" %
+                                 (self._phase, elapsed, self._received, WIRE_BYTES, self._kind,
+                                  " [" + timings + "]" if timings else ""))
         return self.timeout - (now - start)
 
     def transact(self, request, kinds, sequence=0, fragment=0, *, no_reply=False):
@@ -177,6 +181,8 @@ class Exchange:
             wire = request.encode()
             require(len(wire) == REQUEST_BYTES, "Physical transactions require a request frame")
             self._phase, self._received = "host guard", 0
+            self._kind = request.kind.name
+            self._bursts.clear()
             self._now()
             if self.before_transaction is not None:
                 self.before_transaction()
@@ -197,6 +203,8 @@ class Exchange:
                 chunk = self.read(remaining + 1, self._time_left(start))
                 if type(chunk) is bytes:
                     self._received = min(WIRE_BYTES + 1, len(incoming) + len(chunk))
+                    if chunk and len(self._bursts) < 4:
+                        self._bursts.append((len(chunk), round((self._now() - start) * 1000)))
                 self._time_left(start)
                 if type(chunk) is not bytes or not chunk:
                     raise TransportError("Empty or invalid read; no retry is safe")
