@@ -256,7 +256,7 @@ def test_check_requires_an_explicit_action_and_displays_only_factory_identity(tm
     assert callable(calls[0]["cancelled"])
     assert "Verified at last check" in text and "Pingequa 1.1.0" in text
     assert "Host GPS" in text and "Locked" in text
-    assert "Identity check only. No node or hub link." in text
+    assert "Unavailable" in text and "Factory firmware has no cluster bridge." in text
     assert not app.nodes.known() and not app.nodes.found()
     clock[0] += 5
     assert "Last checked 5 s ago" in screen_text(app, drawn)

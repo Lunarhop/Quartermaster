@@ -275,7 +275,9 @@ class Nodes(Screen, ListMixin):
             c.text_right(W - 14, y + 2, word, font("ui", 9), color)
         self.scrollbar(c, len(rows), self.VISIBLE, y1=TOP + self.VISIBLE * 17 - 2)
         if rows[self.index][0] == "scout-gpio":
-            note, color = "Factory status only. Open for the last check and GPS.", MUTED
+            from quartermaster.ui.scout_gpio import band_label, scan_word
+            word, color = scan_word(app)
+            note = "%s selected · Scan %s · Open for GPS and link" % (band_label(app), word.lower())
         else:
             note, color = (app.nodes.error, AMBER) if app.nodes.error else hub_note(app) or \
                 ("Up to %d nodes. Each one scans its share of the channels." % config.MAX_TOTAL, FAINT)

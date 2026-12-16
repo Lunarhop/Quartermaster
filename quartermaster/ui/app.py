@@ -364,10 +364,15 @@ class App:
         self.country_asked = False
         self.player = tones.Player(cardputer=profile == "cardputer")
         tones.use_folder(Path(root) / tones.SOUNDS)
+        from quartermaster.nodes.scout_factory import FactoryScanner
+        # The production transport remains unavailable until its GPIO data path
+        # is validated. Constructing this source performs no hardware access.
+        self.scout = FactoryScanner(cardputer=self.cardputer, band=cfg.get("scout_scan_band", "5"))
         self.wardrive_factory = wardrive or (
             lambda c, g, **extra: Wardrive(c, g, root=root, nodes=self.nodes, cap=self.cap, player=self.player,
-                                          display_profile=profile, **extra))
-        self.recon = recon or Recon(cfg, gps, root=root, nodes=self.nodes, sound=AlertSound(self.player))
+                                          scout=self.scout, display_profile=profile, **extra))
+        self.recon = recon or Recon(cfg, gps, root=root, nodes=self.nodes, sound=AlertSound(self.player),
+                                    scout=self.scout, display_profile=profile)
         self.fox_factory = fox or (lambda c, device: FoxHunt(c, device, self.gps))
         self.fox = None
         self.viewer_factory = viewer or (lambda: skyview.Viewer(
@@ -630,6 +635,22 @@ class App:
         self.confirm("Use saved node settings?", detail, "Use settings", lambda: self.node_identity(request))
 
     def change(self, key, value):
+        if key == "scout_scan_band":
+            if not self.cardputer or value not in ("2.4", "5", "all"):
+                return
+            if self.wardriving or self.recon_running or self.flashing():
+                return self.toast("Stop scanning and flashing before changing Scout bands", AMBER, 5)
+            previous = self.cfg.get(key, "5")
+            if not self.scout.set_band(value):
+                return self.toast("Wait for the Scout connection to close", AMBER, 5)
+            self.cfg[key] = value
+            if not self.save():
+                self.cfg[key] = previous
+                self.scout.set_band(previous)
+                return
+            self.toast("Scout preference saved; scanning requires a verified link", GOLD, 5)
+            self.stale()
+            return
         if key in ("adsb_source", "adsb_hackrf_serial"):
             if self.wardriving or self.sky is not None:
                 return self.toast("Stop the wardrive and close Aircraft before changing its receiver", AMBER, 5)

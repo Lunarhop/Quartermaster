@@ -23,9 +23,9 @@ class Settings(Screen, ListMixin):
     VISIBLE = 7
     WHILE_SCANNING = {key for section, entries in config.SECTIONS
                       if section in ("SCANNING", "DEEP SCAN", "LOGGING", "GPS")
-                      for key, _, _, _ in entries} - {"ignore", "top_board_status"} | {"pi_hat"}
+                      for key, _, _, _ in entries} - {"ignore", "top_board_status"} | {"pi_hat", "scout_scan_band"}
     WHILE_RECON = {key for section, entries in config.SECTIONS if section == "DEEP SCAN"
-                   for key, _, _, _ in entries} | {"pi_hat"}
+                   for key, _, _, _ in entries} | {"pi_hat", "scout_scan_band"}
     HELPER_EVERY = 5.0
     PI_HELP = {"gps_source": "Auto finds a USB receiver or uses gpsd.",
                "country": "Nodes use the Wi-Fi channels allowed in this country.",
@@ -58,6 +58,7 @@ class Settings(Screen, ListMixin):
                     if cardputer is True and entry[0] == "top_board_status":
                         self.items.append(("scout_status", "Scout Cap status", None,
                                            "Check Scout factory firmware through the top connector or detached USB."))
+                        self.items.append(config.SCOUT_SCAN_SETTING)
                 continue
             for key, label, choices, help_line in entries:
                 if key in ("lora", "gps_power", "top_port", "top_usb", "top_board", "top_board_status", "top_module",

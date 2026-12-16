@@ -79,6 +79,10 @@ class Hardware(Screen):
         if card is not None:
             cards.append(card)
         cards.extend(self.power_cards(app, guard))
+        from quartermaster.ui.scout_gpio import hardware_card
+        scout = hardware_card(app)
+        if scout is not None:
+            cards.append(scout)
         known = app.nodes.known()
         blocks = getattr(app.hw, "gh0st_bt_blocks", None)
         if not app.hw.adapters and not any(node["connected"] for node in known):

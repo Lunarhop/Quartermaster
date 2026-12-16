@@ -279,6 +279,7 @@ class SsidConflicts:
                 ap = {"ssid": ssid, "open": open_, "first": now, "last": now, "hits": 0}
             ap["last"] = now
             ap["hits"] += 1
+            ap["position_unknown"] = bool(net.get("position_unknown"))
             self.aps[bssid] = ap
             self.aps.move_to_end(bssid)
             group = self.names.setdefault(ssid, set())
@@ -622,7 +623,10 @@ class DriveWatch:
                 evidence += "; " + clash[1]
         rssi = next((n.get("rssi") for n in networks if str(n.get("bssid", "")).upper() == open_bssid), None)
         tag = zlib.crc32(ssid.encode("utf-8", "replace")) ^ zlib.crc32(open_bssid.encode())
-        self._incident("eviltwin", tag, evidence, ssid, rssi, "wifi", address=open_bssid)
+        unknown = any(self._conflicts.aps.get(bssid, {}).get("position_unknown")
+                      for bssid in (open_bssid, other))
+        self._incident("eviltwin", tag, evidence, ssid, rssi, "wifi", address=open_bssid,
+                       position_unknown=unknown)
 
     def _external(self, alert):
         category = alert.get("category")
@@ -647,7 +651,7 @@ class DriveWatch:
                   "evidence": evidence, "label": LABELS["lorawan"], "vendor": hit["operator"][:31]}
         self._consider("lora", 0, hit["address"], hit["operator"], hit.get("rssi"), result, hit)
 
-    def _incident(self, incident, tag, evidence, name, rssi, transport, address=""):
+    def _incident(self, incident, tag, evidence, name, rssi, transport, address="", *, position_unknown=False):
         """A pattern rather than one device: a deauth flood, an evil twin, or a burst of fake adverts."""
         now = self.monotonic()
         category = INCIDENTS[incident]
@@ -667,12 +671,17 @@ class DriveWatch:
                   "evidence": evidence, "vendor": "", "alert": alert,
                   "source": "dragon" if transport == "dragon" else "scan",
                   "count": 1, "incident": incident}
+        if position_unknown:
+            record["position_unknown"] = True
         self._place(record)
         self._write(record)
         if alert:
             self._raise(category, record, rssi)
 
-    def _place(self, record):
+    def _place(self, record, item=None):
+        if record.get("position_unknown") or item is not None and item.get("position_unknown"):
+            record["position_unknown"] = True
+            return
         fix = self.gps.snapshot()
         if fix.get("valid"):
             record["receiver"] = {"latitude": fix["latitude"], "longitude": fix["longitude"]}
@@ -764,7 +773,7 @@ class DriveWatch:
                 record["ignored"] = True
             if skipped:
                 record["skipped"] = True
-            self._place(record)
+            self._place(record, item)
             self._write(record)
             if alert:
                 device["alert"] = self._raise(category, record, rssi)
@@ -926,6 +935,8 @@ class DriveWatch:
                  "owner": record.get("owner"), "source": record.get("source", "scan"),
                  "receiver": record.get("receiver"), "incident": record.get("incident"),
                  "remote_id": record.get("remote_id")}
+        if record.get("position_unknown"):
+            shown["position_unknown"] = True
         self._show(shown, tone=True)
         return shown
 

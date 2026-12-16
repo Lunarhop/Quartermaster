@@ -1279,6 +1279,29 @@ class NodeManager:
             ids = sorted(set(self.plans) | set(self.left))
             return [self._adapter(node_id) for node_id in ids if self._entry(node_id) is not None]
 
+    def active_count(self, owner):
+        """Scanners confirmed running this owner's current plan, counted once.
+
+        A configured node, a sent START, or a connected bridge alone is not a
+        running scanner. This is a cached status read and sends no commands.
+        """
+        with self.lock:
+            if owner is None or self.owner is not owner:
+                return 0
+            count = 0
+            for node_id in set(self._members()):
+                plan, link = self.plans.get(node_id), self._link(node_id)
+                if plan is None or link is None or getattr(link, "closed", False) or \
+                        node_id in self.identity_errors or node_id in self.lent.values() or \
+                        self.refused.get(node_id) == plan.version or (self._entry(node_id) or {}).get("hub"):
+                    continue
+                reported = link.status or link.hello or {}
+                if reported.get("state") != "run" or reported.get("plan") != plan.version:
+                    continue
+                if planner.share_of(plan) or plan.ble and "ble" in self.scan_capabilities(node_id):
+                    count += 1
+            return count
+
     def _adapter(self, node_id):
         link = self._link(node_id)
         status = link.status if link is not None else None

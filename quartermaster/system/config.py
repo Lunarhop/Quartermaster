@@ -185,7 +185,10 @@ NODE_SETTINGS = [
     ("biscuit_name", "Name on the Biscuit", [("pager", "Pager"), ("quartermaster", "Pager QUARTERMASTER")],
      "What a Biscuit node reports as. Pager is the tested name. The other adds QUARTERMASTER after it."),
 ]
-SETTINGS = [item for _, items in SECTIONS for item in items] + NODE_SETTINGS
+SCOUT_SCAN_SETTING = (
+    "scout_scan_band", "Scout scan bands", [("5", "5 GHz"), ("2.4", "2.4 GHz"), ("all", "Both")],
+    "Scout preference only. Requires a verified scanning link; USB radios and GPS keep their settings.")
+SETTINGS = [item for _, items in SECTIONS for item in items] + NODE_SETTINGS + [SCOUT_SCAN_SETTING]
 DEFAULTS = {key: choices[0][0] for key, _, choices, _ in SETTINGS if choices}
 DEFAULTS.update(min_rssi=-100, rssi_step=4, relog_meters=25, relog_seconds=30, ble_interval=1.0,
                 drive_alert_volume="medium", lora_listen="all", lora_source="auto", lora_tx=False, lora_tx_dbm=17, sdr_ppm=0,

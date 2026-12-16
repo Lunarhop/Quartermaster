@@ -41,12 +41,63 @@ def slot_available(app, managed=None):
 
 
 def last_check_word(app):
+    if scan_snapshot(app).get("scanning") is True:
+        return "Scanning", GREEN
     checked = getattr(app, "_scout_gpio_last_check", None)
     if checked is not None and checked.status is not None:
         return "Last verified", GREEN
     if checked is not None and checked.error:
         return "Check again", AMBER
     return "Check", GOLD
+
+
+def scan_snapshot(app):
+    """Only report the source's current state, never promote an identity check."""
+    source = getattr(app, "scout", None)
+    if not supported(app) or source is None:
+        return {}
+    try:
+        value = source.status()
+        return value if isinstance(value, dict) else {}
+    except Exception:
+        return {}
+
+
+def band_label(app):
+    return {"2.4": "2.4 GHz", "5": "5 GHz", "all": "2.4 + 5 GHz"}.get(
+        app.cfg.get("scout_scan_band", "5"), "5 GHz")
+
+
+def active_band_label(status):
+    bands = set(status.get("active_bands", ()))
+    return "2.4 + 5 GHz" if bands == {"2.4", "5"} else \
+        "2.4 GHz" if bands == {"2.4"} else "5 GHz" if bands == {"5"} else "Bands pending"
+
+
+def scan_word(app):
+    status = scan_snapshot(app)
+    if status.get("scanning") is True:
+        return "Scanning", GREEN
+    if status.get("state") == "ready":
+        return "Ready", GOLD
+    return "Unavailable", AMBER
+
+
+def hardware_card(app):
+    """A prepared GPIO slot is not proof that a scanner is physically connected."""
+    if not slot_available(app):
+        return None
+    status = scan_snapshot(app)
+    word, color = scan_word(app)
+    checked = getattr(app, "_scout_gpio_last_check", None)
+    identified = checked is not None and checked.status is not None
+    active = status.get("scanning") is True
+    detail = ("%s · %d observations" % (active_band_label(status), status.get("received", 0)) if active else
+              "%s selected · Scan link unavailable" % band_label(app) if identified else
+              "%s selected · Check the C5 in My nodes" % band_label(app))
+    return {"tag": "SCOUT", "color": color, "title": "Scout Cap · ESP32-C5",
+            "right": word if active else "Not scanning", "detail": detail,
+            "bands": tuple(status.get("active_bands", ())) if active else ()}
 
 
 def active_checks(app):
@@ -169,9 +220,20 @@ class ScoutGPIO(Screen):
             return [("Esc", "Cancel")]
         if blocked(app):
             return super().hints(app)
-        return [("OK", "Check again" if self.checked_at is not None else "Check"), ("Esc", "Back")]
+        return [("OK", "Check again" if self.checked_at is not None else "Check"),
+                ("B", "Bands"), ("Esc", "Back")]
 
     def handle(self, key, app):
+        if key == "B" and not key.repeat and supported(app) and not self.worker:
+            if app.wardriving or app.recon_running or app.flashing():
+                app.toast("Stop scanning and flashing before changing Scout bands", AMBER, 5)
+                return True
+            from quartermaster.system.config import SCOUT_SCAN_SETTING
+            from quartermaster.ui.screens.dialogs import Picker
+            app.push(Picker("SCOUT SCAN BANDS", [(value, label, "") for value, label in SCOUT_SCAN_SETTING[2]],
+                            app.cfg.get("scout_scan_band", "5"),
+                            lambda value: app.change("scout_scan_band", value)))
+            return True
         if key == "ENTER" and not key.repeat and not self.worker:
             self._start(app)
             return True
@@ -234,9 +296,13 @@ class ScoutGPIO(Screen):
             link, color = "Not checked", MUTED
         gps, gps_color = gps_status(app)
         firmware = "Pingequa " + self.status.version if self.status is not None else "—"
-        rows = (("C5 link", link, color), ("Firmware", firmware, TEXT), ("Host GPS", gps, gps_color))
+        scan, scan_color = scan_word(app)
+        live = scan_snapshot(app)
+        scan_bands = active_band_label(live) if live.get("scanning") is True else band_label(app)
+        rows = (("C5 link", link, color), ("Firmware", firmware, TEXT), ("Host GPS", gps, gps_color),
+                ("Local scan", scan_bands + " · " + scan, scan_color))
         for index, (label, value, color) in enumerate(rows):
-            y = TOP + 30 + index * 18
+            y = TOP + 24 + index * 17
             c.text((10, y), label, font("ui", 10), MUTED)
             c.text((89, y), value, font("bold", 10), color, width=W - 99)
         reason = blocked(app, self.worker)
@@ -252,5 +318,5 @@ class ScoutGPIO(Screen):
         else:
             detail = "Press OK to check the seated Scout."
         for index, line in enumerate(c.wrap(detail, W - 20, font("ui", 10))[:2]):
-            c.text((10, TOP + 87 + index * 12), line, font("ui", 10), AMBER if self.error or reason else MUTED)
-        c.text((10, TOP + 119), "Identity check only. No node or hub link.", font("ui", 10), GOLD)
+            c.text((10, TOP + 92 + index * 12), line, font("ui", 9), AMBER if self.error or reason else MUTED)
+        c.text((10, TOP + 117), "Factory firmware has no cluster bridge.", font("ui", 9), GOLD)

@@ -2840,7 +2840,7 @@ def test_the_aircraft_count_is_amber_when_not_listening_and_left_out_when_it_doe
     press(live, "W")
     hear(live, plane("a1b2c3", 25.2, -77.7))
     assert placed(live, monkeypatch)["1 aircraft"][1] == gfx.MUTED
-    monkeypatch.setattr(adsb.Receiver, "count", property(lambda self: 10 ** 16))
+    monkeypatch.setattr(adsb.Receiver, "count", property(lambda self: 10 ** 80))
     texts = placed(live, monkeypatch)
     assert "3 radios" in texts and not any(text.endswith(" aircraft") for text in texts)
     press(live, "ENTER", "ENTER")
@@ -3196,8 +3196,8 @@ def test_a_full_counter_row_still_shows_the_mesh_count_and_a_stopped_cap_is_said
                 [{"interface": "node%d" % i, "method": "node"} for i in range(2)])
     monkeypatch.setattr(app.drive, "status", lambda: dict(real(), **full))
     texts = placed(app, monkeypatch)
-    assert texts["9 mesh"][0] == texts["23 aircraft"][0] == texts["5 radios"][0]
-    assert texts["9 mesh"][1] == gfx.MUTED and "3 radios + 2 nodes" not in texts
+    assert texts["9 mesh"][0] == texts["23 aircraft"][0] == texts["3 radios + 2 nodes"][0]
+    assert texts["9 mesh"][1] == gfx.MUTED and texts["Nodes 0"][0] < texts["9 mesh"][0]
     monkeypatch.setattr(app.drive, "status", lambda: dict(real(), **dict(full, lora={"state": mesh.FAILED})))
     assert "The LoRa cap stopped listening. See Hardware." in screen_text(app, drawn)
     full.update(aircraft=None, mesh=None)
@@ -3221,7 +3221,7 @@ def test_the_radios_count_never_runs_into_the_pills(tmp_path, monkeypatch):
 
         def record_pill(canvas, x, y, text, *args, **kwargs):
             width = pill(canvas, x, y, text, *args, **kwargs)
-            ends.append(x + width)
+            ends.append((y, x + width))
             return width
 
         def record(canvas, xy, text, f, fill=gfx.TEXT, anchor="la"):
@@ -3233,14 +3233,19 @@ def test_the_radios_count_never_runs_into_the_pills(tmp_path, monkeypatch):
             patch.setattr(gfx.Canvas, "pill", record_pill)
             patch.setattr(gfx.Canvas, "put", record)
             app.compose()
-        return max(ends), found
+        return {y: max(end for row_y, end in ends if row_y == y) for y, _ in ends}, found
     end, found = row(**crowded)
-    assert "2 radios + 1 node" not in found and found["3 radios"][1] >= end + 6
+    radios = found["2 radios + 1 node"]
+    assert radios[0][1] > found["Nodes 0"][0][1] and radios[1] >= end[radios[0][1] - 1] + 6
+    assert found["Nodes 0"][1] >= end[screens.TOP + 45] + 6
     end, found = row(**dict(crowded, bands={"2.4": 12345, "5": 6789, "6": 3210}, watch=dict(crowded["watch"],
                                                                                           alerts=123)))
-    assert end > gfx.W - 40 and not [text for text in found if "radio" in text or "node" in text]
+    assert found["2 radios + 1 node"][0][1] > found["Nodes 0"][0][1]
+    assert found["Nodes 0"][1] >= end[screens.TOP + 45] + 6
     end, found = row()
-    assert found["3 radios"][0] == (gfx.W - 4, screens.TOP + 46) and found["3 radios"][1] >= end + 6
+    assert found["3 radios"][0][1] == screens.TOP + 46
+    assert found["3 radios"][1] >= end[screens.TOP + 45] + 6
+    assert found["3 radios"][0][0] <= found["Nodes 0"][1] - 8
     press(app, "ENTER", "ENTER")
 
 

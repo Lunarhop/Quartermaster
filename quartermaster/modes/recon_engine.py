@@ -21,7 +21,7 @@ from quartermaster.alerts import drive_watch, recon, tones
 from quartermaster.logbook import wigle
 from quartermaster.logbook.gnss import gps_epoch
 from quartermaster.logbook.tracker import distance_m
-from quartermaster.modes.engine import DEFAULT_ROOT, MIN_FREE_BYTES
+from quartermaster.modes.engine import BANDS, DEFAULT_ROOT, MIN_FREE_BYTES, _ScoutSession
 from quartermaster.radio import deepscan
 from quartermaster.radio.ble import BleScanner
 from quartermaster.radio.wifi import ScanUnavailable, WifiFleet
@@ -82,7 +82,7 @@ class AlertSound:
 
 class Recon:
     def __init__(self, cfg, gps, root=DEFAULT_ROOT, adapters=None, ble=None, fleet=WifiFleet, sound=None,
-                 clock=time.time, nodes=None, deep=deepscan.DeepScan):
+                 clock=time.time, nodes=None, deep=deepscan.DeepScan, *, display_profile="cardputer", scout=None):
         self.cfg = dict(cfg)
         self.deep_class, self.deep = deep, None
         self.nodes = nodes
@@ -112,6 +112,7 @@ class Recon:
         self._stop = threading.Event()
         self._threads = []
         self._hotplug = False
+        self._scout = _ScoutSession(self, scout, display_profile == "cardputer" and self.cfg.get("wifi", True))
 
     def enabled(self, category):
         return category in self.cfg.get("recon_categories", recon.CATEGORIES)
@@ -163,6 +164,7 @@ class Recon:
             self._threads.append(threading.Thread(target=self._ble_loop, daemon=True, name="recon-ble"))
             for thread in self._threads:
                 thread.start()
+            self._scout.start(BANDS.get(self.cfg.get("wifi_bands", "all")))
         except Exception:
             self.state = "idle"
             ownership.release("recon")
@@ -229,6 +231,7 @@ class Recon:
             return
         self.state = "stopping"
         self._stop.set()
+        self._scout.stop()
         if self.nodes is not None:
             self.nodes.detach(self)
         if self.fleet is not None:
@@ -260,7 +263,7 @@ class Recon:
         found = self.fleet.status() if self.fleet else []
         if self.deep is not None and self.fleet:
             found += self.deep.radio_status()
-        return found + (self.nodes.adapters() if self.nodes is not None and self.fleet else [])
+        return found + (self.nodes.adapters() if self.nodes is not None and self.fleet else []) + self._scout.radios()
 
     def _wifi_sink(self, networks, adapter):
         for net in networks:
@@ -334,7 +337,8 @@ class Recon:
             result = known["result"]
         category = result.get("category")
         shown = bool(category) and self.enabled(category) and result["confidence"] >= self.display_min()
-        gps = self.gps.snapshot()
+        # A delayed batch without observation ages cannot use its arrival position.
+        gps = {} if item.get("position_unknown") else self.gps.snapshot()
         rssi = item.get("rssi")
         key = (transport, address)
         record = alert = None
@@ -486,13 +490,17 @@ class Recon:
         now = self.clock()
         active = [d for d in devices if now - d["last_seen"] < ACTIVE_SECONDS]
         flagged = [d for d in devices if d.get("category")]
-        return {"wifi": sum(1 for d in active if d["transport"] == "wifi"),
+        summary = {"wifi": sum(1 for d in active if d["transport"] == "wifi"),
                 "ble": sum(1 for d in active if d["transport"] == "ble"),
                 "flagged": sum(1 for d in active if d.get("category")), "flagged_total": len(flagged),
                 "strong": sum(1 for d in active if d.get("category") and d.get("confidence", 0) >= recon.STRONG),
                 "following": sum(1 for d in devices if d.get("follow")),
                 "wifi_total": self.totals["wifi"], "ble_total": self.totals["ble"],
                 "radios": len(self.radio_status())}
+        scout = self._scout.status()
+        if scout is not None:
+            summary["scout"] = scout
+        return summary
 
 
 def _plain(value):
