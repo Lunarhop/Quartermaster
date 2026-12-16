@@ -50,7 +50,8 @@ static int uart_driver_install(int p,int rx,int tx,int q,void *h,int flags) {
 }
 static int uart_driver_delete(int p) {assert(p==1); deletes++; return 0;}
 static int uart_param_config(int p,const uart_config_t *c) {
-    assert(p==1 && c->baud_rate==115200 && c->data_bits==8 && c->stop_bits==1 && !c->flow_ctrl);
+    assert(p==1 && c->baud_rate==(NODE_SCOUT_GPIO_FLOW ? 38400:115200));
+    assert(c->data_bits==8 && c->parity==UART_PARITY_DISABLE && c->stop_bits==1 && !c->flow_ctrl);
     return config_failure ? -1:0;
 }
 static int uart_set_pin(int p,int tx,int rx,int rts,int cts) {

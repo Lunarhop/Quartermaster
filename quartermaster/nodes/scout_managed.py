@@ -36,6 +36,7 @@ class FirmwareProfile:
     clock_rate_error_ppm: float | None = None
     allow_historical_placement: bool = False
     expected_factory_id: str | None = None
+    baudrate: int = 115200
 
     def identity_bound(self):
         value = self.expected_factory_id
@@ -109,7 +110,7 @@ class ScoutConnector:
     def __init__(self, *, cardputer=False, enabled=False, profile=None, environment=None,
                  leases=hardware, monotonic=time.monotonic, kernel=platform.release,
                  client_factory=Client, nonce=lambda: secrets.randbelow(0xffffffff) + 1, cancelled=None,
-                 scan_band="5"):
+                 scan_band="5", rails=None):
         self.cardputer, self.enabled = cardputer is True, enabled is True
         self.profile, self.environment = profile, environment
         self.leases, self.monotonic, self.kernel = leases, monotonic, kernel
@@ -117,11 +118,13 @@ class ScoutConnector:
         self.cancelled = cancelled or (lambda: False)
         self.scan_band = scan_band if scan_band in ("2.4", "5", "all") else "5"
         self.error = ""
+        self.rails = rails
 
     def available(self):
         return self.cardputer and self.enabled and isinstance(self.profile, FirmwareProfile) and \
             self.profile.accepted is True and re.fullmatch(r"[0-9A-Za-z.-]{1,64}", self.profile.firmware) is not None and \
-            "gpio-flow2" in self.profile.capabilities and self.profile.identity_bound()
+            "gpio-flow2" in self.profile.capabilities and self.profile.identity_bound() and \
+            type(self.profile.baudrate) is int and self.profile.baudrate in (38400, 115200)
 
     def open(self):
         """Open and verify a native managed node. Returns an owned whole-record port."""
@@ -134,12 +137,14 @@ class ScoutConnector:
         policy = AgePolicy(rate_error_ppm=self.profile.clock_rate_error_ppm,
                            allow_historical_placement=self.profile.allow_historical_placement)
         policy.validate()
-        environment = self.environment or scout_gpio._Environment()
+        environment = self.environment or scout_gpio._Environment(baudrate=self.profile.baudrate)
+        if getattr(environment, "baudrate", self.profile.baudrate) != self.profile.baudrate:
+            raise ValueError("Scout UART speed does not match the selected firmware profile")
         owner, held, serial, client, port = object(), False, None, None, None
         began = self.monotonic()
         deadline = began + 25
         last_guard = began
-        closed = False
+        closed = power_held = False
 
         def remaining():
             if self.cancelled():
@@ -160,8 +165,12 @@ class ScoutConnector:
                 if serial is not None:
                     serial.close()
             finally:
-                if held:
-                    self.leases.let_go_port(scout_gpio.PORT, owner)
+                try:
+                    if power_held:
+                        self.rails.restore(owner)
+                finally:
+                    if held:
+                        self.leases.let_go_port(scout_gpio.PORT, owner)
 
         def guard():
             nonlocal last_guard
@@ -198,6 +207,10 @@ class ScoutConnector:
                     not self.leases.hold_port(scout_gpio.PORT, owner):
                 raise ValueError("Scout GPIO link is busy or requires recovery")
             held = True
+            if self.rails is not None:
+                if not self.rails.retain_on(owner, [hardware.TOP_PORT_POWER]):
+                    raise ValueError("Scout power is unavailable; no serial connection opened")
+                power_held = True
             environment.clock(remaining())
             serial = environment.open()
             environment.verify_open(serial, before)

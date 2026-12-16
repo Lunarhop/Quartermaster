@@ -20,6 +20,78 @@ VERSION = "1.3.2-scout-gpio-exp.1"
 CAPS = "wifi24+wifi5+ble+espnow+gpio-flow2"
 
 
+@pytest.mark.parametrize("failure", [False, True])
+def test_shared_power_owner_survives_gps_release_and_cleans_up(shared, tmp_path, monkeypatch, failure):
+    from quartermaster.system.power import Rails
+    device, env, leases, connector = connection(shared)
+    path = tmp_path / "top"
+    path.write_text("0")
+    rails = Rails([path], keep=lambda _: False)
+    assert rails.on("gps")
+    connector.rails = rails
+    monkeypatch.setattr(hardware, "TOP_PORT_POWER", path)
+    real_open = env.open
+
+    def release_gps_before_open():
+        rails.restore("gps")
+        assert path.read_text() == "1"
+        if failure:
+            raise OSError("Synthetic open failure")
+        return real_open()
+
+    env.open = release_gps_before_open
+    if failure:
+        with pytest.raises(OSError, match="Synthetic"):
+            connector.open()
+    else:
+        port = connector.open()
+        assert path.read_text() == "1"
+        port.close()
+        port.close()
+    assert path.read_text() == "0" and leases.owner is None
+    assert not rails._users and not rails._original
+
+
+def test_power_claim_refusal_never_opens_gpio(shared, tmp_path, monkeypatch):
+    from quartermaster.system.power import Rails
+    device, env, leases, connector = connection(shared)
+    path = tmp_path / "top"
+    path.write_text("0")
+    connector.rails = Rails([path])
+    monkeypatch.setattr(hardware, "TOP_PORT_POWER", path)
+    with pytest.raises(ValueError, match="power is unavailable"):
+        connector.open()
+    assert env.opens == 0 and leases.owner is None and path.read_text() == "0"
+
+
+@pytest.mark.parametrize("baud", [True, 0, 9600, 57600, "38400"])
+def test_only_reviewed_profile_baud_allowed(shared, baud):
+    device, env, leases, connector = connection(shared, baudrate=baud)
+    assert not connector.available()
+    with pytest.raises(ValueError):
+        connector.open()
+    assert env.opens == 0 and leases.owner is None
+
+
+def test_slow_profile_does_not_accept_a_different_environment_baud(shared):
+    device, env, leases, connector = connection(shared, baudrate=38400)
+    env.baudrate = 115200
+    with pytest.raises(ValueError, match="UART speed"):
+        connector.open()
+    assert env.opens == 0 and leases.owner is None
+
+
+def test_selected_profile_creates_matching_environment(shared, monkeypatch):
+    device, env, leases, connector = connection(shared, baudrate=38400)
+    calls = []
+    connector.environment = None
+    monkeypatch.setattr(scout_managed.scout_gpio, "_Environment",
+                        lambda **kw: calls.append(kw) or env)
+    port = connector.open()
+    port.close()
+    assert calls == [{"baudrate": 38400}]
+
+
 class Scout(FakeHub):
     def _hello(self):
         self.last_hello = self.clock()

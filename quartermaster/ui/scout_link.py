@@ -60,7 +60,8 @@ class ScoutLink(Screen):
             return
         self.error = ""
         connector = ScoutConnector(cardputer=True, enabled=True, profile=app._scout_profile,
-                                   cancelled=self.cancel.is_set, scan_band=app.cfg.get("scout_scan_band", "5"))
+                                   cancelled=self.cancel.is_set, scan_band=app.cfg.get("scout_scan_band", "5"),
+                                   rails=getattr(app.gps, "rails", None))
 
         def finish(node_id, error):
             if self.cancel.is_set():

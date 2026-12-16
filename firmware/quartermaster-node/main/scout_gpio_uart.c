@@ -36,7 +36,12 @@ typedef qm_sp_result core_result;
 #define SCOUT_PORT UART_NUM_1
 #define SCOUT_RX 6
 #define SCOUT_TX 7
+#if NODE_SCOUT_GPIO_FLOW
+/* Explicit slow-link experiment; the frozen identity bench is unchanged. */
+#define SCOUT_BAUD 38400
+#else
 #define SCOUT_BAUD 115200
+#endif
 #define SCOUT_RX_BYTES 512
 #define SCOUT_TX_BYTES 256
 #define SCOUT_TX_WAIT_MS 50

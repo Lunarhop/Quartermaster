@@ -75,6 +75,7 @@ def test_connection_returns_to_managed_nodes_and_preserves_gps(rig, monkeypatch)
     press(app, "ENTER")
     settle(app, page)
     assert len(calls) == 1 and isinstance(app.screen, screens.Nodes)
+    assert calls[0].rails is getattr(app.gps, "rails", None)
     assert "top connector" in app.toast_text
     assert app.gps.snapshot() == before
 
