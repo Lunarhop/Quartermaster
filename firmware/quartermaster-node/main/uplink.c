@@ -13,6 +13,9 @@
 #include "chip.h"
 #include "node.h"
 #include "profile.h"
+#if NODE_SCOUT_GPIO_POLL_BENCH
+#include "scout_gpio_uart.h"
+#endif
 
 #define QUEUE_LEN 128
 #define RX_BUF 512
@@ -29,7 +32,7 @@
 #define LOG_MAX 64
 #define RAW_POLL_MS 10
 
-enum { PORT_USB, PORT_UART, PORT_GPIO, PORTS, PORT_UNKNOWN = -1 };
+enum { PORT_USB, PORT_UART, PORT_GPIO, PORTS, PORT_UNKNOWN = -1, PORT_SCOUT = -2 };
 
 typedef struct {
     char kind;
@@ -65,7 +68,7 @@ static int port_write(int port, const char *s, size_t n)
         }
         return usb_serial_jtag_write_bytes(s, n, 0) == (int)n;
     }
-    if (NODE_SCOUT_USB) {
+    if (NODE_SCOUT_BOARD) {
         return -1;
     }
     uart_port_t uart = UART_PORT;
@@ -87,6 +90,11 @@ static void emit(const char *s, int n)
     if (n <= 0) {
         return;
     }
+#if NODE_SCOUT_GPIO_POLL_BENCH
+    if (!scout_gpio_uart_enqueue(s, (size_t)n, node_ms())) {
+        __atomic_add_fetch(&node.dropped, 1, __ATOMIC_RELAXED);
+    }
+#endif
     for (int port = 0; port < PORTS; port++) {
         uint32_t start = node_ms();
         while (port_write(port, s, n) == 0 && port == host_port &&
@@ -209,18 +217,79 @@ static void rx_bytes(int port, rx_line_t *l, const uint8_t *b, int n)
     }
 }
 
+#if NODE_SCOUT_GPIO_POLL_BENCH
+static bool scout_command_ok(const char *line, size_t n)
+{
+    if (!line || n < 7 || n > PROTO_LINE_MAX || line[n - 1] != '\n' || line[n - 4] != '*') {
+        return false;
+    }
+    for (size_t i = 0; i + 1 < n; ++i) {
+        if ((unsigned char)line[i] < 32 || (unsigned char)line[i] > 126) {
+            return false;
+        }
+    }
+    if (memchr(line, '*', n) != line + n - 4) {
+        return false;
+    }
+    proto_cmd_t c;
+    if (proto_parse(line, n, &c) != PROTO_CMD || c.argc > PROTO_ARGS_MAX) {
+        return false;
+    }
+    if (strcmp(c.name, "TO") == 0) {
+        return c.argc >= 2 && (strcmp(c.argv[1], "HELLO") == 0 || strcmp(c.argv[1], "PLAN") == 0);
+    }
+    static const char *const allowed[] = {"HELLO", "PLAN", "START", "STOP", "HUB", "USB", "PAIR", "ADMIT", "FORGET"};
+    for (size_t i = 0; i < sizeof(allowed) / sizeof(allowed[0]); ++i) {
+        if (strcmp(c.name, allowed[i]) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool scout_usb_takeover(void)
+{
+    /* Stop the old GPIO owner's radio immediately, even if the bounded mutex
+     * attempt must be retried. Existing USB-owned scanning is left intact. */
+    if (host_port == PORT_SCOUT) {
+        node_run(false);
+        host_port = PORT_UNKNOWN;
+    }
+    return scout_gpio_uart_abort();
+}
+#endif
+
 static void rx_task(void *arg)
 {
     static rx_line_t lines[PORTS];
     uint8_t b[64];
+#if NODE_SCOUT_GPIO_POLL_BENCH
+    int usb_pending = 0;
+#endif
     for (;;) {
         int got = 0, n;
+#if NODE_SCOUT_GPIO_POLL_BENCH
+        if (usb_pending <= 0) {
+            usb_pending = usb_serial_jtag_read_bytes(b, sizeof(b), 0);
+        }
+        n = usb_pending;
+#else
         n = usb_serial_jtag_read_bytes(b, sizeof(b), 0);
+#endif
         if (n > 0) {
+#if NODE_SCOUT_GPIO_POLL_BENCH
+            if (!scout_usb_takeover()) {
+                /* Retain these USB bytes without dispatch or GPIO polling
+                 * until the previous transport is synchronously disarmed. */
+                vTaskDelay(1);
+                continue;
+            }
+            usb_pending = 0;
+#endif
             rx_bytes(PORT_USB, &lines[PORT_USB], b, n);
             got += n;
         }
-        n = NODE_SCOUT_USB ? 0 : uart_read_bytes(UART_PORT, b, sizeof(b), 0);
+        n = NODE_SCOUT_BOARD ? 0 : uart_read_bytes(UART_PORT, b, sizeof(b), 0);
         if (n > 0) {
             rx_bytes(PORT_UART, &lines[PORT_UART], b, n);
             got += n;
@@ -232,6 +301,23 @@ static void rx_task(void *arg)
                 got += n;
             }
         }
+#if NODE_SCOUT_GPIO_POLL_BENCH
+        char command[PROTO_LINE_MAX + 1];
+        size_t length;
+        int state = scout_gpio_uart_poll(node_ms(), command, PROTO_LINE_MAX, &length);
+        if (state == SCOUT_UART_COMMAND) {
+            if (scout_command_ok(command, length)) {
+                host_port = PORT_SCOUT;
+                node_line(command, length);
+            } else {
+                uplink_ack("GPIO", false, "bench-command");
+            }
+            got++;
+        } else if (state == SCOUT_UART_CLOSED && host_port == PORT_SCOUT) {
+            node_run(false);
+            host_port = PORT_UNKNOWN;
+        }
+#endif
         if (!got) {
             vTaskDelay(pdMS_TO_TICKS(10));
         }
@@ -266,14 +352,17 @@ void uplink_init(size_t tx_buf, bool gpio)
         .flow_ctrl = UART_HW_FLOWCTRL_DISABLE,
         .source_clk = UART_SCLK_DEFAULT,
     };
-    if (!NODE_SCOUT_USB) {
+    if (!NODE_SCOUT_BOARD) {
         ESP_ERROR_CHECK(uart_driver_install(UART_PORT, RX_BUF, tx_buf, 0, NULL, 0));
         ESP_ERROR_CHECK(uart_param_config(UART_PORT, &cfg));
         ESP_ERROR_CHECK(uart_set_pin(UART_PORT, UART_TX, UART_RX, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE));
     }
-    if (gpio && !NODE_SCOUT_USB) {
+    if (gpio && !NODE_SCOUT_BOARD) {
         gpio_init(tx_buf, &cfg);
     }
+#if NODE_SCOUT_GPIO_POLL_BENCH
+    scout_gpio_uart_init();
+#endif
     queue = xQueueCreate(QUEUE_LEN, sizeof(rec_t));
     raw = xRingbufferCreate(tx_buf, RINGBUF_TYPE_NOSPLIT);
     assert(queue && raw);
@@ -350,7 +439,7 @@ void uplink_flush(uint32_t ms)
         }
         vTaskDelay(1);
     } while (node_ms() - start < ms);
-    if (!NODE_SCOUT_USB) {
+    if (!NODE_SCOUT_BOARD) {
         uart_wait_tx_done(UART_PORT, pdMS_TO_TICKS(50));
     }
     if (gpio_link) {

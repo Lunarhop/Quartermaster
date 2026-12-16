@@ -87,7 +87,10 @@ def main():
                                                         for t in args.targets]
     for build in builds:
         with open(os.path.join(build, 'sdkconfig')) as f:
-            scout = 'CONFIG_QM_SCOUT_USB=y' in f.read().splitlines()
+            settings = set(f.read().splitlines())
+            scout = 'CONFIG_QM_SCOUT_USB=y' in settings
+        if 'CONFIG_QM_SCOUT_GPIO=y' in settings:
+            raise SystemExit('Experimental Scout GPIO builds cannot be packaged')
         if scout != bool(args.scout_build):
             raise SystemExit('Scout and standard build profiles cannot be mixed')
 

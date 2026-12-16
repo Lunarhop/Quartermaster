@@ -15,6 +15,8 @@ def check(build, nm="riscv32-esp-elf-nm"):
     build = Path(build)
     settings = set((build / "sdkconfig").read_text(encoding="utf-8").splitlines())
     missing = REQUIRED - settings
+    if "CONFIG_QM_SCOUT_GPIO=y" in settings:
+        raise ValueError("Scout USB configuration cannot enable the experimental GPIO profile")
     if missing:
         raise ValueError("Scout configuration is missing: " + ", ".join(sorted(missing)))
     description = json.loads((build / "project_description.json").read_text(encoding="utf-8"))
