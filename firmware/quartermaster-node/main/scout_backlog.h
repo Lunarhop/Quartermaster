@@ -42,3 +42,11 @@ size_t scout_backlog_clear(scout_backlog_t *queue);
  * Returns the new size or -1 for malformed/stale/oversize data. */
 int scout_record_age(char *out, size_t capacity, const char *line, size_t size, uint32_t elapsed_ms);
 bool scout_record_control(const char *line, size_t size);
+
+typedef bool (*scout_emit_fn)(void *context, const char *line, size_t size, uint32_t at, uint32_t epoch);
+typedef bool (*scout_visit_fn)(void *source, scout_emit_fn emit, void *context);
+/* Caller owns both queues exclusively. The source is visited twice; all
+ * proposed bytes are checked before writing, and any changed/failed second
+ * pass restores queue metadata before readers can observe a partial batch. */
+bool scout_backlog_accept(scout_backlog_t *data, scout_backlog_t *controls,
+                           scout_visit_fn visit, void *source);

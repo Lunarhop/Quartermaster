@@ -155,6 +155,48 @@ bool scout_record_control(const char *line, size_t size)
     return line[inner + 1] == 'A' || line[inner + 1] == 'H' || line[inner + 1] == 'I';
 }
 
+typedef struct {
+    scout_backlog_t *queue[2];
+    size_t needed[2];
+    bool commit;
+} transaction_t;
+
+static bool transaction_emit(void *context, const char *line, size_t size, uint32_t at, uint32_t epoch)
+{
+    transaction_t *t = context;
+    if (!line || !size || size > SCOUT_RECORD_BYTES || !epoch) return false;
+    unsigned kind = scout_record_control(line, size) ? 1 : 0;
+    size_t bytes = size + SCOUT_RECORD_HEADER;
+    if (!t->commit) {
+        if (bytes > scout_backlog_space(t->queue[kind]) - t->needed[kind]) return false;
+        t->needed[kind] += bytes;
+        return true;
+    }
+    if (bytes > t->needed[kind] || !scout_backlog_push_one(t->queue[kind], line, size, at, epoch)) return false;
+    t->needed[kind] -= bytes;
+    return true;
+}
+
+bool scout_backlog_accept(scout_backlog_t *data, scout_backlog_t *controls,
+                           scout_visit_fn visit, void *source)
+{
+    if (!data || !controls || data == controls || !visit) return false;
+    transaction_t t = {.queue = {data, controls}};
+    if (!visit(source, transaction_emit, &t)) return false;
+    size_t write[2] = {data->write, controls->write}, used[2] = {data->used, controls->used};
+    t.commit = true;
+    bool accepted = visit(source, transaction_emit, &t) && !t.needed[0] && !t.needed[1];
+    if (!accepted) {
+        /* Capacity was reserved before appending. No byte of a prior record
+         * can have been overwritten; unpublished free bytes are irrelevant. */
+        for (unsigned i = 0; i < 2; ++i) {
+            t.queue[i]->write = write[i];
+            t.queue[i]->used = used[i];
+        }
+    }
+    return accepted;
+}
+
 int scout_record_age(char *out, size_t capacity, const char *line, size_t size, uint32_t elapsed_ms)
 {
     if (!out || !line || size < 7 || size > SCOUT_RECORD_BYTES || elapsed_ms > INT32_MAX ||

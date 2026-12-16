@@ -45,10 +45,6 @@ static char line[PROTO_LINE_MAX + 1];
 static jc_t jcs[WIRE_NODES];
 static uint8_t jc_ver, jc_frame_buf[ENOW_MSG_LEN];
 static char jc_text_buf[PROTO_LINE_MAX + 1], jc_wrap[PROTO_LINE_MAX + 1];
-#if NODE_SCOUT_GPIO_FLOW
-/* Only the hub task uses this scratch batch, while holding the hub mutex. */
-static scout_batch_t relay_batch, relay_controls;
-#endif
 
 static bool member(const wire_peer_t *p)
 {
@@ -768,19 +764,23 @@ static void relay(wire_peer_t *p, const wire_data_t *d, uint32_t now)
 }
 
 #if NODE_SCOUT_GPIO_FLOW
-static bool relay_accept(wire_peer_t *p, const wire_data_t *d, uint32_t received_at)
+typedef struct {
+    wire_peer_t *peer;
+    const wire_data_t *data;
+    uint32_t received_at, now, epoch;
+    unsigned records;
+} relay_source_t;
+
+static bool relay_visit(void *source, scout_emit_fn emit, void *context)
 {
-    uint32_t epoch;
-    if (!uplink_raw_epoch(&epoch)) {
-        return false;
-    }
-    relay_batch.used = 0;
-    relay_controls.used = 0;
+    relay_source_t *s = source;
+    wire_peer_t *p = s->peer;
+    const wire_data_t *d = s->data;
+    s->records = 0;
     size_t pos = 0, len, ilen;
-    uint32_t stamp, now = node_ms();
+    uint32_t stamp;
     const char *l, *inner;
     uint8_t who[6];
-    unsigned records = 0;
     while (wire_rec_next(d, &pos, &stamp, &l, &len)) {
         if (wire_inner(l, len, who, &inner, &ilen)) {
             wire_peer_t *from = find(who);
@@ -795,19 +795,24 @@ static bool relay_accept(wire_peer_t *p, const wire_data_t *d, uint32_t received
             continue; /* Apply membership metadata only after batch acceptance. */
         }
         uint64_t elapsed = (uint32_t)(d->now - stamp);
-        elapsed += (uint32_t)(now - received_at);
+        elapsed += (uint32_t)(s->now - s->received_at);
         uint32_t age = elapsed > UINT32_MAX ? UINT32_MAX : (uint32_t)elapsed;
         int n = wire_relay(line, sizeof(line), p->mac, l, len, age);
-        scout_batch_t *target = n > 0 && scout_record_control(line, (size_t)n) ? &relay_controls : &relay_batch;
-        if (n <= 0 || !scout_batch_add(target, line, (size_t)n, now, epoch)) {
+        if (n <= 0 || !emit(context, line, (size_t)n, s->now, s->epoch)) {
             return false;
         }
-        ++records;
+        ++s->records;
     }
-    if (!uplink_raw_batch(&relay_batch, &relay_controls, epoch)) {
+    return true;
+}
+
+static bool relay_accept(wire_peer_t *p, const wire_data_t *d, uint32_t received_at)
+{
+    relay_source_t source = {.peer = p, .data = d, .received_at = received_at, .now = node_ms()};
+    if (!uplink_raw_epoch(&source.epoch) || !uplink_raw_accept(relay_visit, &source, source.epoch)) {
         return false;
     }
-    relayed += records;
+    relayed += source.records;
     return true;
 }
 #endif

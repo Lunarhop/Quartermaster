@@ -57,7 +57,9 @@ typedef struct {
 } rec_t;
 
 static QueueHandle_t queue;
+#if !NODE_SCOUT_GPIO_FLOW
 static RingbufHandle_t raw;
+#endif
 static uint32_t seq;
 static volatile int host_port = PORT_UNKNOWN;
 static volatile bool writing;
@@ -516,8 +518,12 @@ void uplink_init(size_t tx_buf, bool gpio)
     scout_gpio_uart_init();
 #endif
     queue = xQueueCreate(QUEUE_LEN, sizeof(rec_t));
+#if !NODE_SCOUT_GPIO_FLOW
     raw = xRingbufferCreate(tx_buf, RINGBUF_TYPE_NOSPLIT);
     assert(queue && raw);
+#else
+    assert(queue);
+#endif
 #if NODE_SCOUT_GPIO_FLOW
     control_queue = xQueueCreate(16, sizeof(rec_t));
     backlog_lock = xSemaphoreCreateMutex();
@@ -618,7 +624,9 @@ void uplink_flush(uint32_t ms)
     uint32_t start = node_ms();
     UBaseType_t raw_left = 0;
     do {
+#if !NODE_SCOUT_GPIO_FLOW
         vRingbufferGetInfo(raw, NULL, NULL, NULL, NULL, &raw_left);
+#endif
         if (!uxQueueMessagesWaiting(queue) && !raw_left && !writing
 #if NODE_SCOUT_GPIO_FLOW
             && !uxQueueMessagesWaiting(control_queue) && !flow_waiting()
@@ -684,24 +692,16 @@ bool uplink_raw_epoch(uint32_t *epoch)
     return scout_gpio_uart_epoch(epoch) && *epoch != 0;
 }
 
-bool uplink_raw_batch(const scout_batch_t *batch, const scout_batch_t *controls, uint32_t epoch)
+bool uplink_raw_accept(scout_visit_fn visit, void *source, uint32_t epoch)
 {
     uint32_t current;
     if (!uplink_raw_epoch(&current) || current != epoch) {
         return false;
     }
     xSemaphoreTake(backlog_lock, portMAX_DELAY);
-    /* Both batches are constructed by the bounded encoder. Reserve both byte
-     * budgets under this lock before committing either, so the sender receives
-     * one atomic answer even when its frame mixes observations and identity. */
-    bool accepted = scout_batch_valid(batch) && scout_batch_valid(controls) &&
-                    batch->used <= scout_backlog_space(&backlog) &&
-                    controls->used <= scout_backlog_space(&control_backlog);
-    if (accepted) {
-        accepted = scout_backlog_push(&backlog, batch);
-        bool controls_ok = scout_backlog_push(&control_backlog, controls);
-        assert(accepted && controls_ok);
-    }
+    /* The immutable radio frame is already retained by the caller. Visit it
+     * twice under this lock instead of allocating two additional8KB copies. */
+    bool accepted = scout_backlog_accept(&backlog, &control_backlog, visit, source);
     xSemaphoreGive(backlog_lock);
     return accepted;
 }

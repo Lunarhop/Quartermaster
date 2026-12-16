@@ -60,7 +60,7 @@ bool uplink_raw_fits(size_t need);
 #if NODE_SCOUT_GPIO_FLOW
 bool uplink_wifi_interval(const proto_wifi_t *w, uint32_t start, uint32_t end, TickType_t wait);
 bool uplink_raw_epoch(uint32_t *epoch);
-bool uplink_raw_batch(const scout_batch_t *batch, const scout_batch_t *controls, uint32_t epoch);
+bool uplink_raw_accept(scout_visit_fn visit, void *source, uint32_t epoch);
 #endif
 void uplink_cluster(const wire_cluster_t *c);
 void uplink_node(const wire_node_t *n);

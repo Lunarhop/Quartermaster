@@ -35,8 +35,8 @@ static wire_peer_t peer;
 static struct {bool running;} node={true};
 static uint8_t frame[1400];
 static char line[241];
-static scout_batch_t relay_batch,relay_controls;
-static scout_backlog_t backlog;
+typedef struct {wire_peer_t *peer;const wire_data_t *data;uint32_t received_at,now,epoch;unsigned records;} relay_source_t;
+static scout_backlog_t backlog,control_backlog;
 static uint32_t relayed;
 static bool refuse,epoch_ok=true;
 static unsigned attempts,sends;
@@ -45,8 +45,8 @@ static wire_peer_t *find(const uint8_t *mac) {return memcmp(mac,peer.mac,6)==0?&
 static bool member(const wire_peer_t *p) {return p->state==PEER_UP;}
 static uint32_t node_ms(void) {return 200;}
 static bool uplink_raw_epoch(uint32_t *epoch) {*epoch=7;return epoch_ok;}
-static bool uplink_raw_batch(const scout_batch_t *batch,const scout_batch_t *controls,uint32_t epoch) {
-    assert(epoch==7&&!controls->used);attempts++;return !refuse&&scout_backlog_push(&backlog,batch);
+static bool uplink_raw_accept(scout_visit_fn visit,void *source,uint32_t epoch) {
+    assert(epoch==7);attempts++;return !refuse&&scout_backlog_accept(&backlog,&control_backlog,visit,source);
 }
 static size_t radio_max(void) {return sizeof(frame);}
 static int radio_send(const uint8_t *mac,const void *bytes,size_t n) {
@@ -60,6 +60,7 @@ static void relay(wire_peer_t *p,const wire_data_t *d,uint32_t now) {(void)p;(vo
 static void drop_admit(const uint8_t *mac) {(void)mac;assert(0);}
 static void shown(wire_peer_t *p,uint32_t now) {(void)p;(void)now;assert(0);}
 '''
+    source += function("hub.c", "static bool relay_visit(")
     source += function("hub.c", "static bool relay_accept(")
     source += function("hub.c", "static void data(")
     source += r'''
@@ -175,21 +176,39 @@ static void xSemaphoreTake(int lock,int wait) {(void)lock;assert(wait==100&&!hel
 static void xSemaphoreGive(int lock) {(void)lock;assert(held);held=0;}
 static bool uplink_raw_epoch(uint32_t *epoch) {*epoch=current_epoch;return true;}
 '''
-    source += function("uplink.c", "bool uplink_raw_batch(")
+    source += function("uplink.c", "bool uplink_raw_accept(")
     source += r'''
+typedef struct {unsigned pass;bool fail_second,omit_second,invalid;} source_t;
+static bool visit(void *source,scout_emit_fn emit,void *context) {
+    source_t *s=source;s->pass++;
+    assert(held);
+    if(!emit(context,"observation",s->invalid?241:11,100,7)) return false;
+    if(s->pass==2&&s->fail_second) return false;
+    if(s->pass==2&&s->omit_second) return true;
+    return emit(context,"@H,identity",11,100,7);
+}
 int main(void) {
-    scout_batch_t data={0},control={0};
-    assert(scout_batch_add(&data,"observation",11,100,7));
-    assert(scout_batch_add(&control,"identity",8,100,7));
+    source_t s={0};
     control_backlog.used=8192;
-    assert(!uplink_raw_batch(&data,&control,7)&&!backlog.used&&control_backlog.used==8192);
+    assert(!uplink_raw_accept(visit,&s,7)&&!backlog.used&&control_backlog.used==8192&&s.pass==1);
     scout_backlog_init(&control_backlog);
-    control.bytes[0]=255;
-    assert(!uplink_raw_batch(&data,&control,7)&&!backlog.used&&!control_backlog.used);
-    control.bytes[0]=8;current_epoch=8;
-    assert(!uplink_raw_batch(&data,&control,7)&&!backlog.used&&!control_backlog.used);
-    current_epoch=7;
-    assert(uplink_raw_batch(&data,&control,7)&&backlog.used==21&&control_backlog.used==18);
+    s=(source_t){.invalid=true};
+    assert(!uplink_raw_accept(visit,&s,7)&&!backlog.used&&!control_backlog.used);
+    s=(source_t){0};current_epoch=8;
+    assert(!uplink_raw_accept(visit,&s,7)&&!backlog.used&&!control_backlog.used&&!s.pass);
+    current_epoch=7;backlog.read=backlog.write=8190;
+    s=(source_t){.fail_second=true};
+    assert(!uplink_raw_accept(visit,&s,7)&&!backlog.used&&!control_backlog.used&&backlog.write==8190);
+    s=(source_t){.omit_second=true};
+    assert(!uplink_raw_accept(visit,&s,7)&&!backlog.used&&!control_backlog.used&&backlog.write==8190);
+    s=(source_t){0};
+    assert(uplink_raw_accept(visit,&s,7)&&backlog.used==21&&control_backlog.used==21&&s.pass==2);
+    scout_record_t before,after;assert(scout_backlog_peek(&backlog,&before));
+    size_t write=backlog.write;
+    s=(source_t){.fail_second=true};
+    assert(!uplink_raw_accept(visit,&s,7)&&backlog.used==21&&backlog.write==write);
+    assert(scout_backlog_peek(&backlog,&after)&&after.ticket==before.ticket&&
+           after.size==before.size&&!memcmp(before.line,after.line,before.size));
     assert(scout_record_control("@R,010203040506,@H,",19));
     assert(!scout_record_control("@R,010203040506,@W,",19));
     assert(scout_record_control("@A,",3)&&!scout_record_control("",0));
@@ -256,6 +275,56 @@ int main(void) {
     flow_chunks(&plan,2,2,true,7);assert(!calls);
     node.role=ROLE_USB;change_after=1;
     flow_chunks(&plan,2,2,true,7);assert(calls==1&&node.gen==8);
+    return 0;
+}
+'''
+    run_flow(tmp_path, source)
+
+
+@pytest.mark.parametrize("stop_ok,late_done", [(False, False), (True, False), (False, True), (True, True)])
+def test_scan_timeout_never_claims_a_proven_interval_or_retrusts_late_completion(tmp_path, stop_ok, late_done):
+    source = r'''
+#include <assert.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <string.h>
+#include "proto.h"
+#define NODE_SCOUT_GPIO_FLOW 1
+#define ESP_OK 0
+#define WIFI_SCAN_TYPE_PASSIVE 1
+#define WIFI_SCAN_TYPE_ACTIVE 0
+#define pdMS_TO_TICKS(x) (x)
+typedef int esp_err_t;
+typedef struct {bool show_hidden;int scan_type;struct {struct {unsigned min,max;} active;unsigned passive;} scan_time;
+                struct {uint16_t ghz_2_channels;uint32_t ghz_5_channels;} channel_bitmap;} wifi_scan_config_t;
+static int done,step,mode,stops,records,logs;
+static bool scan_timing_ambiguous,last_known;
+static uint32_t now;
+static uint32_t node_ms(void) {now+=100;return now;}
+static int xSemaphoreTake(int semaphore,uint32_t wait) {
+    (void)semaphore;if(!wait)return 0;
+    step++;if(mode==0)return 1;
+    return step==2?LATE_DONE:0;
+}
+static esp_err_t esp_wifi_scan_start(const wifi_scan_config_t *cfg,bool block) {assert(cfg&&!block);step=0;return ESP_OK;}
+static esp_err_t esp_wifi_scan_stop(void) {stops++;return STOP_OK?ESP_OK:1;}
+static const char *esp_err_to_name(int code) {(void)code;return "synthetic";}
+static void uplink_log(const char *format,...) {assert(format);logs++;}
+static void vTaskDelay(int delay) {(void)delay;assert(0);}
+static void results(uint32_t midpoint,uint32_t gen,uint32_t started,uint32_t finished,bool known) {
+    assert(gen==7&&finished>=started&&midpoint==started+(finished-started)/2);records++;last_known=known;
+}
+'''
+    source = "#define STOP_OK %d\n#define LATE_DONE %d\n" % (stop_ok, late_done) + source
+    source += function("scan.c", "static void part(")
+    source += r'''
+int main(void) {
+    proto_plan_t plan={.active_min=30,.active_max=80,.passive=110};
+    part(&plan,2,0,false,7);assert(records==1&&last_known&&!scan_timing_ambiguous&&!stops);
+    mode=1;part(&plan,2,0,false,7);
+    assert(records==2&&!last_known&&scan_timing_ambiguous&&stops==1&&logs==2);
+    mode=0;part(&plan,2,0,false,7);
+    assert(records==3&&!last_known&&scan_timing_ambiguous&&stops==1);
     return 0;
 }
 '''
