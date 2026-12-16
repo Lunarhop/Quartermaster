@@ -140,6 +140,16 @@ The Hardware screen has a card for each node with the channels it scans.
 Scout support is exclusive to the **CardputerZero image**. Waveshare DIY, R36Max and other hosts keep the standard
 ESP32 node options and do not offer the Scout profile. A known Scout cannot fall back to a standard image there.
 
+In the local RC5 candidate, **Node > S Scout USB** checks a detached Scout without reflashing it. Stop scanning,
+power off the CardputerZero and detach the Scout, then connect the Scout's USB socket to a CardputerZero USB host
+port. Select its native USB port, verify it is detached and powered only over USB, then choose **Check**.
+The screen shows firmware and any available hardware details. An existing Quartermaster Scout is identified
+from its normal node connection. This check changes no settings and does not add factory-firmware scanning or
+cluster support. Power off and unplug Scout USB before reseating the board for GPS use.
+See the [USB check steps](../Scout-Cap.md#check-the-scout-without-reflashing), the manufacturer's
+[firmware repository](https://github.com/pingequalab/scout-cap-firmware) and
+[official Scout flasher](https://flash.pingequa.com/devices/scout-cap). No reflash is needed for this check.
+
 The experimental [Scout guide](../Scout-Cap.md) covers its separate native-USB firmware and the physical checks
 still needed for concurrent node/GPS operation and wireless peers. RC3 USB flashing and baseline seated GPS
 detection have been checked; RC4's `1.3.1-scout.1` identity firmware has not been physically flashed. Select
@@ -154,7 +164,7 @@ select **Stamp C5 node** for the Scout's top connector. The implemented C5 data 
 For any USB flashing or USB node operation, detach the Scout from a powered-off CardputerZero and use USB only.
 The manufacturer prohibits simultaneous USB and top-connector power. If writing verifies but the Scout does not
 return, unplug its USB for five seconds and reconnect while still detached. Top-connector C5 communication and
-updates are not implemented in RC4; the [Scout guide](../Scout-Cap.md#top-connector-transport-status) explains the
+updates are not implemented in RC5; the [Scout guide](../Scout-Cap.md#top-connector-transport-status) explains the
 separate C5 and GPS contacts. Do not select the Stamp-C5 UART setting or short another board's boot pins.
 
 ## A Stamp-C5 on the top port

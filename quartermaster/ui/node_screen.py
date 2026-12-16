@@ -72,9 +72,14 @@ class NodeMenu(Screen, ListMixin):
         self.index = self.top = 0
 
     def hints(self, app):
-        return [("OK", "Open"), ("F/X", "Move"), ("Esc", "Back")]
+        scout = [("S", "Scout USB")] if getattr(app, "cardputer", False) is True else []
+        return [("OK", "Open"), ("F/X", "Move"), *scout, ("Esc", "Back")]
 
     def handle(self, key, app):
+        if key == "S" and not key.repeat and getattr(app, "cardputer", False) is True:
+            from quartermaster.ui.scout_usb import ScoutUSB
+            app.push(ScoutUSB())
+            return True
         if self.move(key, len(ENTRIES), len(ENTRIES)):
             return True
         if key == "ENTER" and not key.repeat:

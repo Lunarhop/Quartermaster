@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.6~rc5
+
+- The local RC5 app keeps RC4's standard node images at `1.3.1` and its Scout image at `1.3.1-scout.1`. No stable store package or published DIY image is replaced.
+- On CardputerZero, **Node > S Scout USB** checks a detached Scout's firmware without reflashing it. Select the native USB port and confirm the USB-only connection to read the factory version and available hardware details. A Scout running Quartermaster uses its existing USB node connection. This check leaves GPS and settings alone. It does not add factory-firmware radio, cluster or top-connector support. Physical testing of the factory check is pending.
+
 ## 1.5.6~rc4
 
 - **Local test candidate.** Includes the RC3 changes below and new node firmware. No stable store package or published DIY image is replaced. New firmware still requires device acceptance; Scout GPIO transport and GPIO flashing remain unavailable.

@@ -32,6 +32,7 @@ COPYRIGHT = ("Quartermaster\nCopyright (c) 2026 Valleytech Custom Solutions (You
              "The LoveSpouse command advert from the Adult Toys app of Mayhem for the PortaPack "
              "(GPL-2.0-or-later).\n\n")
 UNITS = ("quartermaster-radio.socket", "quartermaster-radio.service")
+CARDPUTER_ONLY = frozenset(("nodes/scout_status.py", "nodes/scout_usb.py", "ui/scout_usb.py"))
 # The AppStore installs with plain dpkg when Depends are met, so anything left in Recommends would never arrive.
 # rtl-sdr brings rtl_adsb for aircraft, the stick's udev rules and the TV driver blacklist, and starts no service.
 # usb-modeswitch turns adapters that first show a driver disc into Wi-Fi adapters. The firmware packages are the ones
@@ -96,6 +97,25 @@ def pi_guide(version):
     return LINK.sub(link, (HERE / "docs/diy.md").read_text(encoding="utf-8"))
 
 
+def app_ignore(pi):
+    excluded = ["__pycache__", "*.pyc"]
+    if not pi:
+        excluded.extend(("hat.py", "hat_link.py", "square.py", "orientation.py", "hg_hat.py", "hg_screen.py"))
+    ignore_patterns = shutil.ignore_patterns(*excluded)
+
+    def ignore_app_files(folder, names):
+        ignored = ignore_patterns(folder, names)
+        # Scout Cap is a CardputerZero accessory; keep ordinary ESP32 node support on the DIY Pi.
+        if pi:
+            relative = Path(folder).relative_to(HERE / "quartermaster")
+            if relative.as_posix() == "assets/node":
+                ignored.add("scout")
+            ignored.update(name for name in names if (relative / name).as_posix() in CARDPUTER_ONLY)
+        return ignored
+
+    return ignore_app_files
+
+
 def build(out, target="cardputer"):
     manifest = json.loads((HERE / "app-builder.json").read_text(encoding="utf-8"))
     pkg, version = manifest["package_name"], manifest["version"]
@@ -105,20 +125,8 @@ def build(out, target="cardputer"):
     stage.chmod(0o755)
     try:
         app_dir = pi_layout(stage) if pi else cardputer_layout(stage, manifest)
-        excluded = ["__pycache__", "*.pyc"]
-        if not pi:
-            excluded.extend(("hat.py", "hat_link.py", "square.py", "orientation.py", "hg_hat.py", "hg_screen.py"))
-        ignore_patterns = shutil.ignore_patterns(*excluded)
-
-        def ignore_app_files(folder, names):
-            ignored = ignore_patterns(folder, names)
-            # Scout Cap is a CardputerZero accessory; keep ordinary ESP32 node support on the DIY Pi.
-            if pi and Path(folder) == HERE / "quartermaster/assets/node":
-                ignored.add("scout")
-            return ignored
-
         shutil.copytree(HERE / "quartermaster", app_dir / "quartermaster",
-                        ignore=ignore_app_files)
+                        ignore=app_ignore(pi))
         if not pi and not compileall.compile_dir(str(app_dir / "quartermaster"), quiet=1,
                                                  ddir="/%s/apps/%s/quartermaster" % (PREFIX, pkg),
                                                  invalidation_mode=py_compile.PycInvalidationMode.CHECKED_HASH):
