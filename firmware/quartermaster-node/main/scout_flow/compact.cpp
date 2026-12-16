@@ -1,6 +1,5 @@
 #include "compact.hpp"
 #include <array>
-#include <cstdio>
 #include <cstring>
 
 namespace scout_v2 {
@@ -66,10 +65,20 @@ struct Writer {
     void text(const char *s) { bytes(reinterpret_cast<const std::uint8_t*>(s),std::strlen(s)); }
     void le(std::uint32_t v,unsigned count) { for(unsigned i=0;i<count;++i) byte(static_cast<std::uint8_t>(v>>(8*i))); }
     void num(std::uint32_t v, bool hex=false, unsigned width=0) {
-        char s[16];
-        int amount=std::snprintf(s,sizeof(s),hex ? "%0*x" : "%0*u",static_cast<int>(width),static_cast<unsigned>(v));
-        if(amount<0 || static_cast<std::size_t>(amount)>=sizeof(s)) { good=false; return; }
-        bytes(reinterpret_cast<const std::uint8_t*>(s),static_cast<std::size_t>(amount));
+        // This codec runs beneath the uplink worker's retained record buffers.
+        // libc formatting adds a large nested stack frame on the target MCU.
+        // Ten digits cover every uint32 decimal value (eight for hexadecimal).
+        std::uint8_t digits[10];
+        const unsigned base=hex ? 16 : 10;
+        unsigned count=0;
+        do {
+            digits[count++]=static_cast<std::uint8_t>("0123456789abcdef"[v%base]);
+            v/=base;
+        } while(v);
+        // Keep the original 16-byte formatter's supported output bound.
+        if(width>=16) { good=false; return; }
+        for(unsigned padding=count; padding<width; ++padding) byte('0');
+        while(count) byte(digits[--count]);
     }
     void comma_num(std::uint32_t v,bool hex=false,unsigned width=0) { byte(','); num(v,hex,width); }
     void rssi(std::uint8_t v) { byte(','); if(v>=128) { byte('-'); num(256-v); } else num(v); }

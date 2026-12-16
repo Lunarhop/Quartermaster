@@ -323,7 +323,10 @@ static void drain_flow(void)
 
 static void tx_task(void *arg)
 {
-    pending_t control = {0}, observation = {0};
+    /* This FLOW-only worker is the sole owner. Retained lines must survive
+     * queue backpressure; static storage keeps both 512-byte buffers off its
+     * stack while the nested codec validates a record's exact reconstruction. */
+    static pending_t control, observation;
     rec_t r;
     for (;;) {
         writing = true;
