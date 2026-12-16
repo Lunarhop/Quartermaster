@@ -270,13 +270,14 @@ class Flasher:
         self.loader = False
         self.security_checked = False
         self.ready = False
+        self._flash_attempted = False
 
     def __enter__(self):
         return self
 
     def __exit__(self, kind, *_):
-        """A board left in its ROM loader by a failure is reset, so it starts the firmware it has."""
-        if kind is not None and self.loader:
+        """Restart unchanged firmware after a preflight refusal; never boot a failed flash attempt."""
+        if kind is not None and self.loader and not self._flash_attempted:
             try:
                 self.hard_reset()
             except FlashError:
@@ -673,6 +674,8 @@ class Flasher:
         else:
             begin, op, size = DEFL_BEGIN, DEFL_DATA, -(-len(image) // BLOCK) * BLOCK
             unpacked = zlib.decompressobj()
+        # BEGIN may erase flash even if its reply is lost. Keep this set across all parts and retries.
+        self._flash_attempted = True
         self._command(begin, struct.pack("<IIIII", size, blocks, BLOCK, offset, 0), timeout=per_mb(40, size))
         done = 0
         for seq in range(blocks):

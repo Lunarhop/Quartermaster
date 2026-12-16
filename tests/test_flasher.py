@@ -96,9 +96,12 @@ USB = [("rts", False), ("dtr", False), ("wait", 0.1), ("dtr", True), ("rts", Fal
        ("rts", True), ("dtr", False), ("rts", True), ("wait", 0.1), ("dtr", False), ("rts", False)]
 
 
-def test_a_first_install_writes_the_whole_image_compressed_and_starts_it(tmp_path):
+@pytest.mark.parametrize("native", [False, True])
+def test_a_first_install_writes_the_whole_image_compressed_and_starts_it(tmp_path, native):
     merged, rom, seen = firmware(), Rom(), []
-    connected(rom).install(manifest(tmp_path, merged), "first", lambda done, total: seen.append((done, total)))
+    with flasher_for(rom) as board:
+        board.connect(native)
+        board.install(manifest(tmp_path, merged), "first", lambda done, total: seen.append((done, total)))
     assert bytes(rom.flash[:len(merged)]) == merged
     assert 0x11 in rom.commands and 0x03 not in rom.commands
     assert seen[-1] == (len(merged), len(merged)) and len(seen) > 1
@@ -125,8 +128,13 @@ def test_scout_transport_is_enforced_by_the_flasher_itself(native):
 def test_a_failed_reset_after_a_verified_write_calls_for_a_manual_reset(tmp_path, monkeypatch):
     image, rom = firmware(), Rom()
     board = connected(rom)
-
+    resets = []
+    original_reset = board.hard_reset
     original_write = board._write_reg
+
+    def reset():
+        resets.append(True)
+        return original_reset()
 
     def fail_reset(address, *args):
         if address == 0x600B1C18:
@@ -134,13 +142,17 @@ def test_a_failed_reset_after_a_verified_write_calls_for_a_manual_reset(tmp_path
         return original_write(address, *args)
 
     monkeypatch.setattr(board, "_write_reg", fail_reset)
+    monkeypatch.setattr(board, "hard_reset", reset)
     with pytest.raises(flasher.RestartNeeded, match="Firmware verified"):
-        board.install(manifest(tmp_path, image), "first")
+        with board:
+            board.install(manifest(tmp_path, image), "first")
     assert bytes(rom.flash[:len(image)]) == image
     assert 0x13 in rom.commands and not rom.is_open
+    assert resets == [True] and not rom.booted
 
 
-def test_an_update_writes_only_the_app_selects_ota_0_and_keeps_the_settings(tmp_path):
+@pytest.mark.parametrize("native", [False, True])
+def test_an_update_writes_only_the_app_selects_ota_0_and_keeps_the_settings(tmp_path, native):
     merged, rom = firmware(), Rom()
     rom.flash[:len(merged)] = merged
     rom.flash[NVS:NVS + 6] = b"wigle!"
@@ -149,7 +161,9 @@ def test_an_update_writes_only_the_app_selects_ota_0_and_keeps_the_settings(tmp_
     package = firmware(seed=2)
     app = package[APP:]
     seen = []
-    connected(rom).install(manifest(tmp_path, package, app), "update", lambda done, total: seen.append((done, total)))
+    with flasher_for(rom) as board:
+        board.connect(native)
+        board.install(manifest(tmp_path, package, app), "update", lambda done, total: seen.append((done, total)))
     assert bytes(rom.flash[APP:APP + len(app)]) == app
     assert bytes(rom.flash[OTADATA:OTADATA + 0x2000]) == b"\xff" * 0x2000
     assert rom.flash[:OTADATA] == before[:OTADATA] and rom.flash[NVS:NVS + 6] == b"wigle!"
@@ -186,7 +200,7 @@ def test_an_update_is_refused_on_a_board_set_up_another_way(tmp_path):
     assert 0x10 not in rom.commands and 0x02 not in rom.commands
 
 
-def test_a_board_whose_flash_fails_after_it_reached_its_loader_is_reset_to_its_old_firmware(tmp_path):
+def test_preflight_refusals_reset_the_unchanged_firmware_after_entering_the_loader(tmp_path):
     merged, rom = firmware(), Rom()
     rom.flash[:len(merged)] = merged
     rom.flash[TABLE] ^= 1
@@ -212,6 +226,87 @@ def test_a_board_whose_flash_fails_after_it_reached_its_loader_is_reset_to_its_o
         with flasher_for(rom) as board:
             board.connect(True)
     assert not board.loader and not rom.is_open
+
+
+@pytest.mark.parametrize("native", [False, True])
+@pytest.mark.parametrize("compressed", [False, True])
+@pytest.mark.parametrize("failure", ["begin_ack", "data", "progress", "hash"])
+def test_failed_flash_attempts_close_without_booting_unverified_firmware(monkeypatch, native, compressed, failure):
+    image, rom = firmware(), Rom()
+    rom.flash[:len(image)] = b"\x55" * len(image)
+    board = connected(rom, native_usb=native)
+    board.deflate = compressed
+    original_command = board._command
+    resets = []
+    original_reset = board.hard_reset
+
+    def reset():
+        resets.append(True)
+        return original_reset()
+
+    def command(op, *args, **kwargs):
+        answer = original_command(op, *args, **kwargs)
+        if failure == "begin_ack" and op in (flasher.FLASH_BEGIN, flasher.DEFL_BEGIN) or \
+                failure == "data" and op in (flasher.FLASH_DATA, flasher.DEFL_DATA):
+            # The ROM already accepted the erase/write, but its acknowledgement was lost.
+            raise flasher.Silent()
+        return answer
+
+    def progress(done, total):
+        if failure == "progress":
+            raise RuntimeError("progress interrupted")
+
+    if failure == "hash":
+        rom.garble = 2 if compressed else 1
+    monkeypatch.setattr(board, "_command", command)
+    monkeypatch.setattr(board, "hard_reset", reset)
+    error = RuntimeError if failure == "progress" else FlashError
+    message = "progress interrupted" if failure == "progress" else \
+        flasher.MISMATCH if failure == "hash" else flasher.LOST
+    with pytest.raises(error, match=message):
+        with board:
+            board.write(image, 0, progress)
+    assert rom.begins and bytes(rom.flash[:len(image)]) != b"\x55" * len(image)
+    assert resets == [] and rom.in_rom and not rom.booted
+    assert board.port is None and not rom.is_open
+
+
+@pytest.mark.parametrize("native", [False, True])
+def test_update_failure_in_ota_metadata_does_not_boot_the_verified_first_part(tmp_path, monkeypatch, native):
+    old, new, rom = firmware(), firmware(seed=2), Rom()
+    rom.flash[:len(old)] = old
+    rom.flash[NVS:NVS + 8] = b"settings"
+    rom.flash[OTADATA:OTADATA + flasher.OTADATA_SIZE] = b"\x01" * flasher.OTADATA_SIZE
+    board = connected(rom, native_usb=native)
+    original_command = board._command
+
+    def command(op, data, *args, **kwargs):
+        answer = original_command(op, data, *args, **kwargs)
+        if op in (flasher.FLASH_BEGIN, flasher.DEFL_BEGIN) and struct.unpack_from("<I", data, 12)[0] == OTADATA:
+            raise flasher.Silent()
+        return answer
+
+    monkeypatch.setattr(board, "_command", command)
+    with pytest.raises(FlashError, match=flasher.LOST):
+        with board:
+            board.install(manifest(tmp_path, new), "update")
+    assert [offset for _, offset in rom.begins] == [APP, OTADATA]
+    assert bytes(rom.flash[APP:len(new)]) == new[APP:]
+    assert rom.flash[NVS:NVS + 8] == b"settings"
+    assert rom.commands.count(flasher.FLASH_MD5) == 2  # Layout, then application; no verified OTA metadata.
+    assert rom.in_rom and not rom.booted and not rom.is_open and board.port is None
+
+
+@pytest.mark.parametrize("native", [False, True])
+@pytest.mark.parametrize("fallback", ["unsupported", "hash"])
+def test_install_fallback_still_verifies_and_restarts_in_a_context(tmp_path, native, fallback):
+    image = firmware()
+    rom = Rom(deflate=fallback != "unsupported", garble=1 if fallback == "hash" else 0)
+    with flasher_for(rom) as board:
+        board.connect(native)
+        board.install(manifest(tmp_path, image))
+    assert flasher.FLASH_DATA in rom.commands and bytes(rom.flash[:len(image)]) == image
+    assert rom.booted and not rom.is_open and board.port is None
 
 
 def test_damaged_firmware_is_never_written(tmp_path):
