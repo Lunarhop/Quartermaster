@@ -57,6 +57,8 @@ SECTIONS = [
          "here."),
         ("usb_warn_ma", "USB load warning", [(1000, "1,000 mA"), (1500, "1,500 mA")],
          "Warn above this estimated USB load. Port capacity and Power guard protections stay the same."),
+        ("radio_assignments", "Radio assignments", None,
+         "Wardrive and Recon: choose a radio, then its bands or Bluetooth role. Auto keeps the existing behavior."),
     ]),
     ("DEEP SCAN", [
         ("deep_scan", "USB monitor mode", [(False, "Off"), (True, "On")],
@@ -325,7 +327,8 @@ def _backup(path):
 
 def load(path=PATH):
     """The settings. For a damaged file, those of the backup or the defaults, and "config_restored" says which."""
-    cfg = dict(DEFAULTS, country_set=False, adsb_set=False, drive_alert_sounds=default_sounds(), jcmk_core="")
+    cfg = dict(DEFAULTS, country_set=False, adsb_set=False, drive_alert_sounds=default_sounds(), jcmk_core="",
+               radio_assignments={})
     cfg.update(default_lists())
     path = Path(path)
     data = _read(path)
@@ -334,6 +337,8 @@ def load(path=PATH):
         cfg["config_restored"] = "backup" if data else "defaults"
     if not data:
         return cfg
+    from quartermaster.system.radio_choices import entries
+    cfg["radio_assignments"] = entries(data.get("radio_assignments"))
     for key, _, choices, _ in SETTINGS:
         if choices and key in data and any(data[key] == v and type(data[key]) is type(v) for v, _ in choices):
             cfg[key] = data[key]
@@ -446,7 +451,7 @@ def save(cfg, path=PATH):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     keys = list(DEFAULTS) + list(LISTS) + ["drive_alert_sounds", "cluster_key", "country_set", "adsb_set",
-                                           "wardrift_reporter", "wardrift_sequence", "jcmk_core"]
+                                           "wardrift_reporter", "wardrift_sequence", "jcmk_core", "radio_assignments"]
     old = _read(path)
     if old:
         _write(_backup(path), json.dumps(old, indent=1) + "\n")

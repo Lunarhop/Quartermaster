@@ -681,7 +681,8 @@ def test_a_stalled_adapter_with_a_long_name_fits_its_line_and_its_toast(tmp_path
 
 def test_wardrive_without_gps_says_why_nothing_is_logged(tmp_path, drawn):
     stalled = [{"usb_id": "0e8d:7961", "label": "MT7921AU tri-band", "port": "1-1.2"}]
-    app = make_app(tmp_path, fix=NO_FIX, hw=Hardware(stalled=stalled))
+    adapters = [dict(radio, radio_id="wifi:%032x" % index) for index, radio in enumerate(ADAPTERS, 1)]
+    app = make_app(tmp_path, fix=NO_FIX, hw=Hardware(adapters=adapters, stalled=stalled))
     press(app, "W")
     text = screen_text(app, drawn)
     assert "Waiting for GPS fix" in text and "CP210x USB GPS found" in text and "NO GPS" in text
@@ -707,7 +708,14 @@ def test_wardrive_without_gps_says_why_nothing_is_logged(tmp_path, drawn):
     text = screen_text(app, drawn)
     assert "On USB but not starting" in text and "CP210x USB GPS found" in text and "wlan1" in text
     press(app, "DOWN", "DOWN", "DOWN")
-    assert "hci0" in screen_text(app, drawn) and app.screen.top == 1
+    assert "hci0" in screen_text(app, drawn) and app.screen.top == 3
+    assert app.screen.cards(app)[app.screen.top]["radio"]["interface"] == "wlan0"
+    press(app, "ENTER")
+    assert isinstance(app.screen, screens.Picker) and app.screen.title == "wlan0 Wi-Fi bands"
+    assert app.screen.options[app.screen.index][0] == "auto"
+    press(app, "ESC")
+    assert isinstance(app.screen, screens.Hardware) and app.screen.top == 3
+    assert app.cfg["radio_assignments"] == {}
 
 
 def test_keys_are_typed_tested_and_removed_on_the_device(tmp_path, drawn):

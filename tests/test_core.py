@@ -108,7 +108,7 @@ def test_the_lines_about_rates_and_antennas_change_nothing_that_is_read():
 
 def test_phy_bands():
     info = hardware.parse_iw_phy(PHY)
-    assert info == {"bands": ["2.4", "5", "6"], "monitor": True}
+    assert info == {"bands": ["2.4", "5", "6"], "monitor": True, "freqs": [2412, 5180, 6115]}
     assert hardware.band_label(info["bands"]) == "tri-band"
 
 

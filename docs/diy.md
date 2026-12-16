@@ -423,6 +423,11 @@ Quartermaster 1.5.6 labels the Deep scan switch **USB monitor mode**, with expli
 **K3** for their actions. See [Drive performance and diagnostics](guide/performance.md). These shared changes do not
 alter Waveshare rotation, HG board setup or CardputerZero's separate expansion-board settings.
 
+Optional per-radio scan assignments preserve **Auto** as the existing behavior. Choose a radio before limiting
+its bands; the available bands depend on that adapter and the kernel. Alert queue counters in **Diagnostics**
+show whether tones are waiting, combined or expired. The louder CardputerZero speaker curve is specific to that
+device; DIY audio keeps its existing levels. See [Drive Alerts](guide/alerts.md) for the shared burst behavior.
+
 Some settings that are good to know on a Pi:
 
 - **Start wardrive on launch** makes Quartermaster start a wardrive by itself each time the Pi starts.

@@ -20,9 +20,9 @@ from quartermaster.logbook.timed_position import TimedPositions, timed
 from quartermaster.logbook.tracker import BLE, BT, WIFI, Tracker
 from quartermaster.lora import mesh, sx1262
 from quartermaster.radio import deepscan
-from quartermaster.radio.ble import BleScanner
+from quartermaster.radio.ble import BleScanner, fresh_observation, poll_delay
 from quartermaster.radio.wifi import ScanUnavailable, WifiFleet
-from quartermaster.system import faults, hardware, ownership, performance, powerguard
+from quartermaster.system import faults, hardware, ownership, performance, powerguard, radio_choices
 from quartermaster.system.config import ignoring, is_mac
 
 MIN_FREE_BYTES = 32 * 1024 * 1024
@@ -405,7 +405,9 @@ class Wardrive:
         self._threads = [threading.Thread(target=self._housekeeping, daemon=True, name="wardrive-housekeeping")]
         if self.cfg.get("ble", True):
             source = self.cfg.get("ble_source", "auto")
-            if self._own_ble and self.ble is not None and getattr(self.ble, "source", "auto") != source:
+            assignments = radio_choices.bluetooth_options(self.cfg)
+            if self._own_ble and self.ble is not None and (getattr(self.ble, "source", "auto") != source or
+                    getattr(self.ble, "assignments", {}) != assignments):
                 self.ble.close()
                 self.ble = None
             if self.ble is None:
@@ -416,6 +418,8 @@ class Wardrive:
                     args = {}
                 if source != "auto":
                     args["source"] = source
+                if assignments:
+                    args["assignments"] = assignments
                 self.ble = BleScanner(**args)
             self._threads.append(threading.Thread(target=self._ble_loop, daemon=True, name="ble"))
         for thread in self._threads:
@@ -902,7 +906,8 @@ class Wardrive:
 
     def _chosen_adapters(self):
         mode = self.cfg.get("wifi_adapters", "all")
-        adapters = [a for a in self.adapters if a.get("bands") or not a.get("phy")]
+        adapters = radio_choices.wifi_adapters(
+            [a for a in self.adapters if a.get("bands") or not a.get("phy")], self.cfg)
         if mode == "external":
             external = [a for a in adapters if a["external"]]
             return external or adapters
@@ -1259,6 +1264,7 @@ class Wardrive:
         interval = self.cfg.get("ble_interval", 1.0)
         last_rssi, waited = {}, True
         while not self._stop.is_set():
+            began = time.monotonic()
             try:
                 seen = self.ble.scan()
                 self.ble_error = ""
@@ -1278,9 +1284,7 @@ class Wardrive:
                 self._listening(False)
                 self._stop.wait(5)
                 continue
-            if len(last_rssi) > 20000:
-                last_rssi.clear()
-            self._stop.wait(interval)
+            self._stop.wait(poll_delay(interval, began, time.monotonic()))
 
     def _listening(self, on):
         watch = self.watch
@@ -1294,30 +1298,56 @@ class Wardrive:
         self._ble_sink(seen, {})
 
     def _ble_sink(self, seen, last_rssi):
+        admitted = []
+        for item in seen:
+            try:
+                if self._ble_admit(item, last_rssi, notify=False):
+                    admitted.append(item)
+            except Exception:
+                faults.note("Logging a Bluetooth device")
+        # Admit the whole batch to alert processing before a slow log write can hold up later detections.
+        watch = self.watch
+        if watch is not None:
+            offer_batch = getattr(watch, "offer_ble_batch", None)
+            if offer_batch is not None:
+                try:
+                    offer_batch(admitted)
+                except Exception:
+                    faults.note("Drive alerts, Bluetooth")
+            else:
+                for item in admitted:
+                    try:
+                        watch.offer_ble(item)
+                    except Exception:
+                        faults.note("Drive alerts, Bluetooth")
         _, now, fix = self._position()
         arrived = self.node_clock()
         include_random = self.cfg.get("ble_random", True)
         min_rssi = self.cfg.get("min_rssi", -100)
         history = None
-        for item in seen:
+        for item in admitted:
             try:
                 if history is None and fix is not None and item.get("lag") is not None:
                     history = self._placement_index()
                 when, place = self._placed(item, now, fix, history)
                 early = self._before_fix(item, arrived)
-                self._ble_seen(item, last_rssi, when, place, include_random, min_rssi, early)
+                self._ble_seen(item, last_rssi, when, place, include_random, min_rssi, early, admitted=True)
             except Exception:
                 faults.note("Logging a Bluetooth device")
 
-    def _ble_seen(self, item, last_rssi, now, fix, include_random, min_rssi, early):
+    def _ble_admit(self, item, last_rssi, *, notify=True):
         mac = item["address"]
-        # BlueZ keeps a device listed for a while; only a changed RSSI is a new sighting.
-        if not is_mac(mac) or last_rssi.get(mac) == item["rssi"]:
-            return
-        last_rssi[mac] = item["rssi"]
+        if not is_mac(mac) or not fresh_observation(item, last_rssi):
+            return False
         watch = self.watch
-        if watch is not None:
+        if notify and watch is not None:
             watch.offer_ble(item)
+        return True
+
+    def _ble_seen(self, item, last_rssi, now, fix, include_random, min_rssi, early, *, admitted=False):
+        if not admitted and not self._ble_admit(item, last_rssi):
+            return
+        mac = item["address"]
         if early or item["rssi"] < min_rssi or (item.get("address_type", 1) != 0 and not include_random):
             return
         kind = BT if item.get("classic") else BLE

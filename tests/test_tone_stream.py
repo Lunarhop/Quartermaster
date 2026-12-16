@@ -110,10 +110,33 @@ def test_switch_fades_out_then_plays_the_whole_new_preview(speaker):
     next_tone = tones.render("yelp", cardputer=True).tobytes()
     assert data.endswith(next_tone)
     tail = np.frombuffer(data[:-len(next_tone)], dtype="<i2")
-    begin = len(prefix) // 2 - int(tone_stream.LEAD_SECONDS * tones.RATE)
-    expected = tones.render("siren", cardputer=True)[begin:begin + len(tail)]
+    begin = len(prefix) // 2
+    original = tone_stream.startup_silence(tones.RATE) + tones.render("siren", cardputer=True).tobytes()
+    expected = np.frombuffer(original, dtype="<i2")[begin:begin + len(tail)]
     assert len(tail) == int(tones.RATE * 0.012)
     np.testing.assert_allclose(tail, expected * np.linspace(1, 0, len(tail)), rtol=0, atol=1)
+
+
+@pytest.mark.parametrize("muted", [0.050, 0.080, 0.100])
+@pytest.mark.parametrize("tone", ["siren", "yelp"])
+def test_new_stream_preserves_the_whole_burst_after_a_delayed_start_and_startup_mute(speaker, muted, tone):
+    player, children = speaker
+    following = "yelp" if tone == "siren" else "siren"
+    assert player.play(tone, "high", each=True)
+    assert player.play(following, "high", each=True)
+    assert player.step() == tone
+    child = children[0]
+    # A delayed reader does not consume or skip PCM. It remains in the nonblocking pipe.
+    for _ in range(20):
+        player.clock.advance(0.01)
+        player.step()
+    recorded = drain(player, child)
+    expected = b"".join(tones.render(name, "high", cardputer=True).tobytes() for name in (tone, following))
+    guard = tone_stream.startup_silence(tones.RATE)
+    assert recorded == guard + expected  # One startup guard, no padding or missing samples between tones.
+    heard = recorded[int(tones.RATE * muted) * 2:]
+    assert heard.endswith(expected) and not any(heard[:-len(expected)])
+    assert len(children) == 1 and player.played == 2 and not child.ended
 
 
 def test_selection_during_render_skips_the_obsolete_sound(speaker, monkeypatch):
@@ -173,6 +196,24 @@ def test_raw_setup_error_falls_back_without_launching_an_orphan(speaker, monkeyp
     assert not player._use_stream
 
 
+def test_a_pipe_without_a_spare_page_falls_back_before_starting_a_raw_player(speaker, monkeypatch):
+    import fcntl
+    player, children = speaker
+    original = fcntl.fcntl
+
+    def limited(fd, operation, *args):
+        if operation == fcntl.F_SETPIPE_SZ:
+            raise OSError("pipe quota")
+        if operation == fcntl.F_GETPIPE_SZ:
+            return os.sysconf("SC_PAGESIZE")
+        return original(fd, operation, *args)
+
+    monkeypatch.setattr(fcntl, "fcntl", limited)
+    assert player.play("yelp") and player.step() == "yelp"
+    assert len(children) == 1 and children[0].argv[-1].endswith("yelp-high.wav")
+    assert "--raw" not in children[0].argv and not player._use_stream
+
+
 @pytest.mark.parametrize("frames", [220, 440, 470, 882, 1764])
 def test_partial_period_reads_can_refill_before_the_pipe_empties(speaker, frames):
     player, children = speaker
@@ -196,13 +237,12 @@ def test_partial_period_reads_can_refill_before_the_pipe_empties(speaker, frames
     assert data == expected[:len(data)]
 
 
-@pytest.mark.parametrize("slider,expected", [(0.20, 1.0), (0.60, 1.0), (0.80, 0.422), (1.0, 0.216)])
-def test_cardputer_stream_caps_the_output_at_the_reference_slider(speaker, slider, expected):
+@pytest.mark.parametrize("slider", [0.20, 0.60, 0.80, 1.0])
+def test_cardputer_stream_uses_unity_gain_at_every_system_slider_position(speaker, slider):
     player, children = speaker
     player.gain = lambda: ("pw-play", min(10, 0.5 / slider ** 3))
     assert player.play("siren", "high", preview=True) and player.step() == "preview"
     child = children[0]
-    assert "--volume=%.3f" % expected in child.argv
-    assert 0.5104 * slider ** 3 * expected < 0.111
+    assert "--volume=1.000" in child.argv
     data = drain(player, child)
     assert data.endswith(tones.render("siren", "high", cardputer=True).tobytes())

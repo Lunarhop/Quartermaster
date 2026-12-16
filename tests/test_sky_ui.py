@@ -83,7 +83,9 @@ def test_the_hardware_screen_opens_the_viewer_only_when_the_stick_can_listen(tmp
     for name, hw in (("ready", SkyHardware()), ("system", SkyHardware(decoder=False, sky_use=adsb.SYSTEM))):
         ready = with_viewer(sky_app(tmp_path / name, hw=hw), tmp_path / name)
         press(ready, "H")
-        assert ready.screen.hints(ready)[0] == ("A", "Aircraft") and "A: viewer" in screen_text(ready, drawn)
+        hints = ready.screen.hints(ready)
+        assert ("OK", "Choose") in hints and ("A", "Aircraft") in hints
+        assert "A: viewer" in screen_text(ready, drawn)
         press(ready, "A")
         assert isinstance(ready.screen, sky_screens.AircraftList) and ready.sky is not None
         press(ready, "ESC")

@@ -60,7 +60,8 @@ DIY = ("menu", "wardrive", "actions", "stop", "stop-no-save", "alert", "hardware
        "stats-wigle", "stats-wdgwars", "stats-wardrift", "keys", "phone-setup", "home-wifi", "keyboard", "aircraft",
        "aircraft-detail", "aircraft-route", "recon", "about", "node-menu", "biscuit", "biscuit-node", "jcmk",
        "jcmk-pairing", "jcmk-node", "nodes", "node-detail", "flashing", "flashed", "pairing",
-       "settings-monitor", "performance", "diagnostics", "logs-aircraft", "logs-mesh-filter")
+       "settings-monitor", "performance", "diagnostics", "diagnostics-audio", "radio-assignments", "radio-bands",
+       "radio-bluetooth", "logs-aircraft", "logs-mesh-filter")
 NODE_SECONDS = 754
 # What the three sites answer for the pictures of the Stats screens, and how much each main number grew in a week.
 SITES = {
@@ -376,6 +377,34 @@ def build(root, display=None, theme="dark"):
     return app
 
 
+def radio_assignment_screens(app, shot):
+    """Radio preference previews with sample identities and no device access."""
+    from quartermaster.system import radio_choices
+    from quartermaster.ui.screens.radio_assignments import RadioAssignments, choose_radio
+    depth = len(app.stack)
+    previous = app.cfg.get("radio_assignments", {})
+    adapters, bluetooth = app.hw.adapters, app.hw.bluetooth
+    try:
+        app.hw.adapters = [dict(ADAPTERS[0], radio_id="wifi:" + "1" * 32),
+                           dict(ADAPTERS[-1], radio_id="wifi:" + "2" * 32)]
+        app.hw.bluetooth = [{"name": "hci0", "external": False, "label": "Built-in Bluetooth",
+                             "radio_id": "bt:" + "3" * 32}]
+        app.cfg["radio_assignments"] = radio_choices.changed(app.cfg, app.hw.adapters[0], "5+6")
+        app.cfg["radio_assignments"] = radio_choices.changed(app.cfg, app.hw.bluetooth[0], "selected")
+        app.push(RadioAssignments())
+        shot("radio-assignments")
+        choose_radio(app, app.hw.adapters[0])
+        shot("radio-bands")
+        app.pop()
+        choose_radio(app, app.hw.bluetooth[0])
+        shot("radio-bluetooth")
+    finally:
+        while len(app.stack) > depth:
+            app.pop()
+        app.cfg["radio_assignments"] = previous
+        app.hw.adapters, app.hw.bluetooth = adapters, bluetooth
+
+
 def scout_status_pages(app, shot):
     """Sample status only: rendering these pages never calls the GPIO backend."""
     if not app.cardputer:
@@ -608,6 +637,7 @@ def diy(root):
         shot("hardware")
         app.open("Settings")
         shot("settings")
+        radio_assignment_screens(app, shot)
         performance_screens(app, shot)
         app.open("Logs")
         shot("logs")
@@ -1015,11 +1045,24 @@ def performance_screens(app, shot):
     shot("performance")
     app.pop()
     collect = diagnostics.collect
-    diagnostics.collect = lambda *args: {"version": __version__, "peak_process_mib": 64.0,
-                                         "error_counts": {}, "drive": found}
+    diagnostics.collect = lambda *args, **kwargs: {"version": __version__, "peak_process_mib": 64.0,
+        "error_counts": {}, "drive": found,
+        "audio": {"pending": 2, "played": 24, "coalesced": 0, "expired": 0, "failures": 0}}
     try:
         app.push(Diagnostics())
         shot("diagnostics")
+        canvas = gfx.Canvas()
+        if app.square:
+            lines = []
+            for label, value, *_ in app.screen.rows(app):
+                line = "%s: %s" % (label, value) if label else str(value)
+                lines += canvas.wrap(line, app.square.size - 10, app.square.small)
+            offset = lines.index("Alert audio")
+        else:
+            rows = app.screen.layout(canvas, app)
+            offset = next(i for i, row in enumerate(rows) if row[1] == "Alert audio")
+        app.screen.top = app.screen.index = offset
+        shot("diagnostics-audio")
         app.pop()
     finally:
         diagnostics.collect = collect
@@ -1144,6 +1187,7 @@ def tour(app, root, shot):
     shot("phone-setup")
     press(app, "ESC", "ESC", "ESC", "H")
     shot("hardware")
+    radio_assignment_screens(app, shot)
     press(app, "ESC", "S")
     shot("settings")
     performance_screens(app, shot)

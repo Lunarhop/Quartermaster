@@ -788,14 +788,17 @@ class Child:
         self.ended, self.code = True, -15
 
 
-def test_every_new_device_plays_its_tone_again_after_the_one_playing(tmp_path):
+def test_new_devices_queue_bounded_repeats_and_other_kinds_get_a_turn(tmp_path):
     queue = tones.ToneQueue()
-    for _ in range(5):
+    for _ in range(tones.EACH_MAX):
         assert queue.request("axon", "siren", 99, 0, each=True)
+    assert not queue.request("axon", "siren", 99, 0, each=True)
+    assert not queue.request("axon", "siren", 99, 0, each=True)
+    assert queue.coalesced == 2
     assert queue.pending["axon"][3] == tones.EACH_MAX
     assert queue.request("glasses", "ping", 80, 0, each=True)
     taken = [queue.take(t)[0] for t in (1, 4, 8, 12)]
-    assert taken == ["axon", "axon", "axon", "glasses"] and queue.take(20) is None
+    assert taken == ["axon", "glasses", "axon", "axon"] and queue.take(20) is None
     assert queue.request("flock", "caw", 90, 0, each=True) and queue.take(tones.EACH_EXPIRE_SECONDS - 1)[0] == "flock"
     assert queue.request("flock", "caw", 90, 40, each=True) and queue.request("flock", "caw", 90, 41)
     assert queue.pending["flock"][3] == 1 and queue.pending["flock"][4]
@@ -851,9 +854,9 @@ def test_a_failed_tone_backs_off_and_tries_again(tmp_path, monkeypatch):
     assert player.step() == "axon"
     started[1].code = 0
     clock.advance(5)
-    assert player.play("ping", kind="glasses") and player.step() == "flock" and player.failures == 0
-    started[2].code = 0  # the failed alert got its retry before the lower-priority sound
-    assert player.step() == "glasses"
+    assert player.play("ping", kind="glasses") and player.step() == "glasses" and player.failures == 0
+    started[2].code = 0  # A waiting kind gets its first turn before another attempt of the failed kind.
+    assert player.step() == "flock"
 
     def missing(argv, **kwargs):
         raise OSError("no aplay")

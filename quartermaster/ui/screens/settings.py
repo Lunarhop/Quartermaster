@@ -25,7 +25,7 @@ class Settings(Screen, ListMixin):
                       if section in ("SCANNING", "DEEP SCAN", "LOGGING", "GPS")
                       for key, _, _, _ in entries} - {"ignore", "top_board_status"} | {"pi_hat", "scout_scan_band"}
     WHILE_RECON = {key for section, entries in config.SECTIONS if section == "DEEP SCAN"
-                   for key, _, _, _ in entries} | {"pi_hat", "scout_scan_band"}
+                   for key, _, _, _ in entries} | {"pi_hat", "scout_scan_band", "radio_assignments"}
     HELPER_EVERY = 5.0
     PI_HELP = {"gps_source": "Auto finds a USB receiver or uses gpsd.",
                "country": "Nodes use the Wi-Fi channels allowed in this country.",
@@ -82,7 +82,7 @@ class Settings(Screen, ListMixin):
         if key == "system_clock":
             from quartermaster.ui.screens.system_clock import clock_label
             return clock_label(app)
-        if key in ("top_board_status", "scout_status"):
+        if key in ("top_board_status", "scout_status", "radio_assignments"):
             return "Open"
         if key == "top_board":
             name = config.shown(key, app.cfg.get(key, "standard"))
@@ -201,7 +201,10 @@ class Settings(Screen, ListMixin):
             return super().handle(key, app)
         if key.repeat:
             return True
-        if name == "system_clock":
+        if name == "radio_assignments":
+            from quartermaster.ui.screens.radio_assignments import RadioAssignments
+            app.push(RadioAssignments())
+        elif name == "system_clock":
             from quartermaster.ui.screens.system_clock import SystemClock
             app.push(SystemClock())
         elif name == "scout_status":

@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **CardputerZero alert volume.** Remove the extra attenuation that kept ordinary Loud tones quiet even at maximum system volume. The four audible levels share a consistent curve, and the fallback player uses the same tone levels. System volume and mute still apply; battery and recording warnings retain their own levels.
+- **Complete tone openings.** Give a newly opened ordinary CardputerZero player 100 ms of startup silence before the unchanged tone, including the cached WAV fallback. A continuous burst has one startup guard and no extra padding between its tones. Prepare configured tones when the app opens, using one bounded background worker.
+- **Alert bursts.** Give ordinary tones more buffering, prepare playback data ahead of time, and share a stream across consecutive alerts. Ordinary categories take turns so a sustained high-priority category cannot indefinitely delay another. Previews and device warnings retain priority. Diagnostics shows waiting, started, queue-full and expired tone counts. Speaker loudness and timing under hardware load still need device acceptance.
+- **Bluetooth alert latency.** Deliver newly received names, manufacturer data and service data even when RSSI has not changed. Deduplicate identical cached observations, keep the configured polling period inclusive of processing time, and admit each Bluetooth batch to the alert detector before writing its individual log records.
+- **Optional radio assignments.** Select a Wi-Fi adapter and choose its scan bands, or select a Bluetooth controller. Auto preserves existing selection and scanning behavior. Explicit Wi-Fi band limits constrain scan requests and report unsupported paths instead of silently scanning every band. Saved settings and Scout Cap platform boundaries are preserved.
+
 ## 1.5.6
 
 - **Aircraft and mesh logs.** The log browser filters Wi-Fi/Bluetooth, Aircraft and Mesh recordings. Aircraft, Captures and LoRa screens link to the appropriate saved wardrive logs and explain which services accept them. Aircraft tracks use a north-up view with a scale bar and first/latest markers.
