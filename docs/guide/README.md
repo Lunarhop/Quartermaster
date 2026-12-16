@@ -1,6 +1,8 @@
 # Quartermaster user guide
 
-This guide covers Quartermaster 1.5.6 on the M5Stack CardputerZero and the shared application features.
+This guide covers Quartermaster 1.5.7~rc1 on the M5Stack CardputerZero and the shared application features.
+This source checkout is a local test preview. Its screenshots use sample data; the installation pages
+continue to link to the published 1.5.6 downloads. The preview is not available from the stores.
 CardputerZero and Waveshare DIY have separate packages and downloads. The DIY images remain marked
 **Pre-release** while physical image acceptance continues. Scout Cap support is experimental and specific to CardputerZero.
 

@@ -1,6 +1,7 @@
 """Scout is opt-in for the CardputerZero host; ordinary ESP nodes remain available elsewhere."""
 
 import copy
+import builtins
 import json
 from pathlib import Path
 
@@ -160,3 +161,30 @@ def test_standard_flashing_still_works_without_cardputer_context(tmp_path, chip)
     job.run()
     assert job.state == "done" and ("install", "first") in log
     assert Path(job.manifest) == Path(flasher.MANIFEST)
+
+
+@pytest.mark.parametrize("profile", ["st7735-128", "st7789-240", "r36max"])
+def test_other_platforms_scan_and_stop_without_importing_excluded_scout_modules(tmp_path, monkeypatch, profile):
+    from tests.test_package_platform_assets import SCOUT_MODULES
+    excluded = {"quartermaster." + name[:-3].replace("/", ".") for name in SCOUT_MODULES}
+    original = builtins.__import__
+
+    def guarded(name, *args, **kwargs):
+        assert name not in excluded, "Other platform imported excluded Scout module: " + name
+        return original(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", guarded)
+    monkeypatch.setattr(Display, "profile", profile)
+    monkeypatch.setattr(Display, "width", 128 if profile == "st7735-128" else 240, raising=False)
+    app = make_app(tmp_path)
+    assert not app.cardputer and not app.scout_connecting()
+    assert app.flash_blocked() == ""
+    with pytest.raises(ValueError, match="only on CardputerZero"):
+        app.nodes.connect_scout(None)
+    app.start_wardrive(ask=False)
+    assert app.wardriving
+    app.drive.stop()
+    app.start_recon()
+    assert app.recon_running
+    app.recon.stop()
+    assert app.flash_blocked() == ""

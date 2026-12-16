@@ -45,7 +45,12 @@ Plug in your radios and a GPS, press one key, and drive. Quartermaster finds you
 
 ## Which Quartermaster do I need?
 
-This page is for Quartermaster 1.5.6.
+This page is for Quartermaster 1.5.7~rc1.
+
+This source checkout is a **local test preview**, not a store update. The screenshots use sample data
+from the preview. The install links below still point to the published **1.5.6** packages and images;
+they do not install this candidate. Check the [preview changelog](CHANGELOG.md#157rc1) for the changes
+and the hardware checks that remain open.
 
 Quartermaster runs on the M5Stack CardputerZero and on a Raspberry Pi with a Waveshare LCD HAT, a small screen with a joystick and three buttons. Find your device in the table below, or see the [experimental R36MAX port](#on-an-r36max-with-rocknix) for ROCKNIX.
 

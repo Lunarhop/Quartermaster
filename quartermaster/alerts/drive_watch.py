@@ -347,6 +347,7 @@ class DriveWatch:
         self._lock = threading.Lock()
         self._ready = threading.Event()
         self._stop = threading.Event()
+        self._discarded = threading.Event()
         self._busy = False
         self._thread = None
         self.configure(cfg)
@@ -378,6 +379,7 @@ class DriveWatch:
         self.log_path = self.root / "recon" / ("drive_%s.jsonl" % stamp)
         self.started = self.monotonic()
         self._stop.clear()
+        self._discarded.clear()
         if self.threads and self._thread is None:
             # Linux threads and their children inherit the creating thread's nice value. Start playback here,
             # before the detector becomes a background worker, so busy scans cannot demote the first sound.
@@ -436,12 +438,36 @@ class DriveWatch:
 
     def _close_recording(self):
         with self._lock:
-            if self._log is not None:
-                try:
-                    self._log.close()
-                except OSError:
-                    pass
-                self._log = None
+            self._close_log()
+
+    def _close_log(self):
+        """Close the log while holding _lock."""
+        if self._log is not None:
+            try:
+                self._log.close()
+            except OSError:
+                pass
+            self._log = None
+
+    def discard(self):
+        """Fence delayed writes, then remove only this recording's contribution.
+
+        Explicit discard may wait for an in-flight disk write. Save-mode stop
+        retains its bounded worker join and does not use this path.
+        """
+        self._discarded.set()
+        with self._lock:
+            self._close_log()
+            try:
+                if self.log_path is not None and self.log_start:
+                    return wigle.cut(self.log_path, self.log_start)
+                if self.log_path is not None and self.log_start == 0:
+                    self.log_path.unlink(missing_ok=True)
+                    wigle.sync_folder(self.log_path.parent)
+            except OSError:
+                faults.note("Removing discarded drive alerts")
+                return False
+        return True
 
     def _run(self):
         try:
@@ -1132,6 +1158,8 @@ class DriveWatch:
 
     def _write_record(self, record):
         with self._lock:
+            if self._discarded.is_set():
+                return
             try:
                 if self._log is None:
                     if self.log_path is None:

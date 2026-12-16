@@ -979,8 +979,8 @@ class Wardrive:
                 self._refused(exc)
             self._stopped = time.monotonic()
             self.state = "stopped"
-        ownership.release("wardrive")
         if save:
+            ownership.release("wardrive")
             with self._saving:
                 self._write_summary()
             self._write_aircraft()
@@ -992,7 +992,12 @@ class Wardrive:
                 faults.note("Finishing drive performance")
         else:
             self.performance.finish()
-            self._throw_away()
+            try:
+                self._throw_away()
+            finally:
+                # No new drive may reuse an alert path before its old writer
+                # is fenced and the discarded contribution has been removed.
+                ownership.release("wardrive")
         _writing.discard(os.path.realpath(str(self.logs)))
 
     def _write_performance(self, save_seconds, monitor_stats):
@@ -1031,7 +1036,17 @@ class Wardrive:
                 except Exception:
                     left = True
                     faults.note("Removing a wardrive")
-        for watch in self._watches:
+        # Later alert sessions can append to the same second's path. Undo them
+        # newest first, before the first session restores/removes that file.
+        for watch in reversed(self._watches):
+            discard = getattr(watch, "discard", None)
+            if discard is not None:
+                try:
+                    left = discard() is False or left
+                except Exception:
+                    left = True
+                    faults.note("Removing drive alerts")
+                continue
             alerts, earlier = getattr(watch, "log_path", None), getattr(watch, "log_start", None)
             if alerts is not None and earlier:
                 left = wigle.cut(alerts, earlier) is False or left

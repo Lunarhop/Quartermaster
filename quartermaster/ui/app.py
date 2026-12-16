@@ -982,9 +982,13 @@ class App:
         self.pop()
         self.toast("%s removed" % node["name"])
 
+    def scout_connecting(self):
+        """A cached worker check; DIY packages do not import Scout UI modules."""
+        worker = getattr(self, "_scout_link_worker", None)
+        return self.cardputer and worker is not None and worker.is_alive()
+
     def flash_blocked(self):
-        from quartermaster.ui.scout_link import busy
-        if busy(self):
+        if self.scout_connecting():
             return "Wait for the Scout connection to finish"
         if self.wardriving:
             return "Stop the wardrive first"
@@ -1292,8 +1296,7 @@ class App:
 
     def start_wardrive(self, ask=True, lora_only=False):
         """lora_only: a LoRa wardrive, which logs mesh nodes with the LoRa cap and starts no other radio."""
-        from quartermaster.ui.scout_link import busy
-        if busy(self):
+        if self.scout_connecting():
             self.toast("Wait for the Scout connection to finish", AMBER, 5)
             return False
         if self.node_mode_on():
@@ -1483,8 +1486,7 @@ class App:
             self.toast(drive.failed, RED, 5)
 
     def start_recon(self):
-        from quartermaster.ui.scout_link import busy
-        if busy(self):
+        if self.scout_connecting():
             return self.toast("Wait for the Scout connection to finish", AMBER, 5)
         if self.node_mode_on():
             return

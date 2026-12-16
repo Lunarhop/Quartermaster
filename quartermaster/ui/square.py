@@ -923,6 +923,8 @@ class SquareUI:
         elif isinstance(screen, screens.About):
             y = self.paragraph(c, "Quartermaster " + __version__, self.top + 3, GOLD)
             y = self.paragraph(c, "R36MAX" if self.handheld else "Raspberry Pi DIY", y + 2)
+            if "~" in __version__:
+                y = self.paragraph(c, "Local test preview", y + 2, MUTED, face=self.small)
             if self.handheld:
                 y = self.paragraph(c, "dag nazty", y + 2, MUTED, face=self.small)
             y = self.paragraph(c, "Valleytech Solutions", y + 2, MUTED, face=self.small)

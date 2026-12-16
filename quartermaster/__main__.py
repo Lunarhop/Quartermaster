@@ -153,10 +153,12 @@ def main(argv=None, *, scout_profile=None):
             extra["diy_hat"], watch["battery_reader"] = hat, hat.battery
         if board.active:
             extra["top_board"] = board
+        if cardputer and scout_profile is not None:
+            extra["scout_profile"] = scout_profile
         app = App(display, keyboard, gps, cfg, root=DEFAULT_ROOT, splash=not args.no_splash, intro=intro,
                   hw=HardwareWatch(gps_ports=gps_ports, **watch),
                   cap=sx1262.Cap(rails, cardputer=cardputer, reserved=board.active),
-                  updates=None if handheld else updates, scout_profile=scout_profile if cardputer else None, **extra)
+                  updates=None if handheld else updates, **extra)
         wigle.prune_empty(app.logs_dir)
 
         def stop(*_):

@@ -724,6 +724,8 @@ class NodeManager:
         Ordinary USB discovery never calls this or opens the Scout GPIO port.
         The connector owns the existing hardware lease and verified serial open.
         """
+        if not self.allow_scout:
+            raise ValueError(SCOUT_PLATFORM)
         from quartermaster.nodes.scout_managed import ScoutConnector, TRANSPORT
         from quartermaster.nodes.scout_gpio import PORT
 
