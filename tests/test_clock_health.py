@@ -67,6 +67,24 @@ def test_manual_recheck_bypasses_cache_and_never_changes_network_time():
     assert [call.args[0] for call in runner.call_args_list] == [READ, READ]
 
 
+def test_cached_diagnostics_read_never_starts_a_poll_and_expires_old_values():
+    now = [0]
+    runner = Mock(return_value=reply("NTP=yes\nNTPSynchronized=yes\n"))
+    clock = ClockHealth(run=runner, monotonic=lambda: now[0])
+    assert clock.cached_status() == ClockStatus() and not runner.called
+    clock.status()
+    state = finished(clock)
+    assert state.ntp is True and clock.cached_status() == state
+    calls = runner.call_count
+    now[0] = 1000
+    assert clock.cached_status().ntp is None and clock.cached_status().synced is None
+    assert runner.call_count == calls
+    from quartermaster.system import diagnostics
+    assert diagnostics.collect({}, [], clock=clock)["clock"] == {"ntp": None, "synced": None}
+    assert runner.call_count == calls
+    assert [call.args[0] for call in runner.call_args_list] == [READ]
+
+
 @pytest.mark.parametrize("output,ntp,synced", [
     (reply("NTP=no\nNTPSynchronized=no"), False, False),
     (reply("NTP=no\nNTPSynchronized=yes"), False, True),

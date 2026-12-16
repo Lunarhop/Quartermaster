@@ -17,6 +17,7 @@ from PIL import features
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from quartermaster import __version__
 from quartermaster.aircraft import adsb, skyview
 from quartermaster.alerts import drive_watch, tones
 from quartermaster.alerts.recon import STRONG
@@ -58,7 +59,8 @@ HAT_GROUND = (24, 32, 40)
 DIY = ("menu", "wardrive", "actions", "stop", "stop-no-save", "alert", "hardware", "settings", "logs", "stats",
        "stats-wigle", "stats-wdgwars", "stats-wardrift", "keys", "phone-setup", "home-wifi", "keyboard", "aircraft",
        "aircraft-detail", "aircraft-route", "recon", "about", "node-menu", "biscuit", "biscuit-node", "jcmk",
-       "jcmk-pairing", "jcmk-node", "nodes", "node-detail", "flashing", "flashed", "pairing")
+       "jcmk-pairing", "jcmk-node", "nodes", "node-detail", "flashing", "flashed", "pairing",
+       "settings-monitor", "performance", "diagnostics", "logs-aircraft", "logs-mesh-filter")
 NODE_SECONDS = 754
 # What the three sites answer for the pictures of the Stats screens, and how much each main number grew in a week.
 SITES = {
@@ -106,16 +108,26 @@ class Aircraft:
     count = 23
 
     def __init__(self, *args, **kwargs):
-        pass
+        self.log = kwargs["log"]
+        self.epoch = NOW
 
     def start(self, epoch):
-        pass
+        self.epoch = epoch
 
     def stop(self):
         pass
 
     def finish(self):
-        return None
+        log = self.log()
+        if log is None:
+            return None
+        sky = adsb.Sky()
+        sky.update({"aircraft": [plane("%06x" % (0xa00000 + i), FIX["latitude"] + i * 0.01,
+                                             FIX["longitude"] + i * 0.01, flight="QTM%03d" % i,
+                                             alt_baro=7100, gs=262, track=109) for i in range(self.count)]}, self.epoch)
+        target = adsb.file_for(log)
+        adsb.write(target, sky, self.epoch)
+        return target
 
     def status(self):
         return {"state": adsb.RUNNING, "aircraft": self.count, "detail": adsb.WORDS[adsb.RUNNING]}
@@ -364,6 +376,56 @@ def build(root, display=None, theme="dark"):
     return app
 
 
+def scout_status_pages(app, shot):
+    """Sample status only: rendering these pages never calls the GPIO backend."""
+    if not app.cardputer:
+        return
+    from quartermaster.nodes.scout_gpio import Status
+    from quartermaster.ui.node_screen import NodeMenu
+    from quartermaster.ui.scout_gpio import LastCheck, ScoutGPIO, ScoutMenu
+
+    def no_probe(**kwargs):
+        raise AssertionError("Screen renders must never check physical GPIO")
+
+    original_fix = app.gps.fix
+    original_presence = getattr(app, "_scout_gpio_presence", None)
+    original_check = getattr(app, "_scout_gpio_last_check", None)
+    depth = len(app.stack)
+    try:
+        # Explicit sample binding only. No sysfs or UART query is needed for these pictures.
+        app._scout_gpio_presence = (time.monotonic(), True)
+        app._scout_gpio_last_check = None
+        app.push(ScoutMenu())
+        shot("scout-menu")
+        app.pop()
+        app.push(NodeMenu())
+        shot("node-menu-scout")
+        app.pop()
+        app.push(screens.Nodes())
+        shot("nodes-scout")
+        page = ScoutGPIO(checker=no_probe, clock=lambda: 100.0)
+        app.push(page)
+        shot("scout-gpio-ready")
+        page.status, page.checked_at = Status("1.1.0"), 100.0
+        app._scout_gpio_last_check = LastCheck(page.status, "", 100.0)
+        shot("scout-gpio-verified")
+        app.gps.fix = dict(original_fix, valid=False, source="Cap / Grove UART")
+        shot("scout-gpio-gps-acquiring")
+        app.pop()
+        app.gps.fix = original_fix
+        shot("nodes-scout-verified")
+        page = ScoutGPIO(checker=no_probe, clock=lambda: 100.0)
+        page.error = "Scout GPIO link is not configured."
+        app.push(page)
+        shot("scout-gpio-unavailable")
+    finally:
+        app.gps.fix = original_fix
+        app._scout_gpio_presence = original_presence
+        app._scout_gpio_last_check = original_check
+        while len(app.stack) > depth:
+            app.pop()
+
+
 def plug_in_nodes(app, root):
     """One node in the settings that scans, and one just plugged in."""
     bus, nodes = app.bus, app.nodes
@@ -453,6 +515,11 @@ def lit(at):
 def steady(app):
     """The screen as a picture: no toast over it, every blinking mark lit, a wardrive 26 minutes old and a node mode
     on for 12 minutes and 34 seconds."""
+    if isinstance(app.screen, screens.LogDetail):
+        app.screen.load_counts(app)
+        if app.screen.worker is not None:
+            app.screen.worker.join(5)
+            press(app)
     app.toast_until = 0
     while not (lit(time.monotonic()) and lit(time.monotonic() + 0.1)):
         time.sleep(0.005)
@@ -541,6 +608,7 @@ def diy(root):
         shot("hardware")
         app.open("Settings")
         shot("settings")
+        performance_screens(app, shot)
         app.open("Logs")
         shot("logs")
         stats_pages(app, shot, sign_in=False)
@@ -562,7 +630,9 @@ def diy(root):
         shot("recon")
         app.stop_recon()
         plug_in_stick(app)
+        fly(app, home, shot)
         sky(app, home, shot)
+        listen(app, home, shot)
         app.home()
         app.push(screens.About())
         shot("about")
@@ -864,6 +934,8 @@ def sky(app, root, shot):
     viewer.step()
     press(app, "S", "L")
     shot("aircraft-captures")
+    press(app, "U")
+    shot("logs-aircraft")
     app.home()
     fake.close()
 
@@ -919,6 +991,38 @@ def listen(app, root, shot):
     shot("logs-mesh")
     press(app, "ENTER")
     shot("log-detail-mesh")
+    app.push(screens.Logs("mesh"))
+    shot("logs-mesh-filter")
+
+
+def performance_screens(app, shot):
+    """Deterministic new screens; no real process memory or fault counts in pictures."""
+    from quartermaster.system import diagnostics
+    from quartermaster.ui.screens.performance import Diagnostics, DrivePerformance
+    settings = app.screen
+    index, top = settings.index, settings.top
+    settings.index = next(i for i, item in enumerate(settings.items) if item[0] == "deep_scan")
+    shot("settings-monitor")
+    settings.index, settings.top = index, top
+    found = {"schema": 1, "seconds": 1800, "gps_missing_seconds": 8, "gps_longest_gap_seconds": 5,
+             "gps_losses": 1, "save_seconds": .18, "sync_max_seconds": .04, "radios": [
+                 {"name": "Radio 1", "driver": "mt7921u", "usb_id": "0e8d:7961", "observations": 12840,
+                  "new": 1840, "with_fix": 12800, "without_fix": 40, "sweeps": 180, "sweep_seconds": 1620,
+                  "scan_errors": 0, "processing_seconds": 2.4}]}
+    screen = DrivePerformance(app.root / "logs" / "sample.wigle.csv")
+    screen.found = found
+    app.push(screen)
+    shot("performance")
+    app.pop()
+    collect = diagnostics.collect
+    diagnostics.collect = lambda *args: {"version": __version__, "peak_process_mib": 64.0,
+                                         "error_counts": {}, "drive": found}
+    try:
+        app.push(Diagnostics())
+        shot("diagnostics")
+        app.pop()
+    finally:
+        diagnostics.collect = collect
 
 
 def main():
@@ -1042,6 +1146,7 @@ def tour(app, root, shot):
     shot("hardware")
     press(app, "ESC", "S")
     shot("settings")
+    performance_screens(app, shot)
     from quartermaster.system.topboard import TopBoard
     from quartermaster.ui.screens.topboard import TopBoardStatus
     previous_board = app.top_board
@@ -1071,6 +1176,7 @@ def tour(app, root, shot):
     app.top_board = previous_board
     app.cfg["top_board"] = previous_choice
     app.cfg["top_module"] = previous_module
+    scout_status_pages(app, shot)
     press(app, "ENTER")
     shot("picker")
     press(app, "ESC")

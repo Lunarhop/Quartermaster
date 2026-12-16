@@ -1,4 +1,5 @@
 import csv
+import errno
 from datetime import datetime, timezone
 import functools
 import gc
@@ -20,7 +21,7 @@ from quartermaster.logbook.gnss import GPS
 from quartermaster.modes import engine
 from quartermaster.modes.engine import Wardrive
 from quartermaster.radio.wifi import parse_iw_scan
-from quartermaster.system import hardware
+from quartermaster.system import hardware, performance
 from tests.fakes import NO_FIX, Clock, QuietFleet, cards, networks, on_a_card
 from tests.test_core import NO_COUNTRY, NO_RMC_FIX, PHY, SCAN, FIX, NOW, gga, one_radio, rmc
 
@@ -550,7 +551,12 @@ def test_the_log_and_the_summary_are_on_disk_under_their_names_when_the_wardrive
     drive.stop()
     sizes = [(tmp_path / "logs" / name).stat().st_size for name in (log, summary)]
     assert sizes[0] > header and sizes[1] > 0
-    assert synced[2:] == [(sizes[0], [log]), (sizes[1], ["." + summary, log]), ("folder", [summary, log])]
+    report = performance.path_for(drive.log_path)
+    temporary = synced[-2][1][0]
+    assert temporary.startswith("." + report.name + ".") and temporary.endswith(".tmp")
+    assert synced[2:] == [(sizes[0], [log]), (sizes[1], ["." + summary, log]), ("folder", [summary, log]),
+                          (report.stat().st_size, [temporary, summary, log]),
+                          ("folder", [report.name, summary, log])]
 
 
 def test_the_last_rows_reach_the_disk_without_waiting_for_the_next_row(tmp_path, monkeypatch, later):
@@ -860,7 +866,8 @@ def test_a_part_left_without_a_row_goes_at_once_and_the_summary_is_named_after_a
     assert drive.rows == 20 and len(drive.log_paths) == 1 and drive.log_path != first
     assert len(whole(drive.log_path)) == 20 and len(summary_of(drive.log_path)) == 30
     assert sorted(path.name for path in (tmp_path / "logs").iterdir()) == [
-        "quartermaster_20261118-110810.summary.csv", "quartermaster_20261118-110810.wigle.csv"]
+        "quartermaster_20261118-110810.performance.json", "quartermaster_20261118-110810.summary.csv",
+        "quartermaster_20261118-110810.wigle.csv"]
 
 
 def test_a_part_without_a_row_that_cannot_be_removed_is_no_longer_listed(tmp_path, monkeypatch, later):
@@ -969,7 +976,8 @@ def test_rows_that_arrive_after_the_stop_are_not_written_anywhere(tmp_path):
     files = sorted(path.name for path in (tmp_path / "logs").iterdir())
     drive._wifi_sink(networks(9)[5:], ADAPTERS[0])
     assert drive.writer is None and drive.rows == 5 and len(whole(drive.log_path)) == 5
-    assert sorted(path.name for path in (tmp_path / "logs").iterdir()) == files and len(files) == 2
+    assert sorted(path.name for path in (tmp_path / "logs").iterdir()) == files and len(files) == 3
+    assert performance.path_for(drive.log_path).name in files
 
 
 def test_a_row_that_arrives_as_the_stop_lets_go_of_the_log_is_not_written_either(tmp_path):
@@ -991,7 +999,8 @@ def test_a_row_that_arrives_as_the_stop_lets_go_of_the_log_is_not_written_either
     drive._lock = lock = Lock(drive._lock)
     drive.stop()
     assert lock.let_go == ["stopped"] and drive.writer is None and drive.rows == 5
-    assert [len(whole(path)) for path in drive.log_paths] == [5] and len(list((tmp_path / "logs").iterdir())) == 2
+    assert [len(whole(path)) for path in drive.log_paths] == [5] and len(list((tmp_path / "logs").iterdir())) == 3
+    assert performance.read(drive.log_path)["rows"] == 5
 
 
 def long_drive(tmp_path, monkeypatch):
@@ -1024,8 +1033,9 @@ def test_devices_let_go_before_the_first_row_are_not_set_aside(tmp_path, monkeyp
     assert list((tmp_path / "logs").iterdir()) == [] and drive.failed == ""
 
 
-def test_a_summary_that_cannot_be_written_is_said_and_leaves_nothing_hidden(tmp_path, monkeypatch):
-    drive, _ = long_drive(tmp_path, monkeypatch)
+def test_a_summary_that_cannot_be_written_is_said_and_retains_its_fragments(tmp_path, monkeypatch):
+    drive, aside = long_drive(tmp_path, monkeypatch)
+    before = aside.read_bytes()
     settle, settled = engine._settle, []
 
     def full(*args, **kwargs):
@@ -1038,7 +1048,9 @@ def test_a_summary_that_cannot_be_written_is_said_and_leaves_nothing_hidden(tmp_
     monkeypatch.setattr(engine, "_settle", record)
     drive.stop()
     assert drive.failed == "Cannot write the summary: No space left on device" and drive.error == ""
-    assert settled == [[drive.log_path.name]] == [[path.name for path in (tmp_path / "logs").iterdir()]]
+    assert settled == []  # There was no successful replacement to flush.
+    assert set((tmp_path / "logs").iterdir()) == {drive.log_path, aside}
+    assert aside.read_bytes() == before
     assert len(whole(drive.log_path)) == 30
 
 
@@ -1047,7 +1059,9 @@ def test_a_summary_fails_without_stopping_the_stop(tmp_path, monkeypatch):
     aside.write_bytes(b"\xff\xfe\n")
     drive.stop()
     assert drive.failed.startswith("Cannot write the summary: 'utf-8'") and drive.state == "stopped"
-    assert [path.name for path in (tmp_path / "torn" / "logs").iterdir()] == [drive.log_path.name]
+    assert sorted(path.name for path in (tmp_path / "torn" / "logs").iterdir()) == [
+        aside.name, performance.path_for(drive.log_path).name, drive.log_path.name]
+    assert aside.read_bytes() == b"\xff\xfe\n"
     drive, aside = long_drive(tmp_path / "stuck", monkeypatch)
     real = type(aside).unlink
 
@@ -1131,7 +1145,11 @@ def test_a_folder_that_cannot_be_put_on_disk_does_not_stop_the_log(tmp_path, mon
                              clock=lambda: NOW)
             drive.start()
             drive.stop()
-        assert (drive.error, drive.failed) == ("", "") and len(whole(drive.log_path)) == 3
+        assert drive.error == "" and len(whole(drive.log_path)) == 3
+        if root == "open":
+            assert "log folder" in drive.failed and drive.write_fault == "failed"
+        else:
+            assert drive.failed == ""
         assert drive.log_path.with_name(drive.log_path.name.replace("wigle", "summary")).exists()
         assert len(os.listdir("/proc/self/fd")) == open_before
 
@@ -1236,7 +1254,8 @@ def test_a_long_noisy_drive_keeps_only_the_closest_and_furthest_row_of_each_devi
     summary = summary_of(drive.log_path)
     assert {(row["Type"], row["MAC"]): int(row["LogRows"]) for row in summary} == {k: len(v) for k, v in found.items()}
     assert sorted(path.name for path in (tmp_path / "logs").iterdir()) == [
-        "quartermaster_20261118-110640.summary.csv", "quartermaster_20261118-110640.wigle.csv"]
+        "quartermaster_20261118-110640.performance.json", "quartermaster_20261118-110640.summary.csv",
+        "quartermaster_20261118-110640.wigle.csv"]
 
 
 def test_a_device_heard_once_or_always_alike_gets_one_row(tmp_path):
@@ -1750,6 +1769,7 @@ def test_aircraft_are_heard_beside_wifi_and_written_beside_the_wigle_log_at_the_
     assert drive.log_path.name == "quartermaster_20261118-110640.wigle.csv" and not drive.failed
     assert sorted(p.name for p in (tmp_path / "logs").iterdir()) == [
         "quartermaster_20261118-110640.aircraft.csv", "quartermaster_20261118-110640.aircraft.json.gz",
+        "quartermaster_20261118-110640.performance.json",
         "quartermaster_20261118-110640.summary.csv", "quartermaster_20261118-110640.wigle.csv"]
 
 
@@ -2066,7 +2086,8 @@ def test_a_checkpoint_puts_the_exact_ends_the_rows_and_the_summary_on_disk(tmp_p
     drive.stop()
     assert sorted(row[6] for row in rows_of(log)) == ["-60", "-66", "-71", "-80"]
     assert [row["MAC"].upper() for row in summary_of(log)] == [NET["bssid"], other["bssid"], third["bssid"]]
-    assert sorted(path.name for path in drive.logs.iterdir()) == [log.name.replace(".wigle.csv", ".summary.csv"),
+    assert sorted(path.name for path in drive.logs.iterdir()) == [performance.path_for(log).name,
+                                                               log.name.replace(".wigle.csv", ".summary.csv"),
                                                                   log.name]
 
 
@@ -2185,6 +2206,53 @@ def test_a_checkpoint_saves_the_aircraft_and_the_mesh_nodes_too(tmp_path, monkey
     drive.checkpoint()
     assert sky.calls == ["checkpoint"] and "Saving the mesh journal" in noted.read_text()
     drive.mesh = None
+    drive.stop()
+
+
+@pytest.mark.parametrize("side", ["aircraft", "mesh"])
+@pytest.mark.parametrize("number,warning", [(errno.ENOSPC, "full"), (errno.EROFS, "readonly")])
+def test_a_failed_radio_journal_checkpoint_is_visible_and_never_reports_a_saved_drive(
+        tmp_path, monkeypatch, side, number, warning):
+    drive, clock = closest_and_furthest(tmp_path)
+    hear(drive, clock, -70)
+    assert drive.checkpoint()
+    path = wigle.journal_path(drive.log_path)
+    before = path.read_bytes()
+    journal = SkyStub(drive.logs, None)
+    setattr(drive, side, journal)
+
+    def full():
+        raise OSError(number, "journal unavailable")
+
+    monkeypatch.setattr(journal, "checkpoint", full)
+    assert drive.checkpoint(keep=True) is False
+    assert drive.low_battery and drive.state == "running"
+    assert drive.write_fault == warning and ("Cannot write the %s log" % side) in drive.error
+    assert drive.failed and path.read_bytes() == before
+    journal_error = drive.error
+    hear(drive, clock, -60, net=dict(NET, bssid="AA:BB:CC:DD:EE:02"))
+    assert drive.error == journal_error
+    # A log error takes priority, then a successful Wi-Fi write reveals the still-unresolved journal error.
+    with drive._lock:
+        drive._refused(OSError(errno.EIO, "main log unavailable"))
+    assert "main log unavailable" in drive.error
+    hear(drive, clock, -50, net=dict(NET, bssid="AA:BB:CC:DD:EE:03"))
+    drive._flush_extremes()
+    assert drive.error == journal_error
+    monkeypatch.setattr(journal, "checkpoint", lambda: None)
+    assert drive.checkpoint() is True and not drive.error
+    assert drive.failed and drive.write_fault == warning  # Keep the history of lost writes visible.
+    drive.stop()
+    assert any(rows_of(path) for path in drive.log_paths)
+
+
+def test_a_successful_aircraft_only_checkpoint_counts_as_saved_data(tmp_path):
+    drive, _ = closest_and_furthest(tmp_path)
+    drive.aircraft = SkyStub(drive.logs, None)
+    assert drive.log_path is None and drive.checkpoint() is True
+    assert drive.aircraft.calls == ["checkpoint"]
+    drive.aircraft.count = 0
+    assert drive.checkpoint() is False
     drive.stop()
 
 

@@ -104,6 +104,11 @@ def test_damaged_firmware_is_refused(tmp_path):
         flasher_page.files(source / "quartermaster-node.json")
 
 
+def test_generic_browser_page_cannot_be_generated_with_the_scout_profile():
+    with pytest.raises(SystemExit, match="use the app for Scout"):
+        flasher_page.files(flasher.SCOUT_MANIFEST)
+
+
 def test_the_page_loads_only_the_pinned_installer():
     page = (PAGE / "index.html").read_text()
     assert re.findall(r"<script[^>]*src=\"([^\"]+)\"", page) == [flasher_page.ESP_WEB_TOOLS]

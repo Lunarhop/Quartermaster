@@ -1,0 +1,91 @@
+"""Installed hardware profiles follow the target platform without changing ordinary node firmware."""
+
+import io
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tarfile
+from zipfile import ZipFile
+
+import pytest
+
+from tools import build_deb, build_r36max
+
+
+ROOT = Path(__file__).resolve().parents[1]
+NODE_ASSETS = ROOT / "quartermaster/assets/node"
+SCOUT_MODULES = ("nodes/scout_status.py", "nodes/scout_usb.py", "nodes/scout_gpio.py",
+                 "ui/scout_usb.py", "ui/scout_gpio.py")
+
+
+def assert_node_assets(files, *, cardputer):
+    standard = sorted(path for path in NODE_ASSETS.iterdir() if path.is_file())
+    assert len([path for path in standard if path.suffix == ".bin"]) == 4
+    for path in standard:
+        assert files[path.name] == path.read_bytes(), path.name
+    scout = {"scout/" + path.relative_to(NODE_ASSETS / "scout").as_posix(): path.read_bytes()
+             for path in (NODE_ASSETS / "scout").rglob("*") if path.is_file()}
+    assert scout and any(name.endswith(".bin") for name in scout)
+    shipped = {name: data for name, data in files.items() if name.startswith("scout/")}
+    assert shipped == (scout if cardputer else {})
+
+
+def assert_scout_modules(files, *, cardputer):
+    for name in SCOUT_MODULES:
+        if cardputer:
+            assert files[name] == (ROOT / "quartermaster" / name).read_bytes(), name
+        else:
+            assert name not in files, name
+    for name in ("nodes/esp32.py", "nodes/flasher.py", "ui/screens/nodes.py"):
+        assert files[name] == (ROOT / "quartermaster" / name).read_bytes(), name
+
+
+@pytest.mark.parametrize("target", ["cardputer", "pi", "r36max"])
+def test_platform_copy_filters_only_the_scout_modules_and_assets(tmp_path, monkeypatch, target):
+    source = tmp_path / "source" / "quartermaster"
+    ordinary = ("nodes/esp32.py", "nodes/flasher.py", "ui/screens/nodes.py", "system/gps.py",
+                "other/scout_usb.py", "other/scout_status.py")
+    images = tuple("assets/node/standard-%s.bin" % chip for chip in ("c3", "c5", "c6", "s3"))
+    scout_assets = ("assets/node/scout/scout.bin", "assets/node/scout/manifest.json")
+    fixture = {name: ("test " + name).encode() for name in SCOUT_MODULES + ordinary + images + scout_assets}
+    for name, data in fixture.items():
+        path = source / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+    if target == "r36max":
+        shipped = {relative.as_posix(): path.read_bytes() for path, relative in build_r36max.files(source)}
+    else:
+        monkeypatch.setattr(build_deb, "HERE", source.parent)
+        copied = tmp_path / "copied"
+        shutil.copytree(source, copied, ignore=build_deb.app_ignore(target == "pi"))
+        shipped = {path.relative_to(copied).as_posix(): path.read_bytes()
+                   for path in copied.rglob("*") if path.is_file()}
+    excluded = set() if target == "cardputer" else set(SCOUT_MODULES + scout_assets)
+    assert shipped == {name: data for name, data in fixture.items() if name not in excluded}
+
+
+@pytest.mark.skipif(not shutil.which("dpkg-deb"), reason="dpkg-deb is needed to build packages")
+@pytest.mark.parametrize("target", ["cardputer", "pi"])
+def test_debian_package_keeps_standard_node_images_and_limits_scout_to_cardputer(tmp_path, target):
+    package = build_deb.build(tmp_path / "out", target)
+    archive = subprocess.check_output(["dpkg-deb", "--fsys-tarfile", str(package)])
+    app = "usr/share/APPLaunch/apps/quartermaster" if target == "cardputer" else "usr/lib/quartermaster/app"
+    prefix = app + "/quartermaster/"
+    with tarfile.open(fileobj=io.BytesIO(archive)) as contents:
+        files = {member.name.lstrip("./")[len(prefix):]: contents.extractfile(member).read()
+                 for member in contents if member.isfile() and member.name.lstrip("./").startswith(prefix)}
+    assert_node_assets({name[len("assets/node/"):]: data for name, data in files.items()
+                        if name.startswith("assets/node/")}, cardputer=target == "cardputer")
+    assert_scout_modules(files, cardputer=target == "cardputer")
+
+
+def test_r36max_zip_keeps_standard_node_images_and_omits_cardputer_scout(tmp_path, monkeypatch):
+    monkeypatch.setattr(sys, "argv", ["build_r36max.py", "--out", str(tmp_path)])
+    build_r36max.main()
+    prefix = "quartermaster-r36max/quartermaster/"
+    with ZipFile(tmp_path / "quartermaster-r36max.zip") as bundle:
+        files = {name[len(prefix):]: bundle.read(name) for name in bundle.namelist() if name.startswith(prefix)}
+    assert_node_assets({name[len("assets/node/"):]: data for name, data in files.items()
+                        if name.startswith("assets/node/")}, cardputer=False)
+    assert_scout_modules(files, cardputer=False)

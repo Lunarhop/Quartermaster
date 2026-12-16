@@ -547,7 +547,8 @@ def test_wdgwars_gets_the_nodes_signed_and_says_what_it_took(site, tmp_path):
 
 
 @pytest.mark.parametrize("reply, state, detail", [
-    ({"ok": True}, uploads.REJECTED, "WDGWars answered but took none of the 2 nodes"),
+    ({"ok": True}, uploads.RETRY,
+     "WDGWars answered without a valid mesh receipt. Delivery is unconfirmed; will retry"),
     ({"ok": True, "meshcore_imported": 0, "meshcore_already_seen": 0, "info": "Already uploaded recently"},
      uploads.DUPLICATE, "WDGWars already had the 2 nodes"),
     ({"ok": True, "meshcore_already_seen": 2}, uploads.DUPLICATE, "WDGWars already had the 2 nodes"),
@@ -571,14 +572,22 @@ def test_wdgwars_already_having_every_node_counts_as_sent(site, tmp_path):
     assert (outcome.state, outcome.detail) == (uploads.DUPLICATE, "WDGWars already had the 2 nodes")
 
 
-def test_wdgwars_gets_1000_nodes_a_request_and_a_file_with_no_position_is_not_sent(site, tmp_path):
+def test_wdgwars_gets_1000_nodes_a_request_and_a_file_with_no_position_is_not_sent(site, tmp_path, monkeypatch):
     store = mesh.Mesh()
     for i in range(2300):
         store.hear(sighting(node="%08x" % (i + 1), position=(25.0 + i / 1e4, -77.0)), -90, 1, NOW, None)
-    site.replies[("POST", "/api/upload")] = (200, {"ok": True, "meshcore_imported": 1000})
+    request = uploads._request
+
+    def counted(method, url, headers, parts, **kwargs):
+        payload = json.loads(base64.b64decode(json.loads(parts[0])["data"]))
+        site.replies[("POST", "/api/upload")] = (200, {"ok": True,
+                                                      "meshcore_imported": len(payload["meshcore_nodes"])})
+        return request(method, url, headers, parts, **kwargs)
+
+    monkeypatch.setattr(uploads, "_request", counted)
     outcome = uploads.upload("wdgwars", mesh_file(tmp_path, store), KEYS, site.endpoints)
     sizes = [len(json.loads(base64.b64decode(json.loads(r["body"])["data"]))["meshcore_nodes"]) for r in site.requests]
-    assert sizes == [1000, 1000, 300] and outcome.detail == "WDGWars took 3000 new"
+    assert sizes == [1000, 1000, 300] and outcome.detail == "WDGWars took 2300 new"
     blind = mesh.Mesh()
     blind.hear(sighting(), -90, 1, NOW, (25.0, -77.0, 3.0))
     outcome = uploads.upload("wdgwars", mesh_file(tmp_path / "x", blind), KEYS, site.endpoints)
@@ -647,7 +656,7 @@ def test_wardrift_gets_every_node_heard_in_its_mesh_shape(site, tmp_path):
     reporter = uploads.Reporter(cfg, clock=lambda: NOW)
     reporter.on_change = lambda: changes.append(dict(cfg))
     outcome = uploads.upload("wardrift", mesh_file(tmp_path), KEYS, site.endpoints, reporter=reporter)
-    assert outcome.state == uploads.DONE and outcome.detail == "Wardrift has it (3 nodes)"
+    assert outcome.state == uploads.DONE and outcome.detail == "Wardrift confirmed 3 nodes; 0 reports accepted"
     request = site.requests[0]
     assert request["headers"]["user-agent"].startswith("Mozilla/5.0") and \
         request["headers"]["x-api-key"] == KEYS["wardrift_key"]
@@ -678,22 +687,24 @@ def test_wardrift_gets_100_nodes_a_request_each_with_a_higher_number(site, tmp_p
     outcome = uploads.upload("wardrift", mesh_file(tmp_path, store), KEYS, site.endpoints,
                              reporter=uploads.Reporter(cfg, clock=lambda: NOW))
     bodies = [json.loads(r["body"]) for r in site.requests]
-    assert [len(b["nodes"]) for b in bodies] == [100, 100, 50] and outcome.detail == "Wardrift has it (250 nodes)"
+    assert [len(b["nodes"]) for b in bodies] == [100, 100, 50]
+    assert outcome.detail == "Wardrift confirmed 250 nodes; 0 reports accepted"
     assert [b["sequence_no"] for b in bodies] == [NOW + 501, NOW + 502, NOW + 503]
     assert all(len(r["body"]) <= mesh.WARDRIFT_MAX_BYTES for r in site.requests)
 
 
 @pytest.mark.parametrize("answer, state, detail", [
-    (lambda r: (200, receipt(r, batch_id=str(uuid.uuid4()))), uploads.REJECTED,
-     "Wardrift did not confirm the nodes"),
-    (lambda r: (200, {"ok": True}), uploads.REJECTED, "Wardrift did not confirm the nodes"),
+    (lambda r: (200, receipt(r, batch_id=str(uuid.uuid4()))), uploads.RETRY,
+     "Wardrift answered without a valid mesh receipt. Delivery is unconfirmed; will retry"),
+    (lambda r: (200, {"ok": True}), uploads.RETRY,
+     "Wardrift answered without a valid mesh receipt. Delivery is unconfirmed; will retry"),
     (lambda r: (409, {"error": "sequence_conflict"}), uploads.RETRY,
      "Wardrift is busy with another upload. Will try again"),
     (lambda r: (403, {"error": "mesh endpoint requires a node device"}), uploads.REJECTED,
-     "Wardrift takes mesh nodes only from a node key"),
+     "Wardrift refused the mesh upload (403): mesh endpoint requires a node device"),
     (lambda r: (403, b"<html>error code: 1010</html>"), uploads.RETRY,
      "Wardrift is blocking the upload. Will try again"),
-    (lambda r: (403, {"error": "forbidden"}), uploads.REJECTED, "Wardrift refused the nodes (403): forbidden"),
+    (lambda r: (403, {"error": "forbidden"}), uploads.REJECTED, "Wardrift refused the mesh upload (403): forbidden"),
     (lambda r: (401, {"error": "invalid key"}), uploads.AUTH, "Wardrift did not accept the key"),
     (lambda r: (422, {"error": "invalid", "message": "bad node_id"}), uploads.REJECTED,
      "Wardrift refused the file (422): bad node_id"),
@@ -743,7 +754,8 @@ def test_wardrift_mesh_batches_already_confirmed_are_not_sent_again(site, tmp_pa
     assert [len(b["nodes"]) for b in bodies] == [100, 100, 50, 50]
     assert bodies[3]["nodes"] == bodies[2]["nodes"] and bodies[3]["batch_id"] != bodies[2]["batch_id"]
     entry = up.ledger.entry(path.name, "wardrift")
-    assert entry["state"] == uploads.DONE and entry["detail"] == "Wardrift has it (250 nodes)" and "sent" not in entry
+    assert entry["state"] == uploads.DONE and "sent" not in entry
+    assert entry["detail"] == "Wardrift confirmed 250 nodes; 0 reports accepted"
     rejected = uploads.Outcome(uploads.REJECTED, "Wardrift did not confirm the nodes", sent=100)
     up.ledger.record(path.name, "wardrift", rejected, NOW)
     up.ledger.reopen(path.name)

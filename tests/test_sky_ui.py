@@ -94,7 +94,8 @@ def test_the_hardware_screen_opens_the_viewer_only_when_the_stick_can_listen(tmp
 def test_an_empty_aircraft_list_offers_only_the_keys_that_do_something(app, drawn):
     open_viewer(app)
     text = screen_text(app, drawn)
-    assert app.screen.hints(app) == [("S", "Save capture"), ("L", "Captures"), ("Esc", "Back")]
+    assert app.screen.hints(app) == [("S", "Save capture" if app.square else "Capture"), ("L", "Captures"),
+                                     ("U", "Upload logs" if app.square else "Uploads"), ("Esc", "Back")]
     if app.square:
         assert "K2 back · Hold K3" in text and "OK details" not in text
         press(app, "TAB")
@@ -104,7 +105,11 @@ def test_an_empty_aircraft_list_offers_only_the_keys_that_do_something(app, draw
         assert "Details" not in text and "Sort" not in text
     sky_hears(app, plane("4840d6", FIX["latitude"] + 0.3, FIX["longitude"], flight="KLM1023"))
     text = screen_text(app, drawn)
-    assert app.screen.hints(app)[0] == ("OK", "Details") and ("Tab", "Sort") in app.screen.hints(app)
+    assert app.screen.hints(app)[0] == ("OK", "Details")
+    if app.square:
+        assert ("Tab", "Sort") in app.screen.hints(app)
+    else:
+        assert "Tab sort" in text
     assert "OK details · Hold K3" in text if app.square else "Details" in text
 
 
@@ -148,9 +153,9 @@ def test_the_viewer_lists_aircraft_and_shows_one_with_its_route(app, drawn):
     for label in ("Altitude GNSS", "Signal"):
         assert "%s: Unknown" % label in text or (label in text and "Unknown" in text)
     press(app, "ENTER")
-    assert isinstance(app.screen, sky_screens.AircraftRoute) and app.screen.title == "ROUTE KLM1023"
+    assert isinstance(app.screen, sky_screens.AircraftRoute) and app.screen.title == "TRACK KLM1023"
     text = screen_text(app, drawn)
-    assert "Rings 25 / 50 km" in text and "N" in text
+    assert "N ↑" in text and "Auto fit" in text and "Latest" in text
     assert app.compose().getcolors(100000) is not None
     press(app, "DOWN", "UP", "ESC", "ESC")
     assert isinstance(app.screen, sky_screens.AircraftList)
@@ -165,7 +170,7 @@ def test_the_viewer_lists_aircraft_and_shows_one_with_its_route(app, drawn):
     assert isinstance(app.screen, screens.Hardware) and app.sky is None and process.signals == [signal.SIGTERM]
 
 
-def test_the_route_is_drawn_from_the_positions_heard_with_the_user_in_the_middle(app, monkeypatch, drawn):
+def test_the_track_is_fitted_to_received_positions_with_age_and_receiver_context(app, monkeypatch, drawn):
     monkeypatch.setattr(skyview, "POINT_SECONDS", 0.0)
     open_viewer(app)
     lat, lon = FIX["latitude"], FIX["longitude"]
@@ -175,18 +180,21 @@ def test_the_route_is_drawn_from_the_positions_heard_with_the_user_in_the_middle
     press(app, "ENTER", "ENTER")
     picture = app.compose()
     colors = {color for _, color in picture.getcolors(100000)}
-    assert gfx.GOLD in colors and gfx.GREEN in colors
+    assert gfx.GOLD in colors and gfx.CYAN in colors
     text = screen_text(app, drawn)
-    assert "Rings 10 / 20 km" in text and "no GPS" not in text
+    assert "Auto fit" in text and "Latest" in text and "ago" in text and "no GPS" not in text
+    assert "GPS off map" not in text
+    if not app.square:
+        assert "Gaps = no position" in text
     if app.square:
         assert "↓ positions · K2 back" in text and "32,000 ft" not in text
         press(app, "DOWN")
         text = screen_text(app, drawn)
-        assert "Rings" not in text and "↕ scroll · K2 back" in text and app.screen.top == 1
+        assert "Auto fit" not in text and "↕ scroll · K2 back" in text and app.screen.top == 1
         press(app, *["DOWN"] * 20)
         assert screen_text(app, drawn) and 1 <= app.screen.top <= len(app.sky.track("4840d6"))
         press(app, *["UP"] * 20)
-        assert "Rings 10 / 20 km" in screen_text(app, drawn) and app.screen.top == 0
+        assert "Auto fit" in screen_text(app, drawn) and app.screen.top == 0
         press(app, "DOWN")
         text = screen_text(app, drawn)
     assert "%d positions" % len(app.sky.track("4840d6")) in text
@@ -197,7 +205,7 @@ def test_the_route_is_drawn_from_the_positions_heard_with_the_user_in_the_middle
         assert " km" not in text and "—" in text and "32,000 ft" in text
         press(app, "UP")
     text = screen_text(app, drawn)
-    assert ("no GPS" in text) if app.square else ("No GPS fix: the track is centered." in text)
+    assert ("no GPS" in text) if app.square else ("No receiver GPS fix" in text)
     assert gfx.GREEN not in {color for _, color in app.compose().getcolors(100000)} or not app.square
 
 
@@ -230,8 +238,23 @@ def test_a_route_over_the_180th_meridian_is_drawn_in_one_piece():
     assert points[0][2] > 179 and points[-1][2] < -179
     for middle in (here, None):
         canvas = gfx.Canvas()
-        assert sky_screens.draw_route(canvas, (4, 20, 134, 150), [points], middle, gfx.font("mono", 8)) == 20
+        layout = sky_screens.draw_route(canvas, (4, 20, 134, 150), [points], middle, gfx.font("mono", 8))
+        dots = layout["segments"][0]
+        assert all(a[0] < b[0] for a, b in zip(dots, dots[1:]))
+        assert 0 < layout["scale_km"] < 20
     assert sky_screens.turned(359.0) == -1.0 and sky_screens.turned(-359.0) == 1.0 and sky_screens.turned(10) == 10
+
+
+@pytest.mark.parametrize("latitude", [-89.0, 89.0])
+def test_a_polar_track_crosses_the_reference_meridian_without_folding_back(latitude):
+    points = [(index, latitude, lon, 30000) for index, lon in enumerate((0, 60, 120, 179, -179, -120))]
+    layout = sky_screens.route_geometry((4, 20, 168, 152), [points[:3], points[3:]], (latitude, -179))
+    dots = [point for part in layout["segments"] for point in part]
+    assert all(a[0] < b[0] for a, b in zip(dots, dots[1:]))
+    assert len(layout["segments"]) == 2  # A reception gap remains disconnected.
+    assert layout["receiver"] == pytest.approx(dots[4])
+    left, top, right, bottom = layout["plot"]
+    assert all(left - 1e-7 <= x <= right + 1e-7 and top - 1e-7 <= y <= bottom + 1e-7 for x, y in dots)
 
 
 def gold_lines(parts, here=(25.0, -77.0)):
@@ -257,6 +280,50 @@ def test_no_line_is_drawn_over_a_time_in_which_the_aircraft_was_not_heard():
     assert gold_lines(seen.parts()) == ([3, 2], 1)
     assert gold_lines(flight((0, 10, 20)).parts(), None) == ([3], 0)
     assert gold_lines([]) == ([], 0)
+
+
+def test_fitted_track_keeps_all_points_in_view_and_distant_receiver_does_not_shrink_it():
+    points = flight((0, 10, 20, 30)).route()
+    box = (4, 20, 168, 152)
+    local = sky_screens.route_geometry(box, [points], (25.0, -77.0))
+    distant = sky_screens.route_geometry(box, [points], (-40.0, 120.0))
+    missing = sky_screens.route_geometry(box, [points], None)
+    assert local["segments"] == distant["segments"] == missing["segments"]
+    assert local["receiver"] is not None and distant["receiver"] is None and missing["receiver"] is None
+    left, top, right, bottom = local["plot"]
+    assert all(left <= x <= right and top <= y <= bottom for x, y in local["segments"][0])
+    assert local["segments"][0][0][1] > local["segments"][0][-1][1]  # north is up
+    assert 0 < local["scale_pixels"] <= 50
+
+
+@pytest.mark.parametrize("latitude", [-85, 0, 85])
+def test_track_projection_handles_tiny_and_long_tracks_without_clipping(latitude):
+    for distance in (0, 0.00001, 15):
+        points = [(0, latitude, 10, None), (10, latitude, 10 + distance, None)]
+        for box in ((2, 18, 125, 83), (2, 27, 237, 184), (4, 20, 168, 152)):
+            layout = sky_screens.route_geometry(box, [points], None)
+            left, top, right, bottom = layout["plot"]
+            assert all(left - 1e-7 <= x <= right + 1e-7 and top - 1e-7 <= y <= bottom + 1e-7
+                       for x, y in layout["segments"][0])
+            assert 0 < layout["scale_km"] and 0 < layout["scale_pixels"] <= 50
+
+
+def test_track_marks_old_positions_stale_and_never_uses_magnetic_heading(app, monkeypatch, drawn):
+    open_viewer(app)
+    sky_hears(app, plane("4840d6", FIX["latitude"], FIX["longitude"], flight="KLM1023"))
+    seen = app.sky.find("4840d6")
+    seen.track, seen.mag_heading = None, 90.0
+    monkeypatch.setattr(app.sky, "mono", lambda: seen.pos_time + 90)
+    captured, original = [], sky_screens.draw_route
+
+    def render(*args, **kwargs):
+        captured.append((args[5], args[6]))
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(sky_screens, "draw_route", render)
+    app.push(sky_screens.AircraftRoute(app.sky, "4840d6"))
+    text = screen_text(app, drawn)
+    assert "ago" in text and captured[-1] == (None, True)
 
 
 def test_a_track_heard_for_hours_without_a_silence_is_drawn_as_one_line():
@@ -315,7 +382,7 @@ def test_a_capture_is_saved_from_the_viewer_and_listed_and_deleted(app, tmp_path
     sky_hears(app, plane("4840d6", 25.3, -77.4, flight="KLM1023"))
     act(app, "Save capture", "S")
     assert app.sky.capture is not None and app.toast_text == "Capture started. It saves until you end it or go back."
-    assert ("S", "End capture") in app.screen.hints(app)
+    assert ("S", "End capture" if app.square else "End") in app.screen.hints(app)
     sky_hears(app, plane("a1b2c3", 25.2, -77.5))
     text = screen_text(app, drawn)
     assert "REC" in text
@@ -360,23 +427,24 @@ def test_a_capture_that_has_heard_nothing_yet_shows_that_it_runs(app, monkeypatc
     assert not any("REC" in text for text in placed(app, monkeypatch))
 
 
-def test_the_rings_of_a_square_screen_are_always_told_in_full_also_without_a_gps_fix(hat, drawn):
+def test_square_tracks_label_scale_and_missing_receiver_without_truncation(hat, drawn):
     open_viewer(hat)
     viewer, lat, lon = hat.sky, FIX["latitude"], FIX["longitude"]
     viewer.seen["4840d6"] = skyview.Seen("4840d6", viewer.mono())
     hat.push(sky_screens.AircraftRoute(viewer, "4840d6"))
-    for ring in sky_screens.RINGS:
+    for distance in (0.01, 0.5, 1, 10, 100, 1000):
         seen = viewer.seen["4840d6"] = skyview.Seen("4840d6", viewer.mono())
         for index, side in enumerate((-1, 1)):
-            seen.place((viewer.mono() + 2 * index, lat + side * 0.8 * ring / 110.57, lon, 30000, 400.0, 0.0, 0, None))
-        rings = "%g / %d km" % (ring / 2, ring)
+            seen.place((viewer.mono() + 2 * index, lat + side * distance / 110.57, lon, 30000, 400.0, 0.0, 0, None))
         hat.gps.fix = FIX
-        assert "Rings " + rings in screen_text(hat, drawn).split("\n")
+        text = screen_text(hat, drawn)
+        assert "N ↑" in text and "Auto fit" in text and "+ You" in text
+        scale = next(line for line in text.split("\n") if line.endswith((" km", " m")))
+        assert gfx.Canvas().text_width(scale, hat.square.small) < hat.square.size / 2
         hat.gps.fix = NO_FIX
         label = next(text for text in screen_text(hat, drawn).split("\n") if "no GPS" in text)
-        assert label in ("Rings " + rings + " · no GPS", rings + " · no GPS"), label
+        assert "ago · no GPS" in label
         assert gfx.Canvas().text_width(label, hat.square.small) <= hat.square.size - 8
-    assert label == ("Rings 500 / 1000 km · no GPS" if hat.square.large else "500 / 1000 km · no GPS")
 
 
 def test_during_a_wardrive_the_viewer_shares_the_wardrives_receiver(app, drawn):
@@ -460,5 +528,4 @@ def test_the_rows_of_an_aircraft_say_unknown_for_what_was_not_heard():
     still.gs = 0.0
     rows = dict(sky_screens.detail_rows(still, None, 130.0, 0))
     assert rows["Ground speed"] == "0 kt" and rows["Heading"] == "Unknown"
-    assert sky_screens.ring_km(0.2) == 1 and sky_screens.ring_km(37) == 50 and sky_screens.ring_km(9999) == 1000
     assert sky_screens.far(4.25, 10) == "4.2 km N" and sky_screens.far(42.4) == "42 km" and sky_screens.far(None) == "—"
