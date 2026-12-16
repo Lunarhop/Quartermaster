@@ -133,17 +133,22 @@ class Exchange:
     the bound; Python cannot cancel an injected callable that blocks forever.
     After any partial write, malformed reply or timeout, this object is terminal.
     It never writes a retry, drain request, close command or reset after failure.
+    An optional bounded host guard runs before the wire deadline starts, with
+    no request outstanding. It must not perform serial I/O itself.
     """
 
-    def __init__(self, write, read, monotonic, timeout=0.5):
+    def __init__(self, write, read, monotonic, timeout=0.5, *, before_transaction=None):
         require(callable(write) and callable(read) and callable(monotonic), "I/O and clock must be injected")
         require(type(timeout) in (int, float) and math.isfinite(timeout) and 0 < timeout <= .5,
                 "Invalid transaction timeout")
+        require(before_transaction is None or callable(before_transaction), "Invalid transaction guard")
         self.write, self.read, self.monotonic = write, read, monotonic
+        self.before_transaction = before_transaction
         self.timeout = float(timeout)
         self.failed = False
         self._last_time = None
         self._lock = threading.Lock()
+        self._phase, self._received = "idle", 0
 
     def abort(self):
         self.failed = True
@@ -158,7 +163,9 @@ class Exchange:
     def _time_left(self, start):
         now = self._now()
         if now < start or now - start >= self.timeout:
-            raise TransportError("Transaction expired or monotonic clock moved backwards")
+            elapsed = round(min(999.999, max(0.0, now - start)) * 1000)
+            raise TransportError("Transaction expired during %s (%d ms, %d/%d reply bytes)" %
+                                 (self._phase, elapsed, self._received, WIRE_BYTES))
         return self.timeout - (now - start)
 
     def transact(self, request, kinds, sequence=0, fragment=0, *, no_reply=False):
@@ -169,7 +176,12 @@ class Exchange:
                 raise TransportError("Transport aborted; external recovery requires a new session")
             wire = request.encode()
             require(len(wire) == REQUEST_BYTES, "Physical transactions require a request frame")
+            self._phase, self._received = "host guard", 0
+            self._now()
+            if self.before_transaction is not None:
+                self.before_transaction()
             start = self._now()
+            self._phase = "write"
             wrote = self.write(wire, self._time_left(start))
             if type(wrote) is not int or wrote != REQUEST_BYTES:
                 raise TransportError("Partial or invalid write; no retry is safe")
@@ -181,13 +193,17 @@ class Exchange:
             # clock cannot make this loop exceed 31 bounded reads.
             while len(incoming) < WIRE_BYTES:
                 remaining = WIRE_BYTES - len(incoming)
+                self._phase = "reply read"
                 chunk = self.read(remaining + 1, self._time_left(start))
+                if type(chunk) is bytes:
+                    self._received = min(WIRE_BYTES + 1, len(incoming) + len(chunk))
                 self._time_left(start)
                 if type(chunk) is not bytes or not chunk:
                     raise TransportError("Empty or invalid read; no retry is safe")
                 if len(chunk) > remaining:
                     raise TransportError("Extra bytes after the one permitted reply")
                 incoming.extend(chunk)
+            self._phase = "surplus check"
             surplus = self.read(1, 0.0)
             self._time_left(start)
             if type(surplus) is not bytes or surplus:

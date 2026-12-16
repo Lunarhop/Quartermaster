@@ -135,15 +135,13 @@ class ScoutConnector:
                     environment.clock(.4)
                 except Exception as exc:
                     raise OSError("Scout GPIO environment changed") from exc
-                last_guard = now
+                last_guard = self.monotonic()
 
         def write(data, timeout):
-            guard()
             serial.write_timeout = min(timeout, .5)
             return serial.write(data)
 
         def read(size, timeout):
-            guard()
             serial.timeout = min(timeout, .5)
             first = serial.read(1)
             if not first or size == 1:
@@ -169,7 +167,8 @@ class ScoutConnector:
             serial.timeout = 0
             if serial.read(1):
                 raise ValueError("Scout GPIO has stale data; no command sent")
-            client = self.client_factory(Exchange(write, read, self.monotonic, timeout=.5), self.nonce())
+            client = self.client_factory(Exchange(write, read, self.monotonic, timeout=.5,
+                                                  before_transaction=guard), self.nonce())
             client.open()
             port = NodePort(client, policy, self.monotonic, on_closed=release, cancelled=self.cancelled)
             client.send_command(_command(b"HELLO"), cancel=port._stop)

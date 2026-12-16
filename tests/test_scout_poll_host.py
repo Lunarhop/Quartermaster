@@ -320,6 +320,86 @@ def test_nested_exchange_cannot_write_a_second_outstanding_request():
     assert len(writes) == 1 and not transport.failed
 
 
+def test_slow_host_guard_runs_before_each_wire_budget_and_never_between_reply_reads():
+    clock, events = Clock(), []
+    response = Frame(Kind.OPENED, SESSION).encode()
+    pending = b""
+
+    def guard():
+        assert not pending
+        events.append("guard")
+        clock.now += .6
+
+    def write(wire, timeout):
+        nonlocal pending
+        events.append("write")
+        assert timeout == pytest.approx(.5)
+        clock.now += .1
+        pending = response
+        return 24
+
+    def read(maximum, timeout):
+        nonlocal pending
+        events.append("read" if timeout else "surplus")
+        if not timeout:
+            assert not pending
+            return b""
+        clock.now += .1
+        chunk, pending = pending[:16], pending[16:]
+        return chunk
+
+    transport = Exchange(write, read, clock, before_transaction=guard)
+    for _ in range(2):
+        before = clock.now
+        reply = transport.transact(Frame(Kind.OPEN, SESSION), {Kind.OPENED})
+        assert reply.sent_at == pytest.approx(before + .6)
+        assert reply.roundtrip_seconds == pytest.approx(.3)
+    assert events == ["guard", "write", "read", "read", "surplus"] * 2
+    assert not transport.failed
+
+
+@pytest.mark.parametrize("stage", ["write", "reply read", "surplus check"])
+def test_slow_io_after_slow_guard_remains_terminal_with_bounded_diagnostics(stage):
+    clock, writes, guards = Clock(), [], []
+
+    def guard():
+        guards.append(1)
+        clock.now += .6
+
+    def write(wire, timeout):
+        writes.append(wire)
+        assert timeout == pytest.approx(.5)
+        clock.now += .51 if stage == "write" else .01
+        return 24
+
+    def read(maximum, timeout):
+        clock.now += .51 if (stage == "reply read" and timeout) or (stage == "surplus check" and not timeout) else .01
+        return Frame(Kind.OPENED, SESSION).encode() if timeout else b""
+
+    transport = Exchange(write, read, clock, before_transaction=guard)
+    with pytest.raises(TransportError) as error:
+        transport.transact(Frame(Kind.OPEN, SESSION), {Kind.OPENED})
+    assert "Transaction expired during " + stage in str(error.value)
+    assert ("0/31" if stage == "write" else "31/31") in str(error.value)
+    assert len(str(error.value)) < 100 and transport.failed
+    with pytest.raises(TransportError, match="Transport aborted"):
+        transport.transact(Frame(Kind.CLOSE, SESSION), set(), no_reply=True)
+    assert len(writes) == len(guards) == 1
+
+
+def test_failing_host_guard_sends_nothing_and_remains_terminal():
+    clock, writes = Clock(), []
+    def guard():
+        raise OSError("Synthetic host guard refusal")
+    transport = Exchange(lambda *args: writes.append(args), lambda *args: b"", clock,
+                         before_transaction=guard)
+    with pytest.raises(OSError, match="host guard refusal"):
+        transport.transact(Frame(Kind.OPEN, SESSION), {Kind.OPENED})
+    with pytest.raises(TransportError, match="Transport aborted"):
+        transport.transact(Frame(Kind.CLOSE, SESSION), set(), no_reply=True)
+    assert transport.failed and writes == []
+
+
 def test_cpp_clock_wrap_and_nominal_age_bounds_do_not_become_observation_utc(shared):
     device = Device(shared, uptime=0xfffffff0)
     client = device.client()

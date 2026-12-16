@@ -293,6 +293,35 @@ def test_changed_host_is_closed_and_never_reconfigured(shared):
     assert leases.mark == scout_managed.RECOVERY_MARK and env.state.powered is False
 
 
+def test_periodic_slow_host_guard_keeps_wire_budget_and_nonblocking_surplus_read(shared):
+    device, env, leases, connector = connection(shared)
+    port = connector.open()
+    device.clock.now += 3
+    normal_clock = env.clock
+    guards = []
+
+    def slow_clock(remaining):
+        assert not device.pending, "Guard must run before a request, not during its reply"
+        guards.append(remaining)
+        device.clock.now += .4
+        normal_clock(remaining)
+
+    env.clock = slow_clock
+    # Accumulated slow host checks cannot use the deadline of a later wire exchange.
+    normal_snapshot = env.snapshot
+    def slow_snapshot():
+        assert not device.pending
+        device.clock.now += .2
+        return normal_snapshot()
+    env.snapshot = slow_snapshot
+    line, metadata = port.read_node_record()
+    assert line == b"" and metadata is None
+    assert guards == [.4] and not port.client.io.failed and not port.closed
+    assert leases.owner is not None and leases.mark is None
+    port.close()
+    assert env.closed and leases.owner is None
+
+
 def test_changed_running_firmware_identity_closes_managed_gpio_link(shared):
     device, env, leases, connector = connection(shared)
     manager = esp32.NodeManager(node_cfg(TWO), allow_scout=True, threads=False, clock=device.clock)
