@@ -13,6 +13,14 @@ from quartermaster.ui.gfx import AMBER, GOLD, MUTED, TEXT, W, font
 from quartermaster.ui.screens.base import TOP, Screen, empty_state
 
 
+_RESETS = {
+    0: "Unknown", 1: "Power on", 2: "External", 3: "Software", 4: "Panic",
+    5: "IRQ watchdog", 6: "Task watchdog", 7: "Watchdog", 8: "Wake",
+    9: "Brownout", 10: "SDIO", 11: "USB", 12: "JTAG", 13: "eFuse",
+    14: "Power glitch", 15: "CPU lockup",
+}
+
+
 def available(app):
     profile = getattr(app, "_scout_profile", None)
     return scout_gpio.supported(app) and isinstance(profile, FirmwareProfile) and \
@@ -123,6 +131,9 @@ class ScoutLinkStatus(Screen):
         current = node.get("connected") and sampled is not None and 0 <= time.monotonic() - sampled <= 5
         c.text((10, TOP + 1), "Top connector · " + ("Live" if current else "Waiting for status"),
                font("bold", 11), GOLD if current else MUTED)
+        reason = status.get("reset_reason")
+        if current and type(reason) is int:
+            c.text_right(W - 12, TOP + 2, "Last boot · " + _RESETS.get(reason, "Unknown"), font("ui", 9), MUTED)
         rows = (("Pending replies", status.get("queued")),
                 ("Queue retries · power cycle", status.get("capacity_refusals")),
                 ("Abandoned · power cycle", status.get("abandoned")),

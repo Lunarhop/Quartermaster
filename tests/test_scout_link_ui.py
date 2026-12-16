@@ -143,6 +143,13 @@ def test_link_status_renders_cached_counters_without_requesting_io(rig, monkeypa
     assert "Top connector · Live" in text
     assert "Queue retries are not a lost-record count." in text
     assert "Unplaced · this connection" in text
+    assert "Last boot" not in text
+    node["transport_status"]["reset_reason"] = 9
+    assert "Last boot · Brownout" in screen_text(app, drawn)
+    node["transport_status"]["reset_reason"] = 255
+    assert "Last boot · Unknown" in screen_text(app, drawn)
+    node["transport_status"]["sampled_at"] -= 6
+    assert "Last boot" not in screen_text(app, drawn)
     assert ("transport", "GPIO link", "Status") in screens.NodeDetail.actions(node)
     node["transport"] = ""
     assert "transport" not in {key for key, _, _ in screens.NodeDetail.actions(node)}

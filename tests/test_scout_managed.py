@@ -67,6 +67,7 @@ class Environment:
         self.closed = False
         self.timeout = self.write_timeout = .5
         self.stale = b""
+        self.request = bytearray()
         self.snapshots = []
 
     def snapshot(self):
@@ -84,7 +85,12 @@ class Environment:
         assert port is self and before == self.state
 
     def write(self, data):
-        return self.device.write(data, self.write_timeout)
+        self.request.extend(data)
+        if self.request.endswith(b"\n"):
+            wire = bytes(self.request)
+            self.request.clear()
+            assert self.device.write(wire, self.write_timeout) == len(wire)
+        return len(data)
 
     def read(self, size):
         if self.stale:
@@ -279,6 +285,41 @@ def test_corrupt_reply_quarantines_port_without_close_or_retry_writes(shared):
     with pytest.raises(ValueError, match="recovery"):
         connector.open()
     assert len(device.writes) == before + 1
+
+
+@pytest.mark.parametrize("fault", ["short", "delay"])
+def test_interrupted_gpio_burst_never_writes_another_piece_or_cleanup(shared, fault):
+    device, env, leases, connector = connection(shared)
+    original = env.write
+    bursts = []
+
+    def interrupted(part):
+        bursts.append(part)
+        if len(bursts) == 2:
+            if fault == "short":
+                return 1
+            device.clock.now += .55
+        return original(part)
+
+    env.write = interrupted
+    with pytest.raises(scout_managed.TransportError):
+        connector.open()
+    assert len(bursts) == 2 and not device.writes
+    assert env.closed and leases.owner is None and leases.mark == scout_managed.RECOVERY_MARK
+
+
+def test_lost_ack_reply_ends_session_without_repeating_the_record(shared):
+    device, env, leases, connector = connection(shared)
+    port = connector.open()
+    assert device.enqueue(test_scout_poll_host.native(b"L,1,status", b"@"))
+    device.change_reply = lambda f: b"" if Frame.decode(device.writes[-1]).kind == Kind.ACK else f.encode()
+    with pytest.raises(OSError):
+        port.read_node_record()
+    assert Frame.decode(device.writes[-1]).kind == Kind.ACK
+    assert port.closed and leases.owner is None and leases.mark == scout_managed.RECOVERY_MARK
+    count = len(device.writes)
+    port.close()
+    assert len(device.writes) == count
 
 
 def test_changed_host_is_closed_and_never_reconfigured(shared):

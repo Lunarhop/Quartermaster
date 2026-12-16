@@ -344,6 +344,7 @@ class Client:
         self.active = False
         self.opened_uptime_ms = None
         self.opened_reply = None
+        self.reset_reason = None
         self.record_sequence = self.command_sequence = 1
         self.cancelled = False
         self._prefetched = None
@@ -378,8 +379,14 @@ class Client:
             require(not self.active and self.opened_uptime_ms is None, "Session cannot be reopened")
             reply = self.io.transact(Frame(Kind.OPEN, self.session), {Kind.OPENED})
             uptime, maximum = struct.unpack_from("<IH", reply.frame.payload)
-            require(maximum == MAX_OPAQUE and reply.frame.payload[6:9] == bytes((2, MAX_QUEUE, 4)) and
-                    not any(reply.frame.payload[9:]), "Unexpected FLOW2 capabilities")
+            payload = reply.frame.payload
+            require(maximum == MAX_OPAQUE and payload[6:9] == bytes((2, MAX_QUEUE, 4)) and
+                    not any(payload[11:]), "Unexpected FLOW2 capabilities")
+            # Earlier images leave both fields zero. Only the tagged format
+            # reports a reset reason, including an explicit ESP_RST_UNKNOWN.
+            reason, version = payload[9:11]
+            require(version == 1 or (version == 0 and reason == 0), "Unknown Scout boot metadata")
+            self.reset_reason = reason if version else None
             self.opened_uptime_ms, self.active = uptime, True
             self.opened_reply = reply
             return reply
@@ -414,7 +421,8 @@ class Client:
             refused, abandoned, invalid = struct.unpack_from("<III", reply.frame.payload, 6)
             # This is a capacity refusal, not evidence that the producer dropped
             # the record: the firmware adapter must retain or count it upstream.
-            return {"uptime_ms": uptime, "queued": queued, "flags": flags, "capacity_refusals": refused,
+            return {"uptime_ms": uptime, "reset_reason": self.reset_reason,
+                    "queued": queued, "flags": flags, "capacity_refusals": refused,
                     "abandoned": abandoned, "invalid": invalid, "counter_scope": "device_runtime"}
 
     @staticmethod

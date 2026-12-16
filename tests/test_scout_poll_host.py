@@ -136,6 +136,25 @@ class Device:
         return result
 
 
+@pytest.mark.parametrize("reason,version,result", [(0, 0, None), (0, 1, 0), (4, 1, 4), (255, 1, 255)])
+def test_reset_evidence_uses_only_tagged_open_reply(shared, reason, version, result):
+    device = Device(shared)
+    device.change_reply = lambda f: replace(f, payload=f.payload[:9] + bytes([reason, version])).encode() \
+        if f.kind == Kind.OPENED else f.encode()
+    client = device.client()
+    assert client.status_details()["reset_reason"] == result
+    client.close()
+
+
+@pytest.mark.parametrize("extra", [b"\x09\x00", b"\x04\x02", b"\x01\x01\x01"])
+def test_invalid_open_metadata_aborts_before_next_request(shared, extra):
+    device = Device(shared)
+    device.change_reply = lambda f: replace(f, payload=f.payload[:9] + extra).encode()
+    with pytest.raises(ProtocolError):
+        device.client()
+    assert len(device.writes) == 1
+
+
 def test_codec_golden_vector_and_canonical_tail():
     frame = Frame(Kind.DATA, SESSION, 65535, 12, bytes(range(21)))
     assert frame.encode().hex() == "2478563412ffff0c000102030405060708090a0b0c0d0e0f101112131403a8"

@@ -56,6 +56,31 @@ def _command(name):
     return b"#" + name + b"*%02X\n" % value
 
 
+def _write_request(serial, data, timeout, clock, pause=time.sleep):
+    """Pace short bursts on the CardputerZero firmware UART.
+
+    Keep the entire frame under its original deadline. A partial write
+    ends this exchange immediately, without sending the remaining bytes.
+    """
+    deadline = clock() + timeout
+    serial.write_timeout = min(timeout, .2)
+    sent = 0
+    while sent < len(data):
+        remaining = deadline - clock()
+        if remaining <= 0:
+            raise TransportError("Scout request timed out during write")
+        if remaining < serial.write_timeout:
+            serial.write_timeout = remaining
+        part = data[sent:sent + 4]
+        count = serial.write(part)
+        if type(count) is not int or count != len(part):
+            raise TransportError("Incomplete Scout request burst")
+        sent += count
+        if sent < len(data):
+            pause(.001)
+    return sent
+
+
 class ScoutConnector:
     """Guarded connection factory for NodeManager.connect_scout().
 
@@ -138,8 +163,7 @@ class ScoutConnector:
                 last_guard = self.monotonic()
 
         def write(data, timeout):
-            serial.write_timeout = min(timeout, .5)
-            return serial.write(data)
+            return _write_request(serial, data, timeout, self.monotonic)
 
         def read(size, timeout):
             serial.timeout = min(timeout, .5)
