@@ -96,6 +96,17 @@ static void emit(const char *s, int n)
     }
 }
 
+static void deliver(const char *line, int n)
+{
+    if (node.role == ROLE_AIR) {
+        if (n > 0) {
+            air_line(line, n);
+        }
+    } else {
+        emit(line, n);
+    }
+}
+
 static void write_rec(const rec_t *r)
 {
     char line[PROTO_LINE_MAX + 1];
@@ -122,6 +133,12 @@ static void write_rec(const rec_t *r)
     case 'H': {
         proto_hello_t h;
         node_hello(&h);
+        /* Keep identity metadata and HELLO together in one queued record.
+         * Neither frame consumes the observation sequence counter. */
+        n = proto_identity(line, sizeof(line), &h);
+        if (n > 0) {
+            deliver(line, n);
+        }
         n = proto_hello(line, sizeof(line), &h);
         break;
     }
@@ -135,13 +152,7 @@ static void write_rec(const rec_t *r)
         n = wire_join_line(line, sizeof(line), seq++, &r->j);
         break;
     }
-    if (node.role == ROLE_AIR) {
-        if (n > 0) {
-            air_line(line, n);
-        }
-    } else {
-        emit(line, n);
-    }
+    deliver(line, n);
 }
 
 static void drain_raw(void)

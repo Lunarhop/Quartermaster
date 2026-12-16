@@ -2,11 +2,19 @@
 
 **Quartermaster's Scout profile is exclusive to the CardputerZero image.** The Waveshare DIY images, R36Max and other hosts do not offer Scout installation or use; their standard ESP32-C3, C5, C6 and S3 nodes remain available. A Scout identified on another host is excluded from scanning and flashing, rather than being offered a generic image. The Pi and R36Max packages omit the Scout firmware assets.
 
-The Pingequa Scout contains an ESP32-C5 and ATGM336H GPS. Its manufacturer specifies Cardputer ADV compatibility; Quartermaster's CardputerZero adaptation remains experimental. This profile is an initial software implementation in the local Quartermaster `1.5.6~rc3` candidate. A complete USB first flash of node firmware `1.3.0-scout.1` and an update to `1.3.0-scout.2` have been verified on one ESP32-C5 revision 1.2 with 4 MB flash and no PSRAM. The update preserved the NVS settings partition byte for byte. GPS coexistence and a physical cluster with remote nodes remain unvalidated.
+The Pingequa Scout contains an ESP32-C5 and ATGM336H GPS. Its manufacturer specifies Cardputer ADV compatibility;
+Quartermaster's CardputerZero adaptation remains experimental. The local Quartermaster `1.5.6~rc4` candidate
+includes Scout node firmware `1.3.1-scout.1`, with corrected node identity handling. That firmware has been built
+but has not been flashed or accepted on physical hardware.
+
+Earlier RC3 tests verified a complete USB first flash of node firmware `1.3.0-scout.1` and an update to
+`1.3.0-scout.2` on one ESP32-C5 revision 1.2 with 4 MB flash and no PSRAM. The update preserved the NVS settings
+partition byte for byte. Seated GPS detection was confirmed again on the restored baseline. Concurrent C5 node
+operation with GPS, a physical cluster with remote nodes, and RC4 hardware acceptance remain unvalidated.
 
 The GPS was already reporting a fix in Quartermaster before this work. The profile leaves the host GPS source, baud rate, top-board selection and power controls alone. **Always detach the Scout from the host before connecting the Scout USB-C port. Do not power it from USB and the top connector together.** This is the manufacturer's instruction, not an optional qualification step. See [Pingequa's Scout specification and power guidance](https://www.pingequa.com/products/cardputer-adv-scout-cap).
 
-Both firmware versions completed detached passive 5 GHz channel-52 sweeps without scan warnings or dropped
+Both earlier `1.3.0-scout` firmware versions completed detached passive 5 GHz channel-52 sweeps without scan warnings or dropped
 lines, initialized an empty ESP-NOW hub with pairing closed, and returned to USB-node operation. No remote peers
 were admitted. No network records were received on that test channel, so this is not a reception-range or
 network-discovery benchmark. Node firmware versions are separate from Quartermaster application versions.
@@ -16,7 +24,7 @@ network-discovery benchmark. Node firmware versions are separate from Quartermas
 1. Power off the CardputerZero, disconnect its power, remove the Scout from the top connector and connect only the Scout's C5 USB socket to the flashing host. Keep it detached throughout USB flashing and USB node operation.
 2. Use a Quartermaster build containing this experimental profile. Open **Node > Flash a node**, choose the Scout's native USB serial port, then select **Scout Cap / Pro C5**. An initial install replaces the C5's existing firmware and settings.
 3. The flasher checks the ROM-reported chip. The Scout profile requires an ESP32-C5 and native USB; selecting it cannot override a different detected chip. GPS-marked ports are refused before flashing. Failure screens identify the stage and reason.
-4. After writing and verifying, let the board restart. The native-USB C5 path uses a full-system watchdog reset. If the flasher says it is verified but the node still does not appear, keep it detached from the CardputerZero, unplug its USB for five seconds, and reconnect. Add it under **Node > My nodes**. It should identify as **Scout Cap**, with the node firmware version from the selected Scout image (`1.3.0-scout.2` in this candidate).
+4. After writing and verifying, let the board restart. The native-USB C5 path uses a full-system watchdog reset. If the flasher says it is verified but the node still does not appear, keep it detached from the CardputerZero, unplug its USB for five seconds, and reconnect. Add it under **Node > My nodes**. It should identify as **Scout Cap**, with the node firmware version from the selected Scout image (`1.3.1-scout.1` in RC4).
 5. For USB node communication, keep the Scout detached and attach its C5 USB socket to a CardputerZero USB host port. Use a separate GPS source for this detached arrangement. To reseat the Scout for its existing GPS connection, power everything off and unplug the Scout USB cable first.
 6. The top connector alone is not an implemented C5 programming or node-data route in this candidate. Keep the GPS configuration that already works when reseated; check Hardware for a fresh fix and verify logged positions before relying on it.
 
@@ -37,7 +45,7 @@ C5 after its chip and security checks; other chips and serial bridges keep their
 
 The [manufacturer's pin table](https://www.pingequa.com/products/cardputer-adv-scout-cap) places the C5 UART1 TX (GPIO7) on EXT contact 5 and RX (GPIO6) on EXT contact 13, at 115200 baud. GPS uses separate EXT contacts 12 and 14. On CardputerZero the C5 contacts lead to host GPIO22 and GPIO7, not its usual GPIO14/15 UART. Selecting **Stamp C5 node** therefore does not provide the Scout connection and can take the working GPS UART away.
 
-GPIO communication and application updates are under investigation, not implemented in RC3. The current Scout image leaves that UART disabled. A future GPIO transport needs its own host implementation and verified update/recovery path. The C5 ROM download UART is a different interface; a working application UART alone does not provide initial or recovery flashing.
+GPIO communication and application updates are under investigation, not implemented in RC4. The current Scout image leaves that UART disabled. A future GPIO transport needs its own host implementation and verified update/recovery path. The C5 ROM download UART is a different interface; a working application UART alone does not provide initial or recovery flashing.
 
 ## Use as a cluster hub
 
@@ -67,7 +75,12 @@ cd firmware/quartermaster-node
 sh build-scout.sh
 ```
 
-The candidate was compiled with ESP-IDF 5.5.5. The script uses a separate `build-scout-c5` directory and packages only into `quartermaster/assets/node/scout/` by default. An optional output directory, such as `sh build-scout.sh ../../build/scout-node`, keeps a review build outside the bundled assets. Its manifest carries the Scout profile and native-USB transport. Packaging rejects mixing Scout and standard builds; the existing four-chip images and generic web-flasher files are retained.
+The Scout candidate was compiled with ESP-IDF 5.5.5, matching its earlier firmware's SDK. Standard node firmware
+`1.3.1` retains its separate ESP-IDF 5.5.6 build. The Scout script uses a separate `build-scout-c5` directory and
+packages only into `quartermaster/assets/node/scout/` by default. An optional output directory, such as
+`sh build-scout.sh ../../build/scout-node`, keeps a review build outside the bundled assets. Its manifest carries
+the Scout profile and native-USB transport. Packaging rejects mixing Scout and standard builds; the four-chip
+images and generic web flasher continue to use the standard profile.
 
 The firmware workflow has a separate Scout build job. Its compiled-object check refuses application UART/GPIO
 setup in the entry point and USB transport, requires native USB input/output, and checks that the application
@@ -75,3 +88,11 @@ and bootloader UART consoles are disabled. These checks protect the software pro
 electrical isolation of the physical PCB.
 
 Before distribution, validate a complete write and restart, GPS lock and positions after reseating, hub pairing and reconnection, 5 GHz-only scan assignments, and coexistence with external Wi-Fi adapters on the actual board.
+
+RC4's `1.3.1-scout.1` firmware corrects the C5 node ID reported to Quartermaster. Update the host application
+first. A verified native-USB **Update** can keep the saved node settings under the corrected ID. After an external
+flash, **My nodes > Identity changed** offers an explicit **Use saved node settings?** check showing the saved
+name, old and new IDs, and current USB port. Ambiguous matches and failed saves keep the original settings.
+See [Node identity corrections](guide/nodes.md#node-identity-corrections-in-rc4).
+The correction leaves the radio's actual address, hub key and peer records unchanged; it does not add GPIO
+flashing or change the requirement to detach Scout before using its USB connector.

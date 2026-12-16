@@ -68,7 +68,7 @@ The [flasher web page](https://valleytechsolutions.github.io/Quartermaster/flash
 If you use the ESP32 tools yourself, write the merged image of the board's chip at offset 0, for example on an ESP32-C5:
 
 ```sh
-esptool.py --chip esp32c5 write_flash 0x0 quartermaster-node-1.3.0-esp32c5.bin
+esptool.py --chip esp32c5 write_flash 0x0 quartermaster-node-1.3.1-esp32c5.bin
 ```
 
 For an ESP32-C3, C6 or S3, use `esp32c3`, `esp32c6` or `esp32s3` and that chip's image. The images are in [docs/flasher](../flasher/): use the file without `-app` in its name. More details are in [firmware/README.md](../../firmware/README.md).
@@ -141,7 +141,9 @@ Scout support is exclusive to the **CardputerZero image**. Waveshare DIY, R36Max
 ESP32 node options and do not offer the Scout profile. A known Scout cannot fall back to a standard image there.
 
 The experimental [Scout guide](../Scout-Cap.md) covers its separate native-USB firmware and the physical checks
-still needed for GPS coexistence and wireless peers. Select **Scout Cap / Pro C5** for a blank Scout; its chip
+still needed for concurrent node/GPS operation and wireless peers. RC3 USB flashing and baseline seated GPS
+detection have been checked; RC4's `1.3.1-scout.1` identity firmware has not been physically flashed. Select
+**Scout Cap / Pro C5** for a blank Scout; its chip
 identity alone cannot distinguish it from other C5 boards. Known Scouts keep the Scout image for updates.
 Use this profile through Quartermaster's app flasher; the generic browser flasher supplies standard boards only.
 
@@ -152,7 +154,7 @@ select **Stamp C5 node** for the Scout's top connector. The implemented C5 data 
 For any USB flashing or USB node operation, detach the Scout from a powered-off CardputerZero and use USB only.
 The manufacturer prohibits simultaneous USB and top-connector power. If writing verifies but the Scout does not
 return, unplug its USB for five seconds and reconnect while still detached. Top-connector C5 communication and
-updates are not implemented in RC3; the [Scout guide](../Scout-Cap.md#top-connector-transport-status) explains the
+updates are not implemented in RC4; the [Scout guide](../Scout-Cap.md#top-connector-transport-status) explains the
 separate C5 and GPS contacts. Do not select the Stamp-C5 UART setting or short another board's boot pins.
 
 ## A Stamp-C5 on the top port
@@ -208,6 +210,33 @@ The hub also takes nodes of JustCallMeKoko's [ESP32 Dual Band Wardriver](https:/
 | Not on this hub. Add it again. | Hold BOOT for 2 seconds and add it again. |
 | Needs a firmware update to be a hub | Update the node's firmware. |
 | Could not start as a hub. Plug it in again. | Replug it. |
+
+## Node identity corrections in RC4
+
+The local Quartermaster `1.5.6~rc4` candidate pairs with standard node firmware `1.3.1` and the separate Scout
+firmware `1.3.1-scout.1`. These correct the C5/C6 ID reported to Quartermaster. The radio's actual address and
+stored wireless pairing data stay the same. Install the accompanying Quartermaster application before updating
+a node. C3 and S3 node IDs are unchanged. The corrected Scout firmware has not yet been physically flashed;
+software checks do not establish hardware acceptance.
+
+An **Update** performed inside Quartermaster can carry a saved node's name, Bluetooth and band choices, LED
+setting and hub role to the corrected ID when Quartermaster verifies the same native USB device returning from
+the update. The cluster key and wireless node entries are retained. This automatic transfer requires the device's
+stable native USB name, a successful image verification and an unambiguous saved entry. **First install** still
+erases the board; it is not a way to preserve its pairing data.
+
+For a node updated externally, through a USB-to-serial bridge, or after Quartermaster was restarted during an
+update, the old saved entry is kept. If **My nodes** shows **Identity changed**, select that connected node and
+choose **Use saved node settings?** only after checking the saved name, IDs and current USB port shown. This is an
+explicit confirmation that it is the same physical board. Cancel leaves the saved settings unchanged. A failed
+settings save also retains the old entry; reconnect and review it again.
+
+Quartermaster refuses to combine ambiguous IDs, an already configured corrected ID, or an old entry that belongs
+to a wireless node. A saved hub also needs its existing cluster key; identity repair never generates a replacement
+key that could discard its peer list. It does not guess from a reused serial port or USB bridge serial number.
+If it cannot safely match the selected node, check which boards are connected and keep the old entry until the
+mismatch is resolved.
+This correction does not enable Scout on DIY platforms or provide GPIO flashing.
 
 ## On a DIY Raspberry Pi
 

@@ -77,7 +77,17 @@ The hub's side of their protocol is written from the Dual Band Wardriver's MIT-l
 
 - **From Quartermaster.** Quartermaster ships the firmware in `quartermaster/assets/node/` and can install and update a node plugged into the CardputerZero.
 - **From a browser.** The [flasher page](https://valleytechsolutions.github.io/Quartermaster/flasher/) (below) flashes from Chrome or Edge on a computer, or Chrome on Android.
-- **By hand.** With ESP-IDF 5.5.6: `idf.py -B build-esp32c3 -D SDKCONFIG=build-esp32c3/sdkconfig -p PORT flash` in `quartermaster-node/` (or the build folder of another chip), or write the chip's merged image at offset 0 with esptool: `esptool.py --chip esp32c3 write_flash 0x0 quartermaster-node-1.3.0-esp32c3.bin`.
+- **By hand.** With ESP-IDF 5.5.6: `idf.py -B build-esp32c3 -D SDKCONFIG=build-esp32c3/sdkconfig -p PORT flash` in `quartermaster-node/` (or the build folder of another chip), or write the chip's merged image at offset 0 with esptool: `esptool.py --chip esp32c3 write_flash 0x0 quartermaster-node-1.3.1-esp32c3.bin`.
+
+Before updating an existing C5 or C6 to node firmware `1.3.1`, install the accompanying Quartermaster
+`1.5.6~rc4` test candidate. The identity-review workflow is part of that candidate, not the older stable app.
+After a browser or manual update, check **Node > My nodes** for **Identity changed** and review the saved settings
+only after confirming the same physical board. See [Node identity corrections](../docs/guide/nodes.md#node-identity-corrections-in-rc4).
+C3 and S3 IDs are unchanged.
+
+The browser flasher and the standard images above are not Scout installers. Scout needs the separate
+**Scout Cap / Pro C5** profile in the CardputerZero app. Power off and detach Scout from the CardputerZero before
+connecting its USB cable, and keep it detached throughout USB flashing and operation. See [Scout instructions](../docs/Scout-Cap.md).
 
 If a board does not enter the download mode by itself, hold BOOT while plugging it in.
 

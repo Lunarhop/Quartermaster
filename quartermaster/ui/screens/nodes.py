@@ -7,7 +7,8 @@ import re
 import time
 
 from quartermaster.nodes import flasher
-from quartermaster.nodes.esp32 import (CHIP_NAMES, NEWER, NO_HUB, NOT_ON_HUB, NOT_PLUGGED, OLDER, PAIR_SECONDS,
+from quartermaster.nodes.esp32 import (CHIP_NAMES, IDENTITY_REVIEW, IDENTITY_SAVE_FAILED, IDENTITY_SAVING,
+                                       NEWER, NO_HUB, NOT_ON_HUB, NOT_PLUGGED, OLDER, PAIR_SECONDS,
                                        SCOUT_PLATFORM, UNPLUGGED, chip_of)
 from quartermaster.online import updates_check
 from quartermaster.system import config, hardware
@@ -143,6 +144,10 @@ def node_word(node):
     """The word the lists show for a node, and its color."""
     if node.get("error") == SCOUT_PLATFORM:
         return "Unavailable", AMBER
+    if node.get("error") in (IDENTITY_REVIEW, IDENTITY_SAVE_FAILED):
+        return "Review identity", AMBER
+    if node.get("error") == IDENTITY_SAVING:
+        return "Saving settings", GOLD
     if node["updating"]:
         return "Updating", GOLD
     if not node["connected"] and node.get("wireless"):
@@ -216,6 +221,9 @@ class Nodes(Screen, ListMixin):
             return [("OK", "Flash a node"), ("Esc", "Back")]
         self.clamp(len(rows), self.VISIBLE)
         word = {"new": "Add", "pair": "Pair"}.get(rows[self.index][0], "Open")
+        selected = rows[self.index][1]
+        if selected and selected.get("error") in (IDENTITY_REVIEW, IDENTITY_SAVE_FAILED, IDENTITY_SAVING):
+            word = "Review" if rows[self.index][0] == "new" else "Open"
         return [("OK", word), ("F/X", "Move"), ("Esc", "Back")]
 
     def render(self, c, app):
@@ -229,9 +237,11 @@ class Nodes(Screen, ListMixin):
             if self.top + row == self.index:
                 c.select(y, 15)
             if kind == "new":
-                c.text((11, y + 2), "New node found", font("bold", 10), GOLD, width=130)
+                review = node.get("error") in (IDENTITY_REVIEW, IDENTITY_SAVE_FAILED, IDENTITY_SAVING)
+                c.text((11, y + 2), "Identity changed" if review else "New node found", font("bold", 10), GOLD,
+                       width=130)
                 c.text((150, y + 3), default_name(node), font("mono", 8), MUTED, width=95)
-                c.text_right(W - 14, y + 2, "OK to add", font("ui", 9), GOLD)
+                c.text_right(W - 14, y + 2, "OK to review" if review else "OK to add", font("ui", 9), GOLD)
                 continue
             if kind == "pair":
                 c.text((11, y + 2), "Add a wireless node", font("ui", 10), GOLD, width=200)
@@ -267,6 +277,9 @@ class Nodes(Screen, ListMixin):
                 else:
                     app.toast("The hub is not ready yet", AMBER)
                 return True
+            if node.get("error") in (IDENTITY_REVIEW, IDENTITY_SAVE_FAILED, IDENTITY_SAVING):
+                app.review_node_identity(node["id"])
+                return True
             if app.add_node(node["id"], saved_name(node)):
                 self.choose(app, node["id"])
             return True
@@ -284,7 +297,8 @@ class Nodes(Screen, ListMixin):
         entries = []
         for kind, node in rows:
             if kind == "new":
-                entries.append((default_name(node), "New" if ui.large else "", GOLD))
+                review = node.get("error") in (IDENTITY_REVIEW, IDENTITY_SAVE_FAILED, IDENTITY_SAVING)
+                entries.append((default_name(node), ("Review" if review else "New") if ui.large else "", GOLD))
             elif kind == "pair":
                 entries.append(("Add a wireless node", "", MUTED))
             else:
@@ -293,7 +307,8 @@ class Nodes(Screen, ListMixin):
         note = hub_note(app) if kind == "known" and (node["hub"] or node["wireless"]) else None
         word, tint = node_word(node) if kind == "known" and not ui.large and not note else ("", MUTED)
         if kind == "new":
-            text, color = "New node. OK adds it.", GOLD
+            review = node.get("error") in (IDENTITY_REVIEW, IDENTITY_SAVE_FAILED, IDENTITY_SAVING)
+            text, color = ("Identity changed. OK reviews settings." if review else "New node. OK adds it."), GOLD
         elif kind == "pair":
             text, color = "Pair with the hub.", GOLD
         elif note:
@@ -314,7 +329,8 @@ class Nodes(Screen, ListMixin):
             x += int(c.text_width(word, ui.small)) + 6
         if text:
             c.text((x, y), text, ui.small, color, width=ui.size - 5 - x)
-        return "OK %s · K2 back" % {"new": "add", "pair": "pair"}.get(kind, "open")
+        action = "review" if kind == "new" and review else {"new": "add", "pair": "pair"}.get(kind, "open")
+        return "OK %s · K2 back" % action
 
 
 class NodeDetail(Screen, ListMixin):
@@ -837,11 +853,18 @@ class Flashing(Screen):
         def flashed(node):
             return expected_profile(node) and (node["id"] == job.target["node"] or
                                                real and node["port"] and os.path.realpath(node["port"]) == real)
-        if any(node["connected"] and flashed(node) for node in app.nodes.known()):
-            return "", None
+        for node in app.nodes.known():
+            if node["connected"] and flashed(node):
+                if node.get("error") in (IDENTITY_REVIEW, IDENTITY_SAVE_FAILED):
+                    return "review", node
+                return "", None
         found = app.nodes.found()
         for node in found:
             if flashed(node):
+                if node.get("error") in (IDENTITY_REVIEW, IDENTITY_SAVE_FAILED):
+                    return "review", node
+                if node.get("error") == IDENTITY_SAVING:
+                    return "saving", node
                 return "add", node
         if self.done_at is None:
             self.done_at = time.monotonic()
@@ -885,6 +908,11 @@ class Flashing(Screen):
         job = self.job
         if job.state == "done":
             kind, node = self.offer(app)
+            if kind == "review":
+                return [("Firmware verified. Identity needs review.", AMBER),
+                        ("Saved node settings kept. Check My nodes.", MUTED)]
+            if kind == "saving":
+                return [("Firmware verified. Saving node identity…", GOLD)]
             if kind == "add":
                 return [("Done. It is back as a node: %s." % default_name(node), GREEN),
                         ("Press OK to add it to My nodes.", TEXT)]

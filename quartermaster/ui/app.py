@@ -237,6 +237,7 @@ class FlashJob:
 
     def run(self):
         error, held, path = "", False, None
+        identity, firmware, verified = None, None, False
         try:
             if not self.cardputer and (self.target.get("profile") == "scout" or
                                        self.manifest == flasher.SCOUT_MANIFEST):
@@ -276,6 +277,8 @@ class FlashJob:
                     raise flasher.FlashError(flasher.SCOUT_PROFILE)
             if node_id is not None:
                 self.waiting = False
+                if self.mode == "update" and hasattr(self.nodes, "identity_update"):
+                    identity = self.nodes.identity_update(node_id)
                 path = self.nodes.release(node_id)
                 if path is None:
                     raise flasher.FlashError(GONE)
@@ -290,9 +293,17 @@ class FlashJob:
                 self.stage = "Checking chip and image"
                 flasher.verify_selection(getattr(board, "chip", None), self.target.get("expected_chip", "auto"),
                                          self.target.get("profile", "standard"), native)
+                if identity is not None:
+                    index, _ = flasher.load(self.manifest, board.chip.key)
+                    firmware = index.get("version")
                 self.state = "writing"
                 self.stage = "Writing and verifying"
-                board.install(self.manifest, self.mode, progress=self.progress)
+                try:
+                    board.install(self.manifest, self.mode, progress=self.progress)
+                except flasher.RestartNeeded:
+                    verified = True
+                    raise
+                verified = True
         except flasher.RestartNeeded:
             self.restart_needed = True
         except flasher.FlashError as exc:
@@ -304,6 +315,8 @@ class FlashJob:
             if held:
                 hardware.let_go_port(path, "flash")
             if path is not None:
+                if verified and identity is not None:
+                    self.nodes.verified_identity_update(identity, firmware)
                 self.nodes.take_back(path)
         self.error = error
         self.state = "failed" if error else "done"
@@ -345,6 +358,8 @@ class App:
         self._thread = threading.current_thread()
         self.nodes.on_change = lambda entries: self.on_screen_thread(lambda: self.change("nodes", self.nodes.entries()))
         self.nodes.on_key = lambda key: self.call_soon(lambda: self.change("cluster_key", key))
+        if hasattr(self.nodes, "commit_identity"):
+            self.nodes.on_identity = lambda request: self.call_soon(lambda: self.node_identity(request))
         self.cap = cap if cap is not None else sx1262.Cap(getattr(gps, "rails", None))
         self.country_asked = False
         self.player = tones.Player(cardputer=profile == "cardputer")
@@ -582,6 +597,37 @@ class App:
         except OSError:
             self.toast("The settings could not be saved", RED)
             return False
+
+    def node_identity(self, request):
+        """Commit a verified node identity on the UI thread without exposing half-saved configuration."""
+        def persist(entries):
+            if (config.node_entries(self.cfg.get("nodes", [])) != self.nodes.entries() or
+                    config.cluster_key(self.cfg.get("cluster_key")) != self.nodes.key):
+                return False
+            candidate = dict(self.cfg, nodes=entries)
+            try:
+                config.save(candidate, self.config_path or config.PATH)
+            except OSError:
+                self.toast("Node settings kept. Could not save corrected identity.", AMBER, 8)
+                return False
+            self.cfg["nodes"] = entries
+            return True
+        if self.nodes.commit_identity(request, persist):
+            self.toast("Node updated. Saved node settings kept.", GREEN, 5)
+        else:
+            self.toast("Identity not changed. Saved node settings kept; check My nodes.", AMBER, 8)
+        self.dirty = True
+
+    def review_node_identity(self, node_id):
+        request = self.nodes.identity_repair(node_id)
+        if request is None:
+            self.toast("Cannot safely match this node. Saved settings kept; check connected boards.", AMBER, 8)
+            return
+        ticket, link = request["ticket"], request["link"]
+        name = ticket["entry"].get("name") or ticket["old"]
+        detail = ("Use %s (%s) settings for %s on %s? Confirm this is the same physical board." %
+                  (name, ticket["old"], link.node_id, os.path.basename(link.real)))
+        self.confirm("Use saved node settings?", detail, "Use settings", lambda: self.node_identity(request))
 
     def change(self, key, value):
         if key in ("adsb_source", "adsb_hackrf_serial"):

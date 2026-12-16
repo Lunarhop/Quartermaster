@@ -1366,7 +1366,7 @@ def test_node_band_picker_preserves_gps_settings_and_scout_has_its_own_image(tmp
     assert {key: value for key, value in app.cfg.items() if key.startswith(("gps", "top_"))} == gps_config
     target = next(t for t in screens.flash_targets(app) if t["node"] == ONE)
     assert target["profile"] == "scout" and target["expected_chip"] == "esp32c5"
-    assert screens.bundled_firmware("scout") == "1.3.0-scout.2"
+    assert screens.bundled_firmware("scout") == "1.3.1-scout.1"
 
 
 def test_first_install_offers_chip_selection_and_scout_checks_before_writing(tmp_path, drawn, ports_let_go):

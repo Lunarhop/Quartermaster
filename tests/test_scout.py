@@ -169,10 +169,10 @@ def test_scout_image_is_separate_hash_checked_and_c5_only():
     merged, offset = piece("merged")
     app, app_offset = piece("app")
     assert offset == 0 and merged[app_offset:] == app
-    assert manifest["version"] == "1.3.0-scout.2" and manifest["flash_size"] == "4MB"
+    assert manifest["version"] == "1.3.1-scout.1" and manifest["flash_size"] == "4MB"
     standard = json.loads(Path(flasher.MANIFEST).read_text())
     assert set(standard["chips"]) == {"esp32c5", "esp32c3", "esp32c6", "esp32s3"}
-    assert standard["version"] == "1.3.0"
+    assert standard["version"] == "1.3.1"
 
 
 @pytest.mark.parametrize("found,current,expected", [

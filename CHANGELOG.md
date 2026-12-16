@@ -1,12 +1,18 @@
 # Changelog
 
+## 1.5.6~rc4
+
+- **Local test candidate.** Includes the RC3 changes below and new node firmware. No stable store package or published DIY image is replaced. New firmware still requires device acceptance; Scout GPIO transport and GPIO flashing remain unavailable.
+- **C5/C6 node identity.** Read the six-byte factory address with an explicitly sized API, avoiding an eight-byte write into the earlier six-byte buffer. Standard node firmware is now `1.3.1`; the separate Scout image is `1.3.1-scout.1`. C3/S3 identities retain their existing format. Partition layouts and saved node firmware settings are unchanged.
+- **Saved node settings.** A verified in-app USB update can transfer a saved node's name and preferences to its corrected identity. For an update performed elsewhere, My nodes offers an explicit identity review when a connected node matches one saved legacy entry. Conflicts, missing hub keys and failed saves leave the original entry intact. Scout remains limited to CardputerZero.
+- **Node flash recovery.** Do not issue an application reset after a failed flash attempt, including a lost erase acknowledgement or failed verification. Preflight refusals still return to the unchanged firmware, and successful verified installs retain their normal restart.
+
 ## 1.5.6~rc3
 
 - **Local test candidate.** This candidate adds Scout support and the development fixes below. It has not replaced the published RC2 download, stable stores or DIY images. Physical Scout GPS/cluster acceptance remains open.
 
 - **Scout Cap / Pro on CardputerZero.** Experimental native-USB ESP32-C5 scanner and cluster-hub profile, with separate firmware, first-install selection, profile-preserving updates and USB restart guidance. Scout controls and images are limited to CardputerZero; other platforms retain their standard ESP32 node support. The application leaves the working GPS source and top-port routing alone. Detached USB flashing and boot were checked on one prototype. Detach the cap before connecting its USB socket, as required by the manufacturer. GPIO operation and real remote-node traffic remain acceptance items.
 - **Linux package scripts.** Normalize installer scripts and Linux support files to LF line endings when building from a Windows checkout. This fixes the missing-interpreter error during package configuration while preserving application code and firmware bytes.
-- **Node flash recovery.** Do not issue an application reset after a failed flash attempt, including a lost erase acknowledgement or failed verification. Preflight refusals still return to the unchanged firmware, and successful verified installs retain their normal restart.
 - **Node capabilities and flashing.** Auto-detection keeps distinct C5, C3, C6 and S3 images. Manual selections must match the detected chip. Optional per-node Wi-Fi bands retain all supported bands by default; only a capable C5 can select 5 GHz. Mixed JCMK/Piglet clusters retain their contiguous channel assignments. GPS-owned ports and security-protected chips are refused before a flash write.
 - **Native-USB C5 restart.** Use a full-system watchdog reset after flashing so the board can leave ROM download mode. Chip/security gates remain in place and other chip and serial-bridge reset paths are retained. Scout node firmware also starts command reception after radio initialization and frees temporary allocations on failed radio startup.
 

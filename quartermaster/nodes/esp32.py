@@ -53,6 +53,9 @@ UNPLUGGED = "Unplugged"
 SILENT = "Stopped answering. Plug it in again."
 NOT_PLUGGED = "Not plugged in"
 UPDATING = "Being updated"
+IDENTITY_REVIEW = "Identity changed. Settings kept; review in My nodes."
+IDENTITY_SAVING = "Saving this node's corrected identity"
+IDENTITY_SAVE_FAILED = "Identity not saved. Settings kept; reconnect to retry."
 NEWER = "Update Quartermaster to use this node"
 OLDER = "Needs a firmware update"
 REFUSED = "Did not take its channels"
@@ -203,6 +206,15 @@ def hello_record(fields):
         return None
 
 
+def identity_record(fields):
+    """Optional, unsequenced metadata. It never identifies a physical device on its own."""
+    if len(fields) != 5 or fields[:2] != ["I", "1"] or fields[4] != "efuse6":
+        return None
+    if any(len(value) != 12 or any(c not in "0123456789abcdef" for c in value) for value in fields[2:4]):
+        return None
+    return {"factory": fields[2], "legacy": fields[3]}
+
+
 def status_record(fields):
     if len(fields) != 11:
         return None
@@ -243,6 +255,7 @@ class NodeLink:
         self.path, self.port, self.listener, self.clock = path, port, listener, clock
         self.real = os.path.realpath(path)
         self.hello = self.status = None
+        self.identity = self._identity_next = None
         self.ready = False
         self.seq = None
         self.lost = self.bad = self.late = 0
@@ -348,15 +361,18 @@ class NodeLink:
     def _line(self, line, now):
         fields = parse(line)
         if fields is None:
+            self._identity_next = None
             if self.hello is None:
                 self.text.append(line[:dragon_link.MAX_LINE])
             return
         self.heard = now
         if fields is False:
+            self._identity_next = None
             if not (line.startswith(b"@R,") and self.listener is not None and self.listener.garbled(self, line[3:15])):
                 self.bad += 1
             return
         if fields[0] == "R":
+            self._identity_next = None
             if self.ready and self.listener is not None and len(fields) > 3 and fields[2][:1] == "@":
                 self.listener.relayed(self, fields, now)
             return
@@ -364,15 +380,26 @@ class NodeLink:
 
     def _fields(self, fields, now):
         kind = fields[0]
+        if kind == "I":
+            self._identity_next = identity_record(fields)
+            if self._identity_next is None:
+                self.bad += 1
+            return
         if kind == "H":
             hello = hello_record(fields)
+            identity, self._identity_next = self._identity_next, None
             if hello is None:
                 self.bad += 1
             else:
-                self.hello = hello
-                if self.listener is not None:
-                    self.listener.heard(self, hello["plan"], hello["state"])
+                identity = identity if identity and identity["factory"] == hello["id"] else None
+                if self.listener is not None and hasattr(self.listener, "greeting"):
+                    self.listener.greeting(self, hello, identity)
+                else:
+                    self.identity, self.hello = identity, hello
+                    if self.listener is not None:
+                        self.listener.heard(self, hello["plan"], hello["state"])
             return
+        self._identity_next = None
         if kind not in SEQUENCED:
             return
         if len(fields) < 2 or not fields[1].isdigit():
@@ -483,6 +510,7 @@ class AirLink(NodeLink):
 
     def _fields(self, fields, now):
         if fields[0] == "H" and (len(fields) < 3 or fields[2].lower() != self.id):
+            self._identity_next = None
             self.bad += 1
             return
         super()._fields(fields, now)
@@ -513,6 +541,8 @@ class NodeManager:
         self.clock = clock
         self.threads = threads
         self.on_change = on_change
+        self.on_identity = None
+        self.identity_updates, self.identity_errors = {}, {}
         self.country = cfg.get("country", "US")
         self.configured = node_entries(cfg.get("nodes", []))
         self.error = ""
@@ -760,10 +790,13 @@ class NodeManager:
             self.last.pop(link.node_id, None)
             self.given.pop(link.node_id, None)
             self.started.discard(link.node_id)
+            request = self._identity_request(link)
             entry = self._entry(link.node_id)
             if entry is not None and entry.get("led") and self.supported(link.node_id):
                 link.send("LED", *entry["led"].split(","))
             self._replan()
+        if request is not None and self.on_identity is not None:
+            self.on_identity(request)
         if self.threads:
             link.start()
         return True
@@ -935,6 +968,28 @@ class NodeManager:
                 self.started.add(node_id)
             self.nudged[node_id] = now
         self._run_hub(True)
+
+    def greeting(self, link, hello, identity):
+        """Serialize identity changes with settings saves. A replaced USB board needs a fresh probe."""
+        request = None
+        with self.lock:
+            if link.closed:
+                return
+            previous = link.hello
+            changed = previous and (previous["id"] != hello["id"] or previous["board"] != hello["board"])
+            if changed and not link.AIR:
+                # Close using the original ID so dictionary keys, plans and port ownership stay consistent.
+                link._close(IDENTITY_REVIEW)
+                return
+            link.hello, link.identity = hello, identity
+            if not link.AIR:
+                request = self._identity_request(link)
+            if changed:
+                self._key = None
+                self._replan()
+            self.heard(link, hello["plan"], hello["state"])
+        if request is not None and self.on_identity is not None:
+            self.on_identity(request)
 
     def heard(self, link, plan_version, state):
         """A node said which plan it scans with and whether it runs: bring it back in line when it is not."""
@@ -1151,6 +1206,7 @@ class NodeManager:
                 for real in [real for real, other in self.twins.items() if other == node_id]:
                     del self.twins[real]
                     self.tries[real] = (0, self.clock())
+                self._prune_identity_errors()
                 self._replan()
             if link.real not in self.away:
                 hardware.let_go_port(link.real, "node")
@@ -1241,6 +1297,8 @@ class NodeManager:
     def _error(self, node_id):
         if not self.supported(node_id):
             return SCOUT_PLATFORM
+        if node_id in self.identity_errors:
+            return self.identity_errors[node_id]
         link, entry = self.links.get(node_id), self._entry(node_id)
         if link is None and node_id in self.lent.values():
             return UPDATING
@@ -1355,6 +1413,7 @@ class NodeManager:
     def _changed(self):
         """Call with the lock, then give what it returns to _save() without it."""
         self._key = None
+        self._prune_identity_errors()
         self._replan()
         return [dict(entry) for entry in self.configured]
 
@@ -1370,6 +1429,7 @@ class NodeManager:
             self.gps_source = cfg.get("gps_source", self.gps_source)
             self.key = cluster_key(cfg.get("cluster_key")) or self.key
             self._key = None
+            self._prune_identity_errors()
             self._replan()
 
     def add(self, node_id, name=""):
@@ -1552,6 +1612,168 @@ class NodeManager:
                     return False
                 link = air
             link.send("IDENT", str(int(seconds)))
+            return True
+
+    def identity_update(self, node_id):
+        """Capture a live native-USB identity before an app-only update, never from an alias alone.
+
+        Bridge serial numbers identify the bridge, not its attached module. A bare tty path can be reused.
+        Neither is sufficient evidence to rename saved settings automatically."""
+        with self.lock:
+            link, entry = self.links.get(node_id), self._entry(node_id)
+            if link is None or entry is None or entry.get("wireless") or self.owner is not None:
+                return None
+            if self.key is None and (entry.get("hub") or entry.get("last_hub")):
+                return None
+            hello = link.hello or {}
+            if (hello.get("board") not in ("c5-8mb", "stamp-c5", "c5", "c6", "scout-c5") or
+                    hello.get("protocol") != PROTOCOL or link.closed):
+                return None
+            route = self._native_route(link)
+            if route is None or node_id in self.twins.values() or not self.supported(node_id):
+                return None
+            return {"old": node_id, "route": route, "entry": dict(entry), "hello": dict(hello),
+                    "key": self.key, "at": self.clock()}
+
+    def _native_route(self, link):
+        path = Path(link.path)
+        port = self.ports.get(link.real, {})
+        if (path.parent != Path(self.by_id) or not path.name.startswith("usb-") or
+                port.get("usb_id") != hardware.NODE_NATIVE or port.get("path") != link.path or
+                os.path.realpath(link.path) != link.real):
+            return None
+        return str(path)
+
+    def verified_identity_update(self, ticket, firmware):
+        """Called only after the flasher verified the image; reset failure is allowed, write failure is not.
+
+        This deliberately remains a live transaction. After an application crash or an external flash, saved
+        entries are retained for explicit review instead of guessing which truncated identity they belonged to."""
+        if ticket is None or not isinstance(firmware, str) or not firmware:
+            return
+        with self.lock:
+            if self._entry(ticket["old"]) != ticket["entry"] or self.key != ticket["key"]:
+                return
+            self.identity_updates[ticket["route"]] = dict(ticket, firmware=firmware)
+
+    def _identity_matches(self, link, ticket):
+        identity, hello = link.identity, link.hello or {}
+        old = ticket["old"]
+        return (identity is not None and identity["factory"] == link.node_id and identity["legacy"] == old and
+                link.node_id != old and self._native_route(link) == ticket["route"] and
+                0 <= self.clock() - ticket["at"] <= 900 and self.owner is None and
+                self._entry(old) == ticket["entry"] and self._entry(link.node_id) is None and
+                not ticket["entry"].get("wireless") and self.key == ticket["key"] and
+                old not in self.links and old not in self.twins.values() and
+                link.node_id not in self.twins.values() and
+                not any(other is not link and other.identity and other.identity.get("legacy") == old
+                        for other in self.links.values()) and
+                hello.get("board") == ticket["hello"].get("board") and
+                hello.get("chip") == ticket["hello"].get("chip") and
+                hello.get("flash_mb") == ticket["hello"].get("flash_mb") and
+                hello.get("firmware") == ticket["firmware"] and hello.get("protocol") == PROTOCOL and
+                self.supported(link.node_id))
+
+    def _prune_identity_errors(self):
+        """Review belongs to a current USB/saved-entry mismatch, not permanently to either ID."""
+        self.identity_updates = {route: ticket for route, ticket in self.identity_updates.items()
+                                 if self._entry(ticket["old"]) is not None}
+        needed = set()
+        for link in self.links.values():
+            ticket, identity = self.identity_updates.get(link.path), link.identity
+            old = ticket["old"] if ticket else identity["legacy"] if identity else None
+            entry = self._entry(old) if old is not None else None
+            if entry is not None and not entry.get("wireless") and old != link.node_id:
+                needed.update((old, link.node_id))
+        self.identity_errors = {node_id: error for node_id, error in self.identity_errors.items() if node_id in needed}
+
+    def _identity_request(self, link):
+        """Called before planning a discovered USB link. Wireless entries and RF addresses never migrate."""
+        self._prune_identity_errors()
+        ticket = self.identity_updates.get(link.path)
+        identity = link.identity
+        if ticket is not None and link.node_id == ticket["old"]:
+            self.identity_updates.pop(link.path, None)
+            return None
+        old = ticket["old"] if ticket else identity["legacy"] if identity else None
+        entry = self._entry(old) if old is not None else None
+        if old is None or old == link.node_id or entry is None or entry.get("wireless"):
+            return None
+        if ticket is None or not self._identity_matches(link, ticket):
+            self.identity_errors[old] = self.identity_errors[link.node_id] = IDENTITY_REVIEW
+            return None
+        if ticket.get("requested") is link:
+            return None
+        ticket["requested"] = link
+        self.identity_errors[old] = self.identity_errors[link.node_id] = IDENTITY_SAVING
+        return {"ticket": ticket, "link": link}
+
+    def identity_repair(self, node_id):
+        """A proposed repair for explicit user confirmation, never an automatic alias-based rename."""
+        with self.lock:
+            link = self.links.get(node_id)
+            identity = link.identity if link is not None else None
+            port = self.ports.get(link.real, {}) if link is not None else {}
+            if (identity is None or identity["factory"] != node_id or identity["legacy"] == node_id or
+                    not self.supported(node_id) or link.real == self.top_real or self.owner is not None or
+                    port.get("usb_id") not in (hardware.NODE_NATIVE, *hardware.NODE_BRIDGES) or
+                    port.get("path") != link.path or os.path.realpath(link.path) != link.real or
+                    self._entry(node_id) is not None or link.closed or
+                    link.hello.get("board") not in ("c5", "c5-8mb", "stamp-c5", "c6", "scout-c5") or
+                    link.hello.get("protocol") != PROTOCOL):
+                return None
+            old = identity["legacy"]
+            entry = self._entry(old)
+            if (entry is None or entry.get("wireless") or old in self.links or old in self.twins.values() or
+                    node_id in self.twins.values() or any(other is not link and other.identity and
+                    other.identity.get("legacy") == old for other in self.links.values())):
+                return None
+            if self.key is None and (entry.get("hub") or entry.get("last_hub")):
+                return None
+            return {"manual": True, "link": link,
+                    "ticket": {"old": old, "route": link.path, "real": link.real, "entry": dict(entry),
+                               "hello": dict(link.hello), "key": self.key, "at": self.clock()}}
+
+    def _repair_matches(self, request):
+        current = self.identity_repair(request["link"].node_id)
+        if current is None or current["link"] is not request["link"]:
+            return False
+        ticket = request["ticket"]
+        return (0 <= self.clock() - ticket["at"] <= 900 and
+                all(current["ticket"][key] == ticket[key] for key in
+                    ("old", "route", "real", "entry", "hello", "key")))
+
+    def commit_identity(self, request, save):
+        """On the UI thread, save the proposed settings before changing any live entry or issuing plans.
+
+        save(entries) must synchronously persist the complete config and return True. Failure leaves both the
+        old entry and the transaction available for a reconnect/retry."""
+        ticket, link = request["ticket"], request["link"]
+        with self.lock:
+            node_id = link.node_id
+            valid = self._repair_matches(request) if request.get("manual") else (
+                self.identity_updates.get(ticket["route"]) is ticket and
+                self.links.get(link.node_id) is link and self._identity_matches(link, ticket))
+            if not valid:
+                self.identity_errors[ticket["old"]] = self.identity_errors[link.node_id] = IDENTITY_REVIEW
+                self._prune_identity_errors()
+                return False
+            entries = [dict(entry, id=node_id) if entry["id"] == ticket["old"] else dict(entry)
+                       for entry in self.configured]
+            if save(entries) is not True:
+                self.identity_errors[ticket["old"]] = self.identity_errors[link.node_id] = IDENTITY_SAVE_FAILED
+                return False
+            self.configured = entries
+            self.identity_updates.pop(ticket["route"], None)
+            self.identity_errors.pop(ticket["old"], None)
+            self.identity_errors.pop(node_id, None)
+            self.last.pop(ticket["old"], None)
+            self.left.pop(ticket["old"], None)
+            entry = self._entry(node_id)
+            if entry.get("led") and self.links.get(node_id) is link and not link.closed and self.supported(node_id):
+                link.send("LED", *entry["led"].split(","))
+            self._key = None
+            self._replan()
             return True
 
     def release(self, node_id):

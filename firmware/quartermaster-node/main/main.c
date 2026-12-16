@@ -26,6 +26,7 @@
 #endif
 
 #include "chip.h"
+#include "identity.h"
 #include "node.h"
 #include "profile.h"
 
@@ -36,6 +37,7 @@
 node_t node = {.lock = portMUX_INITIALIZER_UNLOCKED};
 
 static char node_id[13];
+static char legacy_node_id[13];
 static char stored_cc[3] = "01";
 static bool have_plan;
 static volatile uint32_t last_host;
@@ -66,6 +68,7 @@ void node_hello(proto_hello_t *h)
     node_plan(&p);
     memset(h, 0, sizeof(*h));
     memcpy(h->id, node_id, sizeof(h->id));
+    memcpy(h->legacy_id, legacy_node_id, sizeof(h->legacy_id));
     h->fw = NODE_FW;
     h->rev_major = chip.revision / 100;
     h->rev_minor = chip.revision % 100;
@@ -413,11 +416,46 @@ void node_remote(const char *line, size_t n)
     }
 }
 
+static int read_identity_mac(node_mac_field_t field, uint8_t *destination,
+                             size_t length, void *context)
+{
+    (void)context;
+    esp_mac_type_t type;
+    switch (field) {
+    case NODE_MAC_FACTORY:
+        type = ESP_MAC_EFUSE_FACTORY;
+        break;
+    case NODE_MAC_EXTENSION:
+        type = ESP_MAC_EFUSE_EXT;
+        break;
+    default:
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (esp_mac_addr_len_get(type) != length) {
+        return ESP_ERR_INVALID_SIZE;
+    }
+    return esp_read_mac(destination, type);
+}
+
 static void identify(void)
 {
-    uint8_t mac[6] = {0};
-    esp_efuse_mac_get_default(mac);
-    snprintf(node_id, sizeof(node_id), "%02x%02x%02x%02x%02x%02x", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+    node_identity_t identity;
+    int read_error = ESP_OK;
+#if SOC_IEEE802154_SUPPORTED
+    const bool ieee802154 = true;
+#else
+    const bool ieee802154 = false;
+#endif
+    node_identity_result_t result = node_identity_load(&identity, ieee802154,
+                                                       read_identity_mac, NULL, &read_error);
+    if (result != NODE_IDENTITY_OK) {
+        ESP_ERROR_CHECK(read_error ? read_error : ESP_ERR_INVALID_MAC);
+        /* ESP_ERROR_CHECK may be disabled in release configurations. Never
+         * advertise a zero/partial identity if the factory read failed. */
+        esp_system_abort("Cannot read node identity");
+    }
+    memcpy(node_id, identity.factory_id, sizeof(node_id));
+    memcpy(legacy_node_id, identity.legacy_id, sizeof(legacy_node_id));
     uint32_t size = 0;
     if (esp_flash_get_physical_size(NULL, &size) == ESP_OK) {
         flash_mb = size >> 20;

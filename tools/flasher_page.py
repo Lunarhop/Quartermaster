@@ -92,6 +92,17 @@ that is plugged in or through other nodes on the way.</p>
 channels and leaves the many 5 GHz channels to the C5s. Mix them as you like, up to 20 nodes.</p>
 
 <h2>Flash a board</h2>
+<p class="warn"><strong>Scout Cap / Pro:</strong> use the separate <strong>Scout Cap / Pro C5</strong> profile in
+the CardputerZero app's <strong>Node &gt; Flash a node</strong>. The buttons on this page install standard node
+images and must not be used for Scout. Power everything off and detach Scout from the CardputerZero before
+connecting its USB cable; keep it detached throughout USB flashing and use.
+<a href="https://github.com/valleytechsolutions/Quartermaster/blob/main/docs/Scout-Cap.md">Scout instructions</a>.</p>
+<p><strong>Updating an existing C5 or C6 to Node 1.3.1:</strong> install the accompanying Quartermaster
+<strong>1.5.6~rc4 test candidate</strong> first. Its identity repair is not in the older stable app. After a browser
+update, open <strong>Node &gt; My nodes</strong>. If it shows <strong>Identity changed</strong>, select the node and
+review <strong>Use saved node settings?</strong> to keep its existing settings. Confirm only after checking that
+it is the same physical board. C3 and S3 IDs stay the same.
+<a href="https://github.com/valleytechsolutions/Quartermaster/blob/main/docs/guide/nodes.md#node-identity-corrections-in-rc4">Identity review instructions</a>.</p>
 <ol>
 <li>Plug the board into this computer or phone with a USB cable that carries data.</li>
 <li>Press a button below and pick the board in the list that opens.</li>

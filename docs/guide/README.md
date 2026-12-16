@@ -1,6 +1,6 @@
 # Quartermaster user guide
 
-This guide covers Quartermaster 1.5.6~rc3 on the M5Stack CardputerZero, a **local test candidate**, and the shared application features. RC3 has not been published; the earlier RC2 download does not contain Scout support.
+This guide covers Quartermaster 1.5.6~rc4 on the M5Stack CardputerZero, a **local test candidate**, and the shared application features. RC4 has not been published; the earlier RC2 download does not contain Scout support.
 Published CardputerZero store packages and Waveshare DIY downloads remain at **1.5.5**. The Pi download links below
 continue to point to those published images; the CardputerZero test package is not a DIY installer.
 
