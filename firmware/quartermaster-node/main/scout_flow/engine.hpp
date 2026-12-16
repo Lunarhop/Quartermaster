@@ -20,6 +20,8 @@ public:
     Result receive(const std::uint8_t *wire,std::size_t size,std::uint32_t now);
     Result tick(std::uint32_t now);
     Result abort();
+    // Boot diagnostic only: retain across leases; zero is ESP_RST_UNKNOWN.
+    void set_reset_reason(std::uint8_t reason) { reset_reason_=reason; }
     Accepted enqueue(const std::uint8_t *native,std::size_t size,std::uint32_t serialized,
                      std::uint32_t now,Priority priority,std::uint32_t expected_generation,
                      std::uint32_t native_uncertainty_ms=0xffffffff);
@@ -45,6 +47,7 @@ private:
     std::uint32_t session_{},retired_{},generation_{},next_sequence_{1},last_request_{},opened_{};
     bool active_{},ack_valid_{};
     std::uint8_t control_run_{};
+    std::uint8_t reset_reason_{};
     Frame last_ack_{};
     Result ack_response_{};
     Counters counters_{};

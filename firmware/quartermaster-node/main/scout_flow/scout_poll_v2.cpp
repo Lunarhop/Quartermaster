@@ -21,6 +21,7 @@ qm_sp2_result result(const scout_v2::Result &r) {
 }
 extern "C" {
 qm_sp2_result qm_sp2_init(void) { reset(); return result(engine.abort()); }
+void qm_sp2_set_reset_reason(std::uint8_t reason) { engine.set_reset_reason(reason); }
 qm_sp2_result qm_sp2_abort(void) { reset(); return result(engine.abort()); }
 qm_sp2_result qm_sp2_tick(std::uint32_t now) { return result(engine.tick(now)); }
 qm_sp2_result qm_sp2_feed(std::uint8_t byte,std::uint32_t now) {

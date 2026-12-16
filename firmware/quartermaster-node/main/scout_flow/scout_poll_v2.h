@@ -12,6 +12,9 @@ extern "C" {
 typedef struct { bool emit; bool release_tx; uint8_t frame[31]; size_t length; } qm_sp2_result;
 typedef enum { QM_SP2_OK=0, QM_SP2_INACTIVE=1, QM_SP2_FULL=2, QM_SP2_INVALID=3, QM_SP2_EXHAUSTED=4 } qm_sp2_accepted;
 qm_sp2_result qm_sp2_init(void);
+// Set once from the MCU boot reason before serving requests. No I/O or reset.
+// OPENED payload[9] is the reason; [10] is format 1; [11..20] remain zero.
+void qm_sp2_set_reset_reason(uint8_t reason);
 qm_sp2_result qm_sp2_abort(void);
 qm_sp2_result qm_sp2_tick(uint32_t now_ms);
 qm_sp2_result qm_sp2_feed(uint8_t byte,uint32_t now_ms);

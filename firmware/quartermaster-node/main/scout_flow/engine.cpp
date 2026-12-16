@@ -96,6 +96,7 @@ Result Engine::receive(const std::uint8_t *wire,std::size_t size,std::uint32_t n
         last_request_=now;
         auto r=response(Opened); put32(r.frame.payload.data(),opened_); put16(r.frame.payload.data()+4,kNativeMax);
         r.frame.payload[6]=2; r.frame.payload[7]=kRecords; r.frame.payload[8]=kControlReserve;
+        r.frame.payload[9]=reset_reason_; r.frame.payload[10]=1; // Reset metadata format 1; bytes 11..20 stay zero.
         return r;
     }
     if(!active_ || q.session!=session_) return {};

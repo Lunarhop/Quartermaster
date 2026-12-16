@@ -4,6 +4,7 @@
 #if NODE_SCOUT_GPIO_FLOW
 #include "scout_flow/scout_poll_v2.h"
 #include "scout_backlog.h"
+#include "esp_system.h"
 typedef qm_sp2_result core_result;
 #define core_abort qm_sp2_abort
 #define core_tick qm_sp2_tick
@@ -86,6 +87,7 @@ void scout_gpio_uart_init(void)
     }
 #if NODE_SCOUT_GPIO_FLOW
     qm_sp2_init();
+    qm_sp2_set_reset_reason((uint8_t)esp_reset_reason());
 #else
     qm_sp_init();
 #endif

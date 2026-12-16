@@ -91,10 +91,13 @@ bool qm_sp_take_command(uint8_t *out,size_t cap,size_t *n) {
     assert(cap>=6); memcpy(out,"#HELLO",6); *n=6; command_ready=0; return true;
 }
 #if NODE_SCOUT_GPIO_FLOW
+static unsigned reset_reason_reads, reset_metadata_calls;
+static int esp_reset_reason(void) {reset_reason_reads++; return 9;}
 static qm_sp2_result convert(qm_sp_result r) {
     return (qm_sp2_result){.emit=r.emit,.release_tx=r.release_tx,.length=r.length==24 ? 31:30};
 }
 qm_sp2_result qm_sp2_init(void) {qm_sp_init();return (qm_sp2_result){0};}
+void qm_sp2_set_reset_reason(uint8_t reason) {assert(reason==9 && !held && !active); reset_metadata_calls++;}
 qm_sp2_result qm_sp2_abort(void) {return convert(qm_sp_abort());}
 qm_sp2_result qm_sp2_tick(uint32_t now) {return convert(qm_sp_tick(now));}
 qm_sp2_result qm_sp2_feed(uint8_t b,uint32_t now) {return convert(qm_sp_feed((char)b,now));}
@@ -120,6 +123,11 @@ int main(void) {
     mutex_failure=SCENARIO==9; rx_pin_failure=SCENARIO==10;
     reset_failure=SCENARIO==11; pull_failure=SCENARIO==13; direction_failure=SCENARIO==14;
     scout_gpio_uart_init();
+#if NODE_SCOUT_GPIO_FLOW
+    assert(reset_reason_reads==(SCENARIO==9 ? 0:1) && reset_metadata_calls==reset_reason_reads);
+    scout_gpio_uart_init(); /* Already initialized: no repeat boot read or UART change. */
+    assert(reset_reason_reads==(SCENARIO==9 ? 0:1) && reset_metadata_calls==reset_reason_reads);
+#endif
     char out[241]; size_t n=0;
     if(SCENARIO==9 || SCENARIO==11 || SCENARIO==13 || SCENARIO==14) {
         assert(installs==0 && !attaches && !writes && !pin_attached);
