@@ -395,6 +395,8 @@ class NodeLink:
             else:
                 data, metadata = self.port.read(max(1, self.port.in_waiting)), None
         except (OSError, ValueError, TypeError):
+            if self.transport == "scout-gpio-poll-v2":
+                faults.note("Scout GPIO transport")
             self._close(UNPLUGGED)
             return False
         now = self.clock()

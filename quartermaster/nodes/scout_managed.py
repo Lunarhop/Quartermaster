@@ -15,7 +15,7 @@ from quartermaster.nodes import scout_gpio
 from quartermaster.nodes.scout_poll import Client, Exchange, TransportError
 from quartermaster.nodes.scout_port import AgePolicy, NodePort, native_fields
 from quartermaster.radio import planner
-from quartermaster.system import hardware
+from quartermaster.system import faults, hardware
 
 
 TRANSPORT = "scout-gpio-poll-v2"
@@ -215,6 +215,7 @@ class ScoutConnector:
                     return port
             raise ValueError("Scout identity did not complete")
         except Exception:
+            faults.note("Scout GPIO transport")
             self.error = "Scout experimental connection failed; existing radios are unchanged"
             if port is not None:
                 port.close()
