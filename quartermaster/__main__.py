@@ -9,7 +9,7 @@ import tempfile
 import threading
 
 
-def main(argv=None):
+def main(argv=None, *, scout_profile=None):
     parser = argparse.ArgumentParser(prog="quartermaster", description="Quartermaster wardriver")
     parser.add_argument("--display", choices=("cardputer", "st7735-128", "st7789-240", "r36max"), default="cardputer",
                         help="CardputerZero, Waveshare 1.44-inch / 1.3-inch LCD HAT, or R36MAX")
@@ -156,7 +156,7 @@ def main(argv=None):
         app = App(display, keyboard, gps, cfg, root=DEFAULT_ROOT, splash=not args.no_splash, intro=intro,
                   hw=HardwareWatch(gps_ports=gps_ports, **watch),
                   cap=sx1262.Cap(rails, cardputer=cardputer, reserved=board.active),
-                  updates=None if handheld else updates, **extra)
+                  updates=None if handheld else updates, scout_profile=scout_profile if cardputer else None, **extra)
         wigle.prune_empty(app.logs_dir)
 
         def stop(*_):

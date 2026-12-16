@@ -15,6 +15,7 @@ The following table describes the available paths and their acceptance status.
 | Seated cap, existing host GPS setup | GPS status and positions through the host GPS reader | GPS lock retained during a factory C5 identification check |
 | Seated cap, Pingequa `1.1.0`, prepared GPIO UART | Explicit C5 identity check and host GPS status | Verified on one CardputerZero with a one-boot host configuration |
 | Seated cap, Pingequa firmware | Factory Wi-Fi records, scanning-node operation and ESP-NOW hub operation over GPIO | Not implemented |
+| Seated cap, separate Quartermaster GPIO FLOW preview | Bounded GPIO data transport and managed Scanner / Hub connection under development | Offline tests only; exact firmware, GPS placement and sustained traffic still require physical acceptance |
 | Detached cap, Pingequa firmware, USB | Explicit firmware and hardware information check | Factory `1.1.0` identified through native USB |
 | Detached cap, Quartermaster Scout node firmware, USB | Experimental scanner and cluster-hub software profile | Earlier Scout image writes and restarts checked; current `1.3.1-scout.1` image and remote-node traffic still need physical acceptance |
 | Top-connector firmware flashing | No GPIO flashing path | Not implemented |
@@ -22,6 +23,9 @@ The following table describes the available paths and their acceptance status.
 The GPIO identification trial retained GPS lock and normal display and controls. This establishes the short
 factory identification exchange. It does not establish sustained radio-data reception or hub operation.
 The application version and Scout node firmware version are separate.
+
+The source-only [GPIO FLOW development profile](Scout-GPIO-Flow.md) is separate from the released USB image
+and the factory identification trial. It is not installed, enabled or selected by a normal application update.
 
 ## Board, firmware and credits
 
@@ -48,7 +52,7 @@ outdoors before checking the C5. A GPS fix alone does not establish a C5 connect
 ## Check the Scout without reflashing
 
 On a CardputerZero with the prepared GPIO connection, open **Node > My nodes > Scout Cap**.
-The **Factory GPIO** entry opens the top-connector details, including the C5 link, factory firmware and host GPS.
+The **Top connector** entry opens the connection details, including the C5 link, factory firmware and host GPS.
 It starts at **Check**; after a successful check, **Last verified** describes the result from this app session.
 The row represents a prepared host connection. Use **Check** to verify the attached board.
 Opening the list or its details does not query or flash the board.
@@ -59,7 +63,7 @@ Factory `1.1.0` identity has been checked through detached native USB and the se
 ### Seated top-connector check
 
 1. Keep the Scout seated with its USB socket unplugged. Stop and save any active wardrive, then leave Recon.
-2. Open **Node > My nodes > Scout Cap**. The entry is labeled **Factory GPIO**.
+2. Open **Node > My nodes > Scout Cap**. The entry is labeled **Top connector**.
 3. Press **OK** to run **Check**. The check takes a few seconds and leaves GPS running.
 4. Look for **C5 link — Verified at last check**, **Firmware — Pingequa 1.1.0**, and **Host GPS — Locked**.
    GPS may still say **Acquiring** until it obtains a fix.
@@ -73,7 +77,7 @@ prepared again. Installing Quartermaster or flashing a different C5 image does n
 The following examples show the list and details after a successful check. Their values are rendered sample data.
 
 <p>
-  <img src="screens/nodes-scout-verified.png" width="320" alt="My nodes lists Scout Cap as Factory GPIO with Last verified status">
+  <img src="screens/nodes-scout-verified.png" width="320" alt="My nodes lists Scout Cap on the top connector with Last verified status">
   <img src="screens/scout-gpio-verified.png" width="320" alt="Scout Cap details show the last C5 check, Pingequa firmware version and host GPS status">
 </p>
 
@@ -179,7 +183,7 @@ nodes still needs acceptance testing. The factory GPIO identification check does
 or a Quartermaster hub connection.
 
 1. Add the USB-connected Scout in **Node > My nodes** and select it.
-2. Turn **Hub for wireless nodes** on. Quartermaster keeps the chosen hub and pairing key in its existing node settings. It does not replace a different hub merely because the Scout was plugged in.
+2. Set **Role > Hub**. Quartermaster keeps the chosen hub and pairing key in its existing node settings. It does not replace a different hub merely because the Scout was plugged in.
 3. Use **Add a wireless node** and the existing pairing flow. Supported Quartermaster remote nodes request pairing by holding their own BOOT button for two seconds. The Scout's own GPIO button is disabled by this profile.
 4. Start a short wardrive and confirm that remote-node sightings reach the log with the host's GPS position. Check reconnection after unplugging and reconnecting the hub.
 

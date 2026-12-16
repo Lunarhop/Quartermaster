@@ -34,3 +34,12 @@
 #else
 #define NODE_SCOUT_GPIO_POLL_BENCH 0
 #endif
+
+#ifdef CONFIG_QM_SCOUT_GPIO_FLOW
+#if !NODE_SCOUT_GPIO_POLL_BENCH
+#error "The experimental Scout flow profile requires the guarded polling transport"
+#endif
+#define NODE_SCOUT_GPIO_FLOW 1
+#else
+#define NODE_SCOUT_GPIO_FLOW 0
+#endif

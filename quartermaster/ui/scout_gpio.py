@@ -28,7 +28,7 @@ def slot_available(app, managed=None):
     managed = app.nodes.found() + app.nodes.known() if managed is None else managed
     if any(node.get("board") == "scout-c5" and node.get("connected") and node.get("port")
            for node in managed):
-        return False  # A live USB Scout already has its own managed node row.
+        return False  # A verified managed Scout already has its own node row.
     now = time.monotonic()
     cached = getattr(app, "_scout_gpio_presence", None)
     if cached is None or now - cached[0] >= 2.0 or now < cached[0]:
@@ -41,6 +41,9 @@ def slot_available(app, managed=None):
 
 
 def last_check_word(app):
+    from quartermaster.ui.scout_link import available
+    if available(app):
+        return "Connect C5", GOLD
     if scan_snapshot(app).get("scanning") is True:
         return "Scanning", GREEN
     checked = getattr(app, "_scout_gpio_last_check", None)
@@ -135,6 +138,11 @@ def open_scout(app):
         app.push(ScoutMenu())
 
 
+def open_gpio(app):
+    from quartermaster.ui.scout_link import ScoutLink, available
+    app.push(ScoutLink() if available(app) else ScoutGPIO())
+
+
 def blocked(app, own_worker=None):
     if not supported(app):
         return "CardputerZero only"
@@ -173,7 +181,7 @@ class ScoutMenu(Screen, ListMixin):
             return True
         if key == "ENTER" and not key.repeat:
             if self.ENTRIES[self.index][0] == "gpio":
-                app.push(ScoutGPIO())
+                open_gpio(app)
             else:
                 from quartermaster.ui.scout_usb import ScoutUSB
                 app.push(ScoutUSB())

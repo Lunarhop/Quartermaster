@@ -327,13 +327,14 @@ class App:
                  uploader=None, hw=None, accounts_path=None, config_path=None, tester=uploads.test,
                  setup=SetupServer, nodes=None, flasher_class=flasher.Flasher, updates=updates_check.check, cap=None,
                  viewer=None, intro=None, stats=None, fox=None, stick=None, launcher_link=None, top_board=None,
-                 diy_hat=None):
+                 diy_hat=None, scout_profile=None):
         self.display, self.keyboard, self.gps, self.cfg = display, keyboard, gps, cfg
         self._restored = cfg.pop("config_restored", None)
         set_theme(cfg.get("theme"))
         self.square = None
         profile = getattr(display, "profile", "cardputer")
         self.cardputer = getattr(display, "profile", None) == "cardputer"
+        self._scout_profile = scout_profile if self.cardputer else None
         self.waveshare = profile in ("st7735-128", "st7789-240")
         self.diy_hat = diy_hat if self.waveshare else None
         if profile in ("st7735-128", "st7789-240", "r36max"):
@@ -959,6 +960,9 @@ class App:
         self.toast("%s removed" % node["name"])
 
     def flash_blocked(self):
+        from quartermaster.ui.scout_link import busy
+        if busy(self):
+            return "Wait for the Scout connection to finish"
         if self.wardriving:
             return "Stop the wardrive first"
         if self.recon_running:
@@ -1265,6 +1269,10 @@ class App:
 
     def start_wardrive(self, ask=True, lora_only=False):
         """lora_only: a LoRa wardrive, which logs mesh nodes with the LoRa cap and starts no other radio."""
+        from quartermaster.ui.scout_link import busy
+        if busy(self):
+            self.toast("Wait for the Scout connection to finish", AMBER, 5)
+            return False
         if self.node_mode_on():
             return False
         if self.wardriving:
@@ -1452,6 +1460,9 @@ class App:
             self.toast(drive.failed, RED, 5)
 
     def start_recon(self):
+        from quartermaster.ui.scout_link import busy
+        if busy(self):
+            return self.toast("Wait for the Scout connection to finish", AMBER, 5)
         if self.node_mode_on():
             return
         self.recon.cfg = dict(self.cfg)

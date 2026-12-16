@@ -7,6 +7,8 @@ import pytest
 from tests.fakes import Clock
 from tests.test_core import FIX
 from tests.test_drive_watch import watch, wifi
+from tests.test_timed_positions import history, observation
+from tests.test_core import NOW
 
 
 def records(watcher):
@@ -85,3 +87,37 @@ def test_an_unrelated_untimed_network_does_not_remove_a_normal_conflict_location
     rows = [row for row in records(w) if row.get("incident") == "eviltwin"]
     assert len(rows) == 1 and rows[0]["receiver"] == {"latitude": FIX["latitude"], "longitude": FIX["longitude"]}
     assert "position_unknown" not in rows[0]
+
+
+def test_buffered_alert_retains_observation_position_after_queue_delay(tmp_path):
+    w = watch(tmp_path, drive_alert_types=["flock"])
+    positions = history()
+    w.positioner = lambda item: positions.place(item, 115)
+    w.offer_wifi([dict(wifi("B4:1E:52:00:00:01", "cam"), **observation())])
+    w.drain()
+    row = records(w)[0]
+    assert row["receiver"]["longitude"] == pytest.approx(FIX["longitude"] + .002)
+    assert row["observed_time"] == pytest.approx(NOW + 2)
+    assert row["observation_uncertainty_ms"] == pytest.approx(400)
+    assert w.player.calls == [("caw", "flock")]
+
+
+def test_timed_alert_without_history_never_inherits_arrival_gps(tmp_path):
+    w = watch(tmp_path, drive_alert_types=["flock"])
+    w.offer_wifi([dict(wifi("B4:1E:52:00:00:01", "cam"), **observation())])
+    w.drain()
+    row = records(w)[0]
+    assert row["position_unknown"] and "receiver" not in row
+    assert w.player.calls == [("caw", "flock")]
+
+
+def test_compound_alert_does_not_collapse_distinct_observation_times_to_arrival(tmp_path):
+    clock = Clock()
+    w = watch(tmp_path, clock, drive_alert_types=["eviltwin"])
+    for _ in range(3):
+        w.offer_wifi([dict(wifi("10:00:00:00:00:01", "Cafe"), **observation()),
+                      wifi("20:00:00:00:00:02", "Cafe", security="OPEN")])
+        w.drain()
+        clock.advance(2)
+    row = next(row for row in records(w) if row.get("incident") == "eviltwin")
+    assert row["position_unknown"] and "receiver" not in row

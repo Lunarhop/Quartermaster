@@ -93,6 +93,22 @@ def test_disarmed_does_not_link_bench_transport(compiled):
         guard.check(build)
 
 
+def test_flow_requires_exact_core_and_explicit_profile(compiled):
+    build, symbols = enable_bench(compiled)
+    with (build / "sdkconfig").open("a") as out:
+        out.write("\nCONFIG_QM_SCOUT_GPIO_FLOW=y\n")
+    symbols["uplink"] = symbols["uplink"].replace(" U scout_gpio_uart_enqueue", " U scout_gpio_uart_enqueue_epoch")
+    symbols["uplink"] += "\n U scout_gpio_uart_epoch"
+    symbols["scout_gpio_uart"] = symbols["scout_gpio_uart"].replace("qm_sp_feed", "qm_sp2_feed")
+    assert guard.check(build, flow=True) == "bench"
+    for kwargs in ({}, {"bench": True}, {"bench": True, "flow": True}):
+        with pytest.raises(ValueError, match="selection"):
+            guard.check(build, **kwargs)
+    symbols["scout_gpio_uart"] += "\n U qm_sp_feed"
+    with pytest.raises(ValueError, match="hardware"):
+        guard.check(build, flow=True)
+
+
 @pytest.mark.parametrize("scout", [False, True])
 def test_release_packager_refuses_experimental_before_creating_output(tmp_path, scout):
     packager = Path(__file__).resolve().parents[1] / "firmware" / "quartermaster-node" / "package.py"
@@ -111,6 +127,8 @@ def test_release_packager_refuses_experimental_before_creating_output(tmp_path, 
     (["CONFIG_IDF_TARGET_ESP32C5", "CONFIG_QM_SCOUT_USB"], 1, True),
     (["CONFIG_IDF_TARGET_ESP32C5", "CONFIG_QM_SCOUT_GPIO"], 1, True),
     (["CONFIG_IDF_TARGET_ESP32C5", "CONFIG_QM_SCOUT_GPIO", "CONFIG_QM_SCOUT_GPIO_POLL_BENCH"], 1, True),
+    (["CONFIG_IDF_TARGET_ESP32C5", "CONFIG_QM_SCOUT_GPIO", "CONFIG_QM_SCOUT_GPIO_POLL_BENCH", "CONFIG_QM_SCOUT_GPIO_FLOW"], 1, True),
+    (["CONFIG_IDF_TARGET_ESP32C5", "CONFIG_QM_SCOUT_GPIO", "CONFIG_QM_SCOUT_GPIO_FLOW"], 0, False),
     (["CONFIG_IDF_TARGET_ESP32C5", "CONFIG_QM_SCOUT_GPIO_POLL_BENCH"], 0, False),
     (["CONFIG_IDF_TARGET_ESP32C5", "CONFIG_QM_SCOUT_USB", "CONFIG_QM_SCOUT_GPIO"], 1, False),
     (["CONFIG_IDF_TARGET_ESP32C3", "CONFIG_QM_SCOUT_GPIO"], 1, False),

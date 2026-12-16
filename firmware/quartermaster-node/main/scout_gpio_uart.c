@@ -1,6 +1,30 @@
 /* Experimental, host-polled Scout link; never included in normal profiles. */
 #include "scout_gpio_uart.h"
+#include "profile.h"
+#if NODE_SCOUT_GPIO_FLOW
+#include "scout_flow/scout_poll_v2.h"
+#include "scout_backlog.h"
+typedef qm_sp2_result core_result;
+#define core_abort qm_sp2_abort
+#define core_tick qm_sp2_tick
+#define core_feed qm_sp2_feed
+#define core_active qm_sp2_active
+#define core_command qm_sp2_take_command
+#define RESPONSE_BYTES(r) ((r).frame)
+#define SCOUT_REQUEST_BYTES 24
+#define SCOUT_REPLY_BYTES 31
+#else
 #include "scout_poll.h"
+typedef qm_sp_result core_result;
+#define core_abort qm_sp_abort
+#define core_tick qm_sp_tick
+#define core_feed qm_sp_feed
+#define core_active qm_sp_active
+#define core_command qm_sp_take_command
+#define RESPONSE_BYTES(r) ((r).wire)
+#define SCOUT_REQUEST_BYTES QM_SP_WIRE_BYTES
+#define SCOUT_REPLY_BYTES QM_SP_WIRE_BYTES
+#endif
 
 #include "driver/gpio.h"
 #include "driver/uart.h"
@@ -16,10 +40,13 @@
 #define SCOUT_TX_BYTES 256
 #define SCOUT_TX_WAIT_MS 50
 
-_Static_assert(QM_SP_WIRE_BYTES == 24 && QM_SP_WIRE_BYTES < 31, "One reply must fit the firmware UART ring");
+_Static_assert(SCOUT_REQUEST_BYTES == 24 && SCOUT_REPLY_BYTES <= 31, "One reply must fit the firmware UART ring");
 
 static SemaphoreHandle_t mutex;
 static bool ready, attached;
+#if !NODE_SCOUT_GPIO_FLOW
+static uint32_t generation;
+#endif
 
 static bool lock(void)
 {
@@ -40,7 +67,7 @@ static bool quiet(void)
 
 static int failed(void)
 {
-    qm_sp_abort();
+    core_abort();
     /* A partial write or timeout may leave an ambiguous reply. Disable this
      * adapter until reboot; do not answer another request or run its command. */
     ready = false;
@@ -57,7 +84,11 @@ void scout_gpio_uart_init(void)
     if (!mutex) {
         return;
     }
+#if NODE_SCOUT_GPIO_FLOW
+    qm_sp2_init();
+#else
     qm_sp_init();
+#endif
     if (!quiet()) {
         return;
     }
@@ -94,13 +125,65 @@ bool scout_gpio_uart_enqueue(const char *line, size_t length, uint32_t serialize
     bool control = line && length >= 3 && line[0] == '@' && line[2] == ',' &&
                    (line[1] == 'A' || line[1] == 'H' || line[1] == 'I');
     uint32_t now = (uint32_t)(esp_timer_get_time() / 1000);
-    bool ok = !ready || !qm_sp_active() ||
+    bool ok;
+#if NODE_SCOUT_GPIO_FLOW
+    control = scout_record_control(line, length);
+    ok = !ready || !core_active() ||
+         qm_sp2_enqueue((const uint8_t *)line, length, serialized_ms, now, control,
+                        qm_sp2_generation(), UINT32_MAX) == QM_SP2_OK;
+#else
+    ok = !ready || !core_active() ||
               qm_sp_enqueue_reserved((const uint8_t *)line, length, serialized_ms, now, control ? 0 : 4);
+#endif
     xSemaphoreGive(mutex);
     return ok;
 }
 
-static int result(qm_sp_result response)
+bool scout_gpio_uart_epoch(uint32_t *epoch)
+{
+    if (!epoch || !lock()) {
+        return false;
+    }
+#if NODE_SCOUT_GPIO_FLOW
+    *epoch = ready && core_active() ? qm_sp2_generation() : 0;
+    if (*epoch == UINT32_MAX) *epoch = 0; /* Reserved USB route; no generation wrap. */
+#else
+    *epoch = ready && core_active() ? generation : 0;
+#endif
+    xSemaphoreGive(mutex);
+    return true;
+}
+
+int scout_gpio_uart_enqueue_epoch(const char *line, size_t length, uint32_t serialized_ms, uint32_t epoch,
+                                  uint32_t native_uncertainty_ms)
+{
+    if (!lock()) {
+        return SCOUT_ENQUEUE_BUSY;
+    }
+    int accepted = SCOUT_ENQUEUE_STALE;
+#if NODE_SCOUT_GPIO_FLOW
+    if (epoch && epoch != UINT32_MAX && ready && core_active()) {
+        uint32_t now = (uint32_t)(esp_timer_get_time() / 1000);
+        qm_sp2_accepted value = qm_sp2_enqueue((const uint8_t *)line, length, serialized_ms, now,
+                                             scout_record_control(line, length), epoch, native_uncertainty_ms);
+        accepted = value == QM_SP2_OK ? SCOUT_ENQUEUE_OK :
+                   value == QM_SP2_FULL ? SCOUT_ENQUEUE_BUSY : SCOUT_ENQUEUE_STALE;
+    }
+#else
+    (void)native_uncertainty_ms; /* The frozen identity bench has no observation-span field. */
+    if (epoch && ready && core_active() && generation == epoch) {
+        bool control = line && length >= 3 && line[0] == '@' && line[2] == ',' &&
+                       (line[1] == 'A' || line[1] == 'H' || line[1] == 'I');
+        uint32_t now = (uint32_t)(esp_timer_get_time() / 1000);
+        accepted = qm_sp_enqueue_reserved((const uint8_t *)line, length, serialized_ms, now,
+                                         control ? 0 : 4) ? SCOUT_ENQUEUE_OK : SCOUT_ENQUEUE_BUSY;
+    }
+#endif
+    xSemaphoreGive(mutex);
+    return accepted;
+}
+
+static int result(core_result response)
 {
     if (response.release_tx) {
         if (attached && uart_wait_tx_done(SCOUT_PORT, pdMS_TO_TICKS(SCOUT_TX_WAIT_MS)) != ESP_OK) {
@@ -114,7 +197,7 @@ static int result(qm_sp_result response)
     if (!response.emit) {
         return SCOUT_UART_IDLE;
     }
-    if (response.length != QM_SP_WIRE_BYTES) {
+    if (response.length != SCOUT_REPLY_BYTES) {
         return failed();
     }
     if (!attached) {
@@ -125,7 +208,7 @@ static int result(qm_sp_result response)
         }
         attached = true;
     }
-    if (uart_write_bytes(SCOUT_PORT, response.wire, response.length) != (int)response.length ||
+    if (uart_write_bytes(SCOUT_PORT, RESPONSE_BYTES(response), response.length) != (int)response.length ||
         uart_wait_tx_done(SCOUT_PORT, pdMS_TO_TICKS(SCOUT_TX_WAIT_MS)) != ESP_OK) {
         return failed();
     }
@@ -144,13 +227,13 @@ int scout_gpio_uart_poll(uint32_t now, char *command, size_t capacity, size_t *l
     if (!ready) {
         goto done;
     }
-    state = result(qm_sp_tick(now));
+    state = result(core_tick(now));
     if (state == SCOUT_UART_CLOSED) {
         goto done;
     }
     /* One bounded wire frame per call. The host must wait for its entire reply
      * before sending another request; pipelining or blind retries are invalid. */
-    for (size_t i = 0; i < QM_SP_WIRE_BYTES; ++i) {
+    for (size_t i = 0; i < SCOUT_REQUEST_BYTES; ++i) {
         char byte;
         int got = uart_read_bytes(SCOUT_PORT, &byte, 1, 0);
         if (got < 0) {
@@ -160,13 +243,24 @@ int scout_gpio_uart_poll(uint32_t now, char *command, size_t capacity, size_t *l
         if (!got) {
             break;
         }
-        qm_sp_result response = qm_sp_feed(byte, now);
+#if !NODE_SCOUT_GPIO_FLOW
+        bool was_active = core_active();
+#endif
+        core_result response = core_feed(byte, now);
+#if !NODE_SCOUT_GPIO_FLOW
+        if (!was_active && core_active()) {
+            ++generation;
+            if (!generation || generation == UINT32_MAX) {
+                generation = 1;
+            }
+        }
+#endif
         state = result(response);
         if (state == SCOUT_UART_CLOSED) {
             break;
         }
         if (response.emit) {
-            if (qm_sp_take_command((uint8_t *)command, capacity, length)) {
+            if (core_command((uint8_t *)command, capacity, length)) {
                 state = SCOUT_UART_COMMAND;
             }
             break;
@@ -185,7 +279,7 @@ bool scout_gpio_uart_abort(void)
     if (!lock()) {
         return false;
     }
-    result(qm_sp_abort());
+    result(core_abort());
     xSemaphoreGive(mutex);
     return true;
 }

@@ -299,8 +299,8 @@ class Nodes(Screen, ListMixin):
             kind, node = rows[self.index]
             if kind == "scout-gpio":
                 if not key.repeat:
-                    from quartermaster.ui.scout_gpio import ScoutGPIO
-                    app.push(ScoutGPIO())
+                    from quartermaster.ui.scout_gpio import open_gpio
+                    open_gpio(app)
                 return True
             if kind == "known":
                 app.push(NodeDetail(node["id"]))
@@ -374,6 +374,7 @@ class NodeDetail(Screen, ListMixin):
             "identify": "Blinks its light for 5 seconds, to tell it from the others.",
             "hub": "Scanner scans devices. Hub links nodes and does not scan.",
             "pair": "Add a wireless node through this hub.",
+            "transport": "Queue pressure and record timing on the top-connector link.",
             "update": "Writes the firmware that came with Quartermaster. Settings stay.",
             "remove": "Quartermaster stops using it. Add it back from My nodes.",
             "forget": "The hub forgets it. Hold BOOT on it for 2 seconds to add it again."}
@@ -399,6 +400,8 @@ class NodeDetail(Screen, ListMixin):
             actions.append(("hub", "Role", "Hub" if node["hub"] else "Scanner"))
         if node["hub"] and node["hub_ready"]:
             actions.append(("pair", "Add a wireless node", ""))
+        if node.get("transport", "").startswith("scout-gpio-"):
+            actions.append(("transport", "GPIO link", "Status"))
         if not node["hub"] and not foreign(node):
             actions.append(("ble", "Bluetooth", "On" if node["ble"] else "Off"))
             actions.append(("band", "Wi-Fi bands", BAND_NAMES.get(node.get("wifi_band"), "All supported")))
@@ -540,6 +543,10 @@ class NodeDetail(Screen, ListMixin):
         elif action == "pair":
             if key == "ENTER":
                 Pairing.open(app, node_id)
+        elif action == "transport":
+            if key == "ENTER":
+                from quartermaster.ui.scout_link import ScoutLinkStatus
+                app.push(ScoutLinkStatus(node_id))
         elif key != "ENTER":
             return True
         elif action == "name":

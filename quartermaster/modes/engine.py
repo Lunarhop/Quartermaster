@@ -16,6 +16,7 @@ from quartermaster.alerts.drive_watch import DriveWatch
 from quartermaster.logbook import wigle
 from quartermaster.logbook.gnss import gps_epoch
 from quartermaster.logbook.positions import FixIndex
+from quartermaster.logbook.timed_position import TimedPositions, timed
 from quartermaster.logbook.tracker import BLE, BT, WIFI, Tracker
 from quartermaster.lora import mesh, sx1262
 from quartermaster.radio import deepscan
@@ -299,6 +300,7 @@ class Wardrive:
         self.rows = 0
         self._finishing = 0
         self._fixes = deque(maxlen=FIX_HISTORY)
+        self._scout_positions = TimedPositions()
         self._fixes_lock = threading.Lock()
         self._parts = queue.Queue()
         self._finisher = None
@@ -377,6 +379,7 @@ class Wardrive:
                 not (self.nodes is not None and self.nodes.in_use()) and not self._scout.available():
             raise RuntimeError("No Wi-Fi adapter found and Bluetooth is off")
         ownership.claim("wardrive")
+        self._scout_positions.clear()
         self.write_fault = ""
         self._stop.clear()
         self._started, self._stopped = None, None
@@ -553,6 +556,8 @@ class Wardrive:
             return
         try:
             watch = self.alerts(self.cfg, self.gps, self.root, player=self.player, clock=self.clock)
+            if isinstance(watch, DriveWatch):
+                watch.positioner = self._scout_alert_position
             watch.start(gps_epoch(self.gps.snapshot(), self.clock()))
             self.watch = watch
             self._watches.append(watch)
@@ -1133,6 +1138,7 @@ class Wardrive:
         fix = self.gps.snapshot()
         now = gps_epoch(fix, self.clock())
         usable = fix if wigle.usable(fix, now, self.cfg.get("gps_max_hdop") or None) else None
+        self._scout_positions.observe(usable, looked, now)
         self.performance.gps(usable is not None)
         fixes = self._fixes
         with self._fixes_lock:
@@ -1176,6 +1182,9 @@ class Wardrive:
         widened by the way driven between the two, and by the radio range of a wireless node."""
         if record.get("position_unknown"):
             return now, None
+        if timed(record):
+            when, placed = self._scout_positions.place(record, self.node_clock())
+            return (when if when is not None else now), placed if fix is not None else None
         lag = record.get("lag")
         if lag is None:
             return now, fix
@@ -1191,6 +1200,12 @@ class Wardrive:
         if spread and accuracy != "":
             found = dict(found, accuracy=round(accuracy + spread, 1))
         return when, found
+
+    def _scout_alert_position(self, record):
+        _, _, fix = self._position()
+        if fix is None:
+            return None, None
+        return self._scout_positions.place(record, self.node_clock())
 
     def _wifi_sink(self, networks, adapter):
         began = time.monotonic()

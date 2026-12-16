@@ -26,4 +26,13 @@ menu "Quartermaster board profile"
             host request can cause one 24-byte reply. The 6-byte payload limits
             throughput; this is not a production wardrive or cluster transport.
             TX starts disconnected and returns to input when the session ends.
+
+    config QM_SCOUT_GPIO_FLOW
+        bool "Experimental Scout data flow and timestamped backpressure"
+        depends on QM_SCOUT_GPIO_POLL_BENCH
+        default n
+        help
+            Separate experimental scanner or hub profile with bounded record
+            backlogs. Not included in published images. Physical throughput,
+            GPS/display coexistence and receiver acceptance remain required.
 endmenu

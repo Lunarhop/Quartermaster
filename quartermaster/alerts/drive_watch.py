@@ -23,6 +23,7 @@ import zlib
 
 from quartermaster.alerts import recon, tones
 from quartermaster.logbook import wigle
+from quartermaster.logbook.timed_position import timed
 from quartermaster.radio.vendor_prefixes import VENDOR_PREFIXES
 from quartermaster.system import faults
 from quartermaster.system.config import ignoring, is_mac
@@ -279,7 +280,8 @@ class SsidConflicts:
                 ap = {"ssid": ssid, "open": open_, "first": now, "last": now, "hits": 0}
             ap["last"] = now
             ap["hits"] += 1
-            ap["position_unknown"] = bool(net.get("position_unknown"))
+            # A compound incident has no single observation timestamp to place.
+            ap["position_unknown"] = bool(net.get("position_unknown")) or timed(net)
             self.aps[bssid] = ap
             self.aps.move_to_end(bssid)
             group = self.names.setdefault(ssid, set())
@@ -300,6 +302,7 @@ class SsidConflicts:
 class DriveWatch:
     def __init__(self, cfg, gps, root, player=None, clock=time.time, monotonic=time.monotonic, threads=True):
         self.gps, self.root, self.clock, self.monotonic = gps, Path(root), clock, monotonic
+        self.positioner = None
         self._owns_player = player is None
         self.player = player if player is not None else tones.Player()
         self.threads = threads
@@ -681,6 +684,15 @@ class DriveWatch:
     def _place(self, record, item=None):
         if record.get("position_unknown") or item is not None and item.get("position_unknown"):
             record["position_unknown"] = True
+            return
+        if item is not None and timed(item):
+            when, fix = self.positioner(item) if self.positioner is not None else (None, None)
+            if fix is None:
+                record["position_unknown"] = True
+                return
+            record["receiver"] = {"latitude": fix["latitude"], "longitude": fix["longitude"]}
+            record["observed_time"] = when
+            record["observation_uncertainty_ms"] = item["observation_uncertainty_ms"]
             return
         fix = self.gps.snapshot()
         if fix.get("valid"):

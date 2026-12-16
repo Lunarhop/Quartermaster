@@ -76,6 +76,9 @@ void node_hello(proto_hello_t *h)
     h->psram_mb = psram_mb;
     h->board = board;
     h->caps = node.no_ble ? CHIP_CAPS "+espnow" : CHIP_CAPS "+ble+espnow";
+#if NODE_SCOUT_GPIO_FLOW
+    h->caps = node.no_ble ? CHIP_CAPS "+espnow+gpio-flow2" : CHIP_CAPS "+ble+espnow+gpio-flow2";
+#endif
     memcpy(h->country, p.country, 3);
     h->plan = p.version;
     h->running = node.running;

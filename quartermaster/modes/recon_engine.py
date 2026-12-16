@@ -21,6 +21,7 @@ from quartermaster.alerts import drive_watch, recon, tones
 from quartermaster.logbook import wigle
 from quartermaster.logbook.gnss import gps_epoch
 from quartermaster.logbook.tracker import distance_m
+from quartermaster.logbook.timed_position import TimedPositions, timed
 from quartermaster.modes.engine import BANDS, DEFAULT_ROOT, MIN_FREE_BYTES, _ScoutSession
 from quartermaster.radio import deepscan
 from quartermaster.radio.ble import BleScanner
@@ -95,6 +96,8 @@ class Recon:
         self.fleet = None
         self.sound = sound or AlertSound()
         self.clock = clock
+        self.node_clock = getattr(nodes, "clock", None) or time.monotonic
+        self._scout_positions = TimedPositions()
         self.lock = threading.Lock()
         self.state = "idle"
         self.errors = {}
@@ -135,6 +138,8 @@ class Recon:
                 hardware.forget_radios()
                 self.adapters = hardware.wifi_adapters()
             self.errors.clear()
+            self._scout_positions.clear()
+            self._remember_position(self.gps.snapshot())
             self.devices.clear()
             self.alerts.clear()
             self._cache.clear()
@@ -203,9 +208,13 @@ class Recon:
         return [a for a in self.adapters if a.get("bands") or not a.get("phy")]
 
     def _housekeeping(self):
-        while not self._stop.wait(4.0):
+        upkeep = time.monotonic()
+        while not self._stop.wait(.5):
             try:
-                self._follow_adapters()
+                self._remember_position(self.gps.snapshot())
+                if time.monotonic() - upkeep >= 4:
+                    self._follow_adapters()
+                    upkeep = time.monotonic()
             except Exception:
                 faults.note("Recon upkeep")
 
@@ -338,7 +347,13 @@ class Recon:
         category = result.get("category")
         shown = bool(category) and self.enabled(category) and result["confidence"] >= self.display_min()
         # A delayed batch without observation ages cannot use its arrival position.
-        gps = {} if item.get("position_unknown") else self.gps.snapshot()
+        current_gps = self.gps.snapshot()
+        self._remember_position(current_gps)
+        observed_at = None
+        gps = {} if item.get("position_unknown") else current_gps
+        if timed(item):
+            observed_at, placed = self._scout_positions.place(item, self.node_clock())
+            gps = placed or {}
         rssi = item.get("rssi")
         key = (transport, address)
         record = alert = None
@@ -414,6 +429,9 @@ class Recon:
                           "alert": bool(alert), "following": device["follow"]}
                 if gps.get("valid"):
                     record["receiver"] = {"latitude": gps["latitude"], "longitude": gps["longitude"]}
+                    if observed_at is not None:
+                        record["observed_time"] = observed_at
+                        record["observation_uncertainty_ms"] = item["observation_uncertainty_ms"]
                 for field in ("channel", "frequency", "security", "address_type"):
                     if field in device:
                         record[field] = device[field]
@@ -432,6 +450,11 @@ class Recon:
             else:
                 self.sound.play(volume)
         return device
+
+    def _remember_position(self, fix):
+        epoch = gps_epoch(fix, self.clock())
+        usable = fix if wigle.usable(fix, epoch, self.cfg.get("gps_max_hdop") or None) else None
+        self._scout_positions.observe(usable, self.node_clock(), epoch)
 
     @staticmethod
     def _following(places):

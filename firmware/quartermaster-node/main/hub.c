@@ -45,6 +45,10 @@ static char line[PROTO_LINE_MAX + 1];
 static jc_t jcs[WIRE_NODES];
 static uint8_t jc_ver, jc_frame_buf[ENOW_MSG_LEN];
 static char jc_text_buf[PROTO_LINE_MAX + 1], jc_wrap[PROTO_LINE_MAX + 1];
+#if NODE_SCOUT_GPIO_FLOW
+/* Only the hub task uses this scratch batch, while holding the hub mutex. */
+static scout_batch_t relay_batch, relay_controls;
+#endif
 
 static bool member(const wire_peer_t *p)
 {
@@ -753,13 +757,60 @@ static void relay(wire_peer_t *p, const wire_data_t *d, uint32_t now)
             heard_via(from, inner, ilen, now);
             continue;
         }
+#if !NODE_SCOUT_GPIO_FLOW
         int n = wire_relay(line, sizeof(line), p->mac, l, len, d->now - stamp);
         if (n > 0) {
             uplink_raw(line, n);
             relayed++;
         }
+#endif
     }
 }
+
+#if NODE_SCOUT_GPIO_FLOW
+static bool relay_accept(wire_peer_t *p, const wire_data_t *d, uint32_t received_at)
+{
+    uint32_t epoch;
+    if (!uplink_raw_epoch(&epoch)) {
+        return false;
+    }
+    relay_batch.used = 0;
+    relay_controls.used = 0;
+    size_t pos = 0, len, ilen;
+    uint32_t stamp, now = node_ms();
+    const char *l, *inner;
+    uint8_t who[6];
+    unsigned records = 0;
+    while (wire_rec_next(d, &pos, &stamp, &l, &len)) {
+        if (wire_inner(l, len, who, &inner, &ilen)) {
+            wire_peer_t *from = find(who);
+            if (!from || !member(from) || from == p) {
+                continue;
+            }
+        } else {
+            inner = l;
+            ilen = len;
+        }
+        if (ilen > 3 && strncmp(inner, "@V,", 3) == 0) {
+            continue; /* Apply membership metadata only after batch acceptance. */
+        }
+        uint64_t elapsed = (uint32_t)(d->now - stamp);
+        elapsed += (uint32_t)(now - received_at);
+        uint32_t age = elapsed > UINT32_MAX ? UINT32_MAX : (uint32_t)elapsed;
+        int n = wire_relay(line, sizeof(line), p->mac, l, len, age);
+        scout_batch_t *target = n > 0 && scout_record_control(line, (size_t)n) ? &relay_controls : &relay_batch;
+        if (n <= 0 || !scout_batch_add(target, line, (size_t)n, now, epoch)) {
+            return false;
+        }
+        ++records;
+    }
+    if (!uplink_raw_batch(&relay_batch, &relay_controls, epoch)) {
+        return false;
+    }
+    relayed += records;
+    return true;
+}
+#endif
 
 static int carry_for(wire_peer_t *p, int n)
 {
@@ -821,7 +872,13 @@ static void data(const radio_rx_t *r, uint32_t now)
         radio_send(p->mac, frame, n);
         return;
     }
-    if (wire_peer_fresh(p, &d) && !uplink_raw_fits(wire_relay_need(p->mac, &d))) {
+    if (wire_peer_fresh(p, &d) &&
+#if NODE_SCOUT_GPIO_FLOW
+        !relay_accept(p, &d, r->received_at)
+#else
+        !uplink_raw_fits(wire_relay_need(p->mac, &d))
+#endif
+    ) {
         d.flags |= WD_POLL;
         flags |= WA_POLL | WA_BUSY;
     }

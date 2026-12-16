@@ -7,10 +7,13 @@ import pytest
 from tests.test_node_startup import MAIN, function, run_c
 
 
-@pytest.mark.parametrize("scenario", range(20))
-def test_bench_uart_is_quiet_bounded_and_fails_closed(tmp_path, scenario):
+@pytest.mark.parametrize("scenario", range(21))
+@pytest.mark.parametrize("flow", [False, True], ids=["bench-v1", "flow-v2"])
+def test_bench_uart_is_quiet_bounded_and_fails_closed(tmp_path, scenario, flow):
     prefix = '#include "%s"\n#include "%s"\n#define SCENARIO %d\n' % (
         (MAIN / "scout_gpio_uart.h").as_posix(), (MAIN / "scout_poll.h").as_posix(), scenario)
+    prefix += '#include "%s"\n#define NODE_SCOUT_GPIO_FLOW %d\n#define REPLY_BYTES %d\n' % (
+        (MAIN / "scout_flow/scout_poll_v2.h").as_posix(), int(flow), 31 if flow else 24)
     substitutes = r'''
 #include <assert.h>
 #include <string.h>
@@ -30,6 +33,7 @@ typedef void *SemaphoreHandle_t;
 typedef struct {int baud_rate,data_bits,parity,stop_bits,flow_ctrl,source_clk;} uart_config_t;
 static int held, resets, attaches, writes, installs, deletes, queues, pin_attached;
 static int active, command_ready, expire;
+static uint32_t stub_generation;
 static char input[2];
 static unsigned input_size, input_at;
 static int short_write, wait_failure, attach_failure, install_failure, config_failure;
@@ -61,7 +65,7 @@ static int uart_read_bytes(int p,void *out,int n,int ticks) {
     *(char *)out=input[input_at++]; return 1;
 }
 static int uart_write_bytes(int p,const void *data,size_t n) {
-    assert(p==1 && data && n==24 && held && pin_attached); writes++; return short_write ? 23:24;
+    assert(p==1 && data && n==REPLY_BYTES && held && pin_attached); writes++; return short_write ? REPLY_BYTES-1:REPLY_BYTES;
 }
 static int uart_wait_tx_done(int p,int ticks) {assert(p==1 && ticks==50 && held); return wait_failure ? -1:0;}
 void qm_sp_init(void) {active=command_ready=0;}
@@ -71,6 +75,7 @@ qm_sp_result qm_sp_feed(char b,uint32_t now) {
     assert(held); (void)now;
     if(b=='C') return qm_sp_abort();
     if(b!='V' && b!='X') return (qm_sp_result){0};
+    if(!active) stub_generation++;
     active=1; return (qm_sp_result){.emit=true,.length=b=='V' ? 24:23};
 }
 bool qm_sp_active(void) {assert(held); return active;}
@@ -85,6 +90,24 @@ bool qm_sp_take_command(uint8_t *out,size_t cap,size_t *n) {
     assert(held); *n=0; if(!command_ready) return false;
     assert(cap>=6); memcpy(out,"#HELLO",6); *n=6; command_ready=0; return true;
 }
+#if NODE_SCOUT_GPIO_FLOW
+static qm_sp2_result convert(qm_sp_result r) {
+    return (qm_sp2_result){.emit=r.emit,.release_tx=r.release_tx,.length=r.length==24 ? 31:30};
+}
+qm_sp2_result qm_sp2_init(void) {qm_sp_init();return (qm_sp2_result){0};}
+qm_sp2_result qm_sp2_abort(void) {return convert(qm_sp_abort());}
+qm_sp2_result qm_sp2_tick(uint32_t now) {return convert(qm_sp_tick(now));}
+qm_sp2_result qm_sp2_feed(uint8_t b,uint32_t now) {return convert(qm_sp_feed((char)b,now));}
+bool qm_sp2_active(void) {return qm_sp_active();}
+uint32_t qm_sp2_generation(void) {return active ? stub_generation:0;}
+qm_sp2_accepted qm_sp2_enqueue(const uint8_t *d,size_t n,uint32_t at,uint32_t now,bool control,uint32_t epoch,uint32_t uncertainty) {
+    (void)control;(void)uncertainty;
+    if(epoch!=stub_generation) return QM_SP2_INACTIVE;
+    return qm_sp_enqueue(d,n,at,now) ? QM_SP2_OK:QM_SP2_FULL;
+}
+bool qm_sp2_take_command(uint8_t *out,size_t cap,size_t *n) {return qm_sp_take_command(out,cap,n);}
+static bool scout_record_control(const char *s,size_t n) {(void)s;(void)n;return false;}
+#endif
 '''
     adapter = re.sub(r'^#include[^\n]*\n', '', (MAIN / "scout_gpio_uart.c").read_text(), flags=re.M)
     exercise = r'''
@@ -121,6 +144,26 @@ int main(void) {
         return 0;
     }
     assert(poll('V',out,&n)==SCOUT_UART_IDLE && writes==1 && attaches==1 && pin_attached);
+    if(SCENARIO==20) {
+        uint32_t first=0,second=0;
+        assert(scout_gpio_uart_epoch(&first)&&first);
+        assert(scout_gpio_uart_enqueue_epoch("@test\n",6,20,first,50)==SCOUT_ENQUEUE_OK);
+        lock_failure=1;
+        assert(!scout_gpio_uart_epoch(&second));
+        assert(scout_gpio_uart_enqueue_epoch("@test\n",6,20,first,50)==SCOUT_ENQUEUE_BUSY);
+        lock_failure=0;queue_full=1;
+        assert(scout_gpio_uart_enqueue_epoch("@test\n",6,20,first,50)==SCOUT_ENQUEUE_BUSY);
+        queue_full=0;
+        assert(poll('C',out,&n)==SCOUT_UART_CLOSED);
+        assert(scout_gpio_uart_epoch(&second)&&second==0);
+        assert(scout_gpio_uart_enqueue_epoch("@test\n",6,20,first,50)==SCOUT_ENQUEUE_STALE);
+        assert(poll('V',out,&n)==SCOUT_UART_IDLE);
+        assert(scout_gpio_uart_epoch(&second)&&second!=first&&second);
+        int prior_queues=queues;
+        assert(scout_gpio_uart_enqueue_epoch("@test\n",6,20,first,50)==SCOUT_ENQUEUE_STALE&&queues==prior_queues);
+        assert(scout_gpio_uart_enqueue_epoch("@test\n",6,20,second,50)==SCOUT_ENQUEUE_OK);
+        return 0;
+    }
     int prior=resets;
     if(SCENARIO==19) {
         lock_failure=1;
