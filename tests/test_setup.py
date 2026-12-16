@@ -58,6 +58,28 @@ def unlocked(setup):
     return browser
 
 
+def test_performance_and_diagnostics_downloads_require_the_existing_pin(setup):
+    from quartermaster.system import diagnostics, performance
+    log = setup.dir / "logs" / "quartermaster_20261118-110640.wigle.csv"
+    report = performance.path_for(log)
+    performance.write(report, {"schema": 1, "radios": []})
+    performance.write(log.parent / diagnostics.FILE, {"schema": 1, "version": "test"})
+    guest = Browser(setup.port)
+    assert "Enter the PIN" in guest.request("GET", "/log/" + report.name)[1]
+    assert "Enter the PIN" in guest.request("GET", "/log/" + diagnostics.FILE)[1]
+    browser = unlocked(setup)
+    page = browser.request("GET", "/")[1]
+    assert "performance</a>" in page and "Download diagnostics" in page
+    for name in (report.name, diagnostics.FILE):
+        code, data, headers = browser.request("GET", "/log/" + name)
+        assert code == 200 and json.loads(data)["schema"] == 1
+        assert headers["Content-Type"] == "application/json"
+    assert browser.request("GET", "/log/../accounts.json")[0] == 404
+    report.unlink()
+    report.symlink_to(setup.dir / "secret.txt")
+    assert browser.request("GET", "/log/" + report.name)[0] == 404
+
+
 def test_nothing_is_served_without_the_pin(setup):
     browser = Browser(setup.port)
     status, page, headers = browser.request("GET", "/")

@@ -69,6 +69,9 @@ copied into `quartermaster/assets/node`.
 
 ## Versions and releases
 
+See [the release workflow](docs/releasing.md) for source validation, store submissions, resuming an
+interrupted release, and the single distribution-status command.
+
 A version lives in three places that change together: `quartermaster/__init__.py`, `app-builder.json` and the
 heading of its section in `CHANGELOG.md`. The README and the guides name it too, and a test fails until they agree.
 

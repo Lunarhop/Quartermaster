@@ -92,6 +92,17 @@ that is plugged in or through other nodes on the way.</p>
 channels and leaves the many 5 GHz channels to the C5s. Mix them as you like, up to 20 nodes.</p>
 
 <h2>Flash a board</h2>
+<p class="warn"><strong>Scout Cap / Pro:</strong> use the separate <strong>Scout Cap / Pro C5</strong> profile in
+the CardputerZero app's <strong>Node &gt; Flash a node</strong>. The buttons on this page install standard node
+images and must not be used for Scout. Power everything off and detach Scout from the CardputerZero before
+connecting its USB cable; keep it detached throughout USB flashing and use.
+<a href="https://github.com/valleytechsolutions/Quartermaster/blob/main/docs/Scout-Cap.md">Scout instructions</a>.</p>
+<p><strong>Updating an existing C5 or C6 to Node 1.3.1:</strong> install the accompanying Quartermaster
+<strong>1.5.6 application</strong> first. Older stable app versions lack its identity repair. After a browser
+update, open <strong>Node &gt; My nodes</strong>. If it shows <strong>Identity changed</strong>, select the node and
+review <strong>Use saved node settings?</strong> to keep its existing settings. Confirm only after checking that
+it is the same physical board. C3 and S3 IDs stay the same.
+<a href="https://github.com/valleytechsolutions/Quartermaster/blob/main/docs/guide/nodes.md#node-identity-corrections-in-rc4">Identity review instructions</a>.</p>
 <ol>
 <li>Plug the board into this computer or phone with a USB cable that carries data.</li>
 <li>Press a button below and pick the board in the list that opens.</li>
@@ -200,8 +211,7 @@ def chip_files(source, chip):
     """The merged image and the app of one chip, checked against the index and its partitions."""
     try:
         index, piece = flasher.load(source, chip)
-        merged, base = piece("merged")
-        app, ota_0 = piece("app")
+        (merged, base), (app, ota_0) = flasher.checked_images(index, piece, chip)
         version = str(index["version"])
         offsets = {name: int(value) for name, value in index["partition_offsets"].items()}
         otadata = offsets["otadata"]
@@ -222,7 +232,10 @@ def files(source=flasher.MANIFEST):
     """Every file of the page folder, by name, from the bundled firmware index. Damaged firmware stops it."""
     try:
         with open(source, encoding="utf-8") as f:
-            have = flasher.manifest_chips(json.load(f))
+            index = json.load(f)
+        if index.get("profile", "standard") != "standard":
+            raise SystemExit("The generic browser flasher requires standard node images; use the app for Scout")
+        have = flasher.manifest_chips(index)
         chips = [chip for chip in FAMILIES if chip in have]
     except (OSError, ValueError, AttributeError) as e:
         raise SystemExit("The node firmware index is damaged: %s" % e)

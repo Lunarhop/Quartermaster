@@ -8,6 +8,7 @@ import sys
 
 import pytest
 
+from tests.release_versions import PI_VERSION
 from tools import pi_release_notes
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -77,7 +78,8 @@ def test_the_notes_say_which_version_they_are_for_and_show_each_hat_with_its_ima
                   "Change the password with `passwd`",
                   "A user set in Raspberry Pi Imager replaces this login, so then log in as that user.",
                   "A hostname set there replaces `quartermaster`.",
-                  "press **K1** to select. **K2** goes back, and **K3**", "`~/quartermaster/logs`",
+                  "press **K1** to select. **K2** goes back, and **K3** returns Home.",
+                  "Hold **K3** for the screen's actions.", "`~/quartermaster/logs`",
                   "(https://github.com/owner/repo/blob/pi-v9.9.9/docs/diy.md)",
                   "The [changelog](https://github.com/owner/repo/blob/pi-v9.9.9/CHANGELOG.md#999) lists what is new"
                   " in 9.9.9.",
@@ -107,8 +109,7 @@ def test_the_notes_name_the_folders_that_the_image_of_their_version_lets_the_log
     else:
         assert line == "- Saved drives are in `~/quartermaster/logs`."
     assert "log_folders=(logs recon aircraft listen)" in (ROOT / "tools" / "build_image.sh").read_text()
-    version = json.loads((ROOT / "app-builder.json").read_text())["version"]
-    assert tuple(int(part) for part in version.split(".")) >= pi_release_notes.LISTEN_FROM
+    assert tuple(int(part) for part in PI_VERSION.split(".")) >= pi_release_notes.LISTEN_FROM
 
 
 def anchor(heading):
@@ -128,7 +129,7 @@ def test_the_notes_link_the_changes_of_their_version_and_the_updating_steps_at_t
 
 
 def test_the_changes_and_updating_links_lead_to_a_heading_of_this_version():
-    version = json.loads((ROOT / "app-builder.json").read_text())["version"]
+    version = PI_VERSION
     headings = [line[3:] for line in (ROOT / "CHANGELOG.md").read_text().splitlines() if line.startswith("## ")]
     assert version in headings and anchor(version) == version.replace(".", "")
     guide = (ROOT / "docs" / "diy.md").read_text()

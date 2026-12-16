@@ -1,5 +1,119 @@
 # Changelog
 
+## 1.5.6
+
+- **Aircraft and mesh logs.** The log browser filters Wi-Fi/Bluetooth, Aircraft and Mesh recordings. Aircraft, Captures and LoRa screens link to the appropriate saved wardrive logs and explain which services accept them. Aircraft tracks use a north-up view with a scale bar and first/latest markers.
+- **Upload reliability.** WDGWars aircraft uploads use the signed aircraft API with recorded aircraft positions and observation times. Queued imports retain their job ID until processing completes. Wardrift receipts distinguish accepted records from credited aircraft or confirmed mesh nodes. Interrupted batches, malformed responses and damaged upload checkpoints remain recoverable without deleting recordings.
+- **Recording protection.** Save failures include directory flush and AIR/MESH journal errors. Recovery preserves damaged or incomplete sources for inspection and avoids overwriting completed companion recordings. Log counts run in a bounded background worker so large files keep the interface responsive.
+- **Wardrive controls and diagnostics.** Monitor mode has an explicit Off choice. Performance and Diagnostics show scan timing, adapter coverage and recording health. Existing scanning preferences are preserved, with the ordinary scanner available alongside optional passive monitoring.
+- **Experimental HackRF aircraft reception.** An explicit Aircraft source setting supports a managed HackRF/PortaPack HRF receive pipeline at 1090 MHz. It coordinates receiver ownership with Spectrum and shares decoded frames with the viewer and recording. RTL-SDR remains the default path. Hardware reception and simultaneous scanning performance require acceptance on each host.
+- **ESP32 node firmware and flashing.** Separate C5, C3, C6 and S3 images retain chip verification and GPS-port protection. Node firmware 1.3.1 corrects C5/C6 identity handling and reports the version embedded in its build metadata. Verified updates can preserve saved node preferences across corrected identities. Failed flash attempts remain in recovery mode, and native-USB C5 devices use a full-system restart after verified installation.
+- **Scout Cap, CardputerZero only.** PINGEQUA's Scout Cap has a separate experimental native-USB node image and firmware checks. The Scout `1.3.1-scout.1` USB node image and real remote-node traffic still require physical acceptance. On a prepared GPIO host, **Node > My nodes > Scout Cap** shows factory identity and the existing GPS status. Pingequa 1.1.0 answered through GPIO while GPS retained a fix in a physical trial. Opening the page is passive, and explicit checks finish their cleanup before app shutdown. Factory GPIO scanning, hub operation and GPIO flashing are not implemented. The [Scout guide](https://github.com/valleytechsolutions/Quartermaster/blob/main/docs/Scout-Cap.md) covers hardware links, connection arrangements, setup limits and PINGEQUA attribution.
+- **Platform boundaries.** Standard CardputerZero configuration remains the default. Scout and PALPack are CardputerZero-only. Waveshare rotation and HG hardware remain DIY-only. CardputerZero and DIY packages retain their existing settings and log formats. New hardware paths remain experimental where physical acceptance is incomplete.
+
+## 1.5.6~rc5
+
+- **Scout Cap in My nodes, CardputerZero only.** A prepared top-connector link appears under **Node > My nodes > Scout Cap** as **Factory GPIO**, with an explicit check and the existing GPS status. A physical trial identified original Pingequa `1.1.0` firmware while retaining GPS lock and normal display/controls. The factory entry stays separate from saved scanner nodes, channel assignments and hub counts. It leaves boot setup, power, GPS and saved node settings alone. This verifies the connection; factory node data, hub pairing and GPIO flashing are still unavailable. The existing detached USB check remains accessible.
+
+- The local RC5 app keeps RC4's standard node images at `1.3.1` and its Scout image at `1.3.1-scout.1`. No stable store package or published DIY image is replaced.
+- On CardputerZero, **Node > My nodes > U Scout USB** checks a detached Scout's firmware without reflashing it. Select the native USB port and confirm the USB-only connection to read the factory version and available hardware details. A Scout running Quartermaster uses its existing USB node connection. This check leaves GPS and settings alone. It does not add factory-firmware radio or cluster support. Original Pingequa `1.1.0` identity has been verified on detached native USB.
+
+## 1.5.6~rc4
+
+- **Local test candidate.** Includes the RC3 changes below and new node firmware. No stable store package or published DIY image is replaced. New firmware still requires device acceptance; Scout GPIO transport and GPIO flashing remain unavailable.
+- **C5/C6 node identity.** Read the six-byte factory address with an explicitly sized API, avoiding an eight-byte write into the earlier six-byte buffer. Standard node firmware is now `1.3.1`; the separate Scout image is `1.3.1-scout.1`. C3/S3 identities retain their existing format. Partition layouts and saved node firmware settings are unchanged.
+- **Saved node settings.** A verified in-app USB update can transfer a saved node's name and preferences to its corrected identity. For an update performed elsewhere, My nodes offers an explicit identity review when a connected node matches one saved legacy entry. Conflicts, missing hub keys and failed saves leave the original entry intact. Scout remains limited to CardputerZero.
+- **Node flash recovery.** Do not issue an application reset after a failed flash attempt, including a lost erase acknowledgement or failed verification. Preflight refusals still return to the unchanged firmware, and successful verified installs retain their normal restart.
+
+## 1.5.6~rc3
+
+- **Local test candidate.** This candidate adds Scout support and the development fixes below. It has not replaced the published RC2 download, stable stores or DIY images. Physical Scout GPS/cluster acceptance remains open.
+
+- **Scout Cap / Pro on CardputerZero.** Experimental native-USB ESP32-C5 scanner and cluster-hub profile, with separate firmware, first-install selection, profile-preserving updates and USB restart guidance. Scout controls and images are limited to CardputerZero; other platforms retain their standard ESP32 node support. The application leaves the working GPS source and top-port routing alone. Detached USB flashing and boot were checked on one prototype. Detach the cap before connecting its USB socket, as required by the manufacturer. GPIO operation and real remote-node traffic remain acceptance items.
+- **Linux package scripts.** Normalize installer scripts and Linux support files to LF line endings when building from a Windows checkout. This fixes the missing-interpreter error during package configuration while preserving application code and firmware bytes.
+- **Node capabilities and flashing.** Auto-detection keeps distinct C5, C3, C6 and S3 images. Manual selections must match the detected chip. Optional per-node Wi-Fi bands retain all supported bands by default; only a capable C5 can select 5 GHz. Mixed JCMK/Piglet clusters retain their contiguous channel assignments. GPS-owned ports and security-protected chips are refused before a flash write.
+- **Native-USB C5 restart.** Use a full-system watchdog reset after flashing so the board can leave ROM download mode. Chip/security gates remain in place and other chip and serial-bridge reset paths are retained. Scout node firmware also starts command reception after radio initialization and frees temporary allocations on failed radio startup.
+
+- **Recording durability.** Directory flush failures are reported instead of silently treated as successful saves. Unsupported filesystem operations retain their compatibility fallback. Ordinary file writes continue where possible, while the existing storage warning and final drive result retain the failure. Periodic AIR/MESH journal failures reach those warnings without waiting for Stop + save.
+- **Summary preservation.** Failed summary writes keep the earlier summary fragments for a retry or inspection. Emergency checkpoints return failure when their summary or directory flush did not complete.
+- **Companion recovery.** A complete temporary AIR/MESH journal can recover when its committed journal is missing or damaged. Existing completed logs are never replaced. Damaged journals, partial recovery sources and unfinished files are retained in the private `.recovery` folder instead of deleted; they are not uploaded automatically.
+- **Responsive log details.** Saved record counts run in a cancellable background worker, pause for active wardriving or Recon, and use a bounded cache. Large files are counted in fixed-size chunks; upload eligibility still reads only as far as the first record. The screen keeps navigation and upload status available while counting.
+
+## 1.5.6~rc2
+
+- **CardputerZero test prerelease.** Stable stores and published 1.5.5 DIY images remain unchanged. Live reception and service processing still need device acceptance.
+- **Experimental HackRF aircraft reception.** An explicit Aircraft source setting enables compatible HackRF/PortaPack HRF-mode receivers at 1090 MHz and 2.4 MS/s. The managed receive pipeline converts IQ in bounded memory, shares frames between the wardrive and viewer, and coordinates USB ownership with Spectrum. The default RTL/system receiver path, CRC checks and saved AIR format remain intact. Optional host tools, power and performance limits are documented; physical reception and simultaneous wardriving still need acceptance testing.
+- **Aircraft and mesh uploads are easier to find.** Logs can filter All, Wi-Fi/Bluetooth, Aircraft or Mesh. Aircraft, local Captures and LoRa screens link directly to the relevant saved wardrive logs. Local track/frame captures remain separate, with explanations when no uploadable logs exist. Upload actions name the required services when only a WiGLE key is configured.
+- **Companion recordings are preserved.** A new Wi-Fi recording reserves existing AIR/MESH basenames, preventing a same-timestamp recording from overwriting an older companion-only log. Stop and discard dialogs correctly account for aircraft and mesh records even without a Wi-Fi CSV.
+- **Upload receipts and retries.** Unconfirmed or malformed successful HTTP replies stay retryable. Invalid counts cannot advance a batch. Wardrift recognizes its current CSV and aircraft receipts, distinguishes credited aircraft from accepted records and confirmed mesh nodes from accepted telemetry reports, and preserves batch totals across retries. Explicit refusals remain visible and source files are retained.
+- **WDGWars processing status.** Queued imports retain their job ID and are checked on later upload passes without resending the file. Completion and parser failures are shown explicitly; a queued response no longer counts as finished processing.
+- **WDGWars aircraft format.** AIR logs use the signed aircraft API with each aircraft's own coordinates and saved observation time. Confirmed batches are saved before sending the next; partial or malformed receipts do not mark the whole file delivered. Earlier queued receipts resume their server job instead of submitting the file again.
+- **MeshCore path evidence.** Known relay paths remain preferred when later packets have an unknown hop count, including paths longer than seven hops.
+- **Aircraft track view.** A fitted north-up ground track replaces the receiver-centred rings, with a measured scale bar, first/latest positions, position age and receiver context. Missing-position intervals stay disconnected. True ground track controls the direction marker; no flight path is predicted. CardputerZero and both native Waveshare layouts retain scrollable position histories.
+
+## 1.5.6~rc1
+
+- **CardputerZero test prerelease.** Stable stores and published 1.5.5 DIY images remain unchanged. Physical reception, normal device operation and live upload processing still need acceptance testing.
+
+- **Wardrift upload receipts.** Wi-Fi and aircraft uploads require a positive accepted-record count or an explicit duplicate receipt. Empty or malformed HTTP 200 replies stay unconfirmed and retry; explicit zero-record replies and errors are shown as refused. Every aircraft batch is checked, and the original file is retained. Server acceptance does not confirm leaderboard credit or later processing.
+- **Upload and recording safety.** WiGLE and WDGWars require explicit success receipts. Confirmed aircraft/mesh upload progress is saved before sending later batches; a failed local upload-list save pauses further requests. Aircraft and mesh checkpoint errors produce storage warnings, and successful aircraft-only checkpoints count as saved data.
+- **USB monitor mode switch.** Settings > Deep scan now labels the existing switch **USB monitor mode**, with explicit Off and On choices. Off uses ordinary scans; saved preferences, internal Wi-Fi, connected adapters, full enabled-channel coverage and radio restoration stay intact.
+- **GPS placement performance.** Delayed observations share a nearest-fix index per batch instead of searching the full history for every record. Timestamp ties, clock jumps, accuracy allowances and recorded coordinates retain their existing rules.
+- **Monitor lifecycle.** Stop remains bounded when the parser's input and output pipes are full. Replugging or replacing an adapter refreshes its capabilities, including when Linux reuses its interface name. Single adapters retain coverage of all their enabled bands; two adapters are optional. Temporary coverage-query failures retry without disabling reception.
+- **Drive performance.** Finished Wi-Fi logs gain a small performance report with adapter contributions, scan timing/errors, GPS gaps, processing time and stop/save time. Monitor diagnostics count successful tunes, quiet-channel visits and failed tunes from the helper. Reports are local and downloadable through the existing PIN-protected Phone setup page; they are not sent to upload sites.
+- **Diagnostics export.** Settings can export selected settings, software versions, radio drivers/USB model IDs, peak process memory and exception-type counts. It excludes keys, SSIDs, MAC addresses, USB serial numbers, coordinates and raw error text. Export waits until scanning is stopped. No stable store package or DIY image is replaced by this development work.
+
+## 1.5.5
+
+- **Smoother CardputerZero alerts.** Ordinary alert tones use the speaker level confirmed in device testing, without extra output boost. Consecutive tones share a buffered player, preview changes fade smoothly, and opening the alert settings prepares previews in the background. Siren and Yelp retain their full sweeps. System volume and mute still apply; battery, storage and GPS warning levels are preserved.
+- **System clock and uploads.** Settings under Uploads shows clock health and warns when fresh GPS time differs by more than two minutes. With recording stopped, the user can confirm enabling network time and check whether synchronization succeeds. Certificate date errors stay visible for queued uploads, with a shortcut to System clock. Saved keys, logs and certificate verification are retained.
+- **Bluetooth status on Gh0st OS.** Hardware distinguishes the app's scanning preference from controller blocks reported by Linux. The user remains in control of OS radio settings.
+- **USB load advisory.** Settings offers estimated-load warnings at 1,000 mA (default) or 1,500 mA. Power guard, hub warnings and low-battery protection keep their existing behavior.
+- **Experimental full-channel USB monitoring.** With Deep scan On, All adapters listen set to All USB and Monitor adapter set to Auto, eligible USB adapters join passive monitoring during Wardrive or Recon, including hotplug. Every enabled 2.4, 5 and 6 GHz frequency reported by the kernel is scheduled, including non-preferred 6 GHz channels. Matching adapters share channels and alternate assignments across rounds. Internal Wi-Fi and adapters carrying a connection or default route keep their mode.
+- **Coverage and fallback.** Channel rounds stay within the helper limit and prioritize channels omitted from the previous round. Missing channel information or excessive CPU load returns full-channel monitoring to ordinary scanning. Recognize 5935 MHz as 6 GHz channel 2 when enabled by the kernel. Channel availability depends on the adapter, driver and configured country.
+- **Compatibility.** Deep scan remains off by default, and an upgrade preserves saved scanning preferences. The existing ordinary scanner remains available on every adapter. Full-channel monitoring requires field acceptance and can produce different network counts; no mode can guarantee hearing every network. CardputerZero and both Waveshare DIY packages share this version. Optional expansion boards, DIY rotation and HG support retain their platform boundaries and experimental status.
+
+## 1.5.5~rc6
+
+- **Full USB monitor coverage.** All USB schedules every enabled 2.4, 5 and 6 GHz frequency reported by each adapter, including non-preferred 6 GHz channels. Channel lists respect the kernel's enabled frequencies. Matching tri-band adapters share the work and alternate channel assignments so each antenna hears each channel over successive rounds.
+- **Bounded channel rotation.** A single radio rotates through any channels beyond the helper's 64-step limit. The next round prioritizes omitted channels. Missing channel information returns the adapter to ordinary scans. Heavy CPU load returns full-channel monitoring to normal scanning instead of restricting it to Flock channels.
+- **6 GHz channel 2.** Recognize its special 5935 MHz frequency in scan results and monitor beacons when the kernel enables it.
+- **Saved scanning preferences.** Deep scan Off continues to use the existing ordinary scanner on both USB adapters. Full-channel monitoring remains an optional test mode and cannot guarantee the same network counts. All USB always uses full coverage regardless of the saved Flock first preference. RC4 audio is retained.
+
+## 1.5.5~rc5
+
+- **Automatic USB monitor mode.** With Deep scan On, All adapters listen set to All USB and Monitor adapter on Auto, capable USB Wi-Fi adapters join passive monitoring during a wardrive or Recon, including the first adapter plugged in after scanning starts. The internal Wi-Fi and adapters carrying a connection or default route keep their existing mode.
+- **Driver capabilities.** All USB uses the kernel's monitor capability report. Refused starts return to ordinary scanning. Existing Auto and Off choices and saved settings are preserved.
+- **Channel sharing.** Two tri-band listeners divide the 2.4 GHz, 5 GHz and preferred 6 GHz listening channels between them. A single tri-band listener can cover those bands too. CPU and power limits remain active. Passive listening can yield different network counts from ordinary scans, especially outside preferred 6 GHz channels.
+- Includes the RC4 audio changes without further sound adjustments. This CardputerZero test package requires a physical radio test before store publication.
+
+## 1.5.5~rc4
+
+- **CardputerZero audio test.** Ordinary alert tones use a level calibrated on a built-in speaker with the launcher at 60%. The player applies no extra boost below that setting and limits the output above it. Some tones will be quieter than RC3. Battery, storage and GPS warning levels are unchanged.
+- **Playback timing.** Shorten the initial silence by 45 milliseconds and keep the audio pipe refillable during partial reads. Opening Alert me about prepares common previews in the background. Changing tones queues the preview before saving the choice.
+- The final package still needs a listening test on the device. The stores and DIY downloads are unchanged.
+
+## 1.5.5~rc3
+
+- **CardputerZero audio test.** Consecutive ordinary tones share a buffered player. Changing previews fades the previous sound and skips intermediate selections when browsing quickly. Battery and write failure warnings can still interrupt immediately.
+- **Yelp.** The four sweeps run together without the seven internal fades. Siren and the volume levels retain the RC2 settings.
+- If the audio backend cannot stream, the player retries with the previous WAV playback method. This preview requires an on-device listening test before release.
+
+## 1.5.5~rc2
+
+- **CardputerZero audio test.** Loud and Kinda loud now use lower peaks in previews, Drive Alerts and Recon. Siren keeps both sweeps and uses a smoother sound on those two steps.
+- **Speaker volume.** Quartermaster limits automatic gain on ordinary alerts. Low system volume can make these tones quieter. The fallback player now matches the full-volume target and follows the system volume below that. Battery, storage and GPS warning sounds retain their previous levels.
+- Includes the RC1 changes below. This preview leaves the stable release, stores and DIY downloads unchanged. Built-in speaker testing is still needed.
+
+## 1.5.5~rc1
+
+- **CardputerZero test release.** The stores and DIY downloads remain on their existing releases.
+- **System clock.** Compare the device and GPS dates in Settings under Uploads. An amber **TIME!** flags a difference over two minutes with a fresh GPS timestamp. Press **R** to recheck. With recording stopped, confirm **Enable** to ask the OS to turn on network time. A successful request and a synchronized clock are shown separately.
+- **Upload recovery.** Certificate date errors stay visible for queued logs. On CardputerZero, press **I** in Logs, Sites or Keys to open System clock. Verification stays enabled and a failed upload can be retried.
+- **USB load warning.** Choose 1,000 mA (default) or 1,500 mA in Settings under Scanning. This changes the advisory for estimated load. Power guard, hub warnings and low-battery protection stay active as configured.
+- **Alert playback.** Start the audio worker at normal priority before the background alert worker starts. This addresses a cause of skips under load. Loud playback still needs testing on the built-in speaker.
+- **Gh0st OS.** Hardware distinguishes Bluetooth settings and controller blocks when Linux reports them. No radio is switched on automatically.
+
 ## 1.5.4
 
 - **CardputerZero expansion boards.** Settings now offers optional BabelFin, CardConverter V2 and PALPack profiles. Standard remains the default. Board selection applies next launch, shared connector uses are reserved explicitly, and host power is controlled manually. Existing Standard-mode preferences are retained.

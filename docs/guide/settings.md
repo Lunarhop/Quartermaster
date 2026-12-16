@@ -27,9 +27,12 @@ Defaults are shown in **bold**.
 | Bluetooth radio | **Auto**, USB only, Built-in only | Picks the BlueZ controller for wardriving and Recon. Nodes use their own Bluetooth radios. |
 | Random BLE addresses | **Log**, Skip | Phones change their Bluetooth address often. Skip keeps logs smaller. |
 | Bluetooth check | 0.5 s, **1 s**, 2 s, 5 s | How often Bluetooth results are read. |
-| Aircraft (ADS-B) | **Auto**, On, Off | Logs aircraft with an RTL-SDR stick. Auto listens when one is plugged in. See [Aircraft](aircraft-and-lora.md). The [aircraft viewer](aircraft-and-lora.md#aircraft-viewer) on the Hardware screen works with any choice when no wardrive runs. |
+| Aircraft (ADS-B) | **Auto**, On, Off | Logs aircraft with the selected receiver. Auto listens when it is plugged in. See [Aircraft](aircraft-and-lora.md). The [aircraft viewer](aircraft-and-lora.md#aircraft-viewer) on the Hardware screen works with any choice when no wardrive runs. |
+| Aircraft source | **Default (RTL / system)**, HackRF (experimental) | The test build can explicitly select a compatible HackRF/PortaPack in HRF mode. Optional tools and extra CPU/USB load apply. See [HackRF setup](aircraft-and-lora.md#hackrf-and-portapack-hrf-mode-experimental). |
+| HackRF receiver | **Only connected HackRF**, selected USB serial | Select one serial when several are attached. A saved choice remains selected while unplugged. Stop the wardrive and close Aircraft before changing it. |
 | LoRa mesh | **Auto**, On, Off | Logs Meshtastic and MeshCore nodes with a Cap LoRa-1262. Auto listens when one is found. |
 | Country | **United States**, 43 other countries, or Anywhere else | Where you are. Nodes use the Wi-Fi channels, and the cap the LoRa band, allowed there. |
+| USB load warning | **1,000 mA**, 1,500 mA | Sets the warning for the estimated total USB draw on CardputerZero. The port capacity, hub warnings and Power guard stay the same. See [Power](power.md#usb-load-warning). |
 
 ## Deep scan
 
@@ -37,14 +40,17 @@ See [Deep scan and the radio helper](deep-scan.md) for the full story.
 
 | Setting | Choices | What it does |
 | --- | --- | --- |
-| Deep scan | **Off**, On | A spare USB adapter listens quietly for Flock camera probes, disconnect floods, evil twins and every network it hears. 6 GHz stays covered. |
+| USB monitor mode | **Off**, On | Off uses ordinary scans. On listens passively with eligible external USB radios. This is the existing Deep scan switch; saved preferences are preserved. |
 | Listen pattern | **Balanced**, Flock first | Balanced also covers busy 5 GHz channels. Flock first stays on channels 1, 6 and 11. |
-| All adapters listen | **Auto**, Off | With 2 or more USB adapters that can listen, every spare one listens on its own channels. One adapter per band keeps normal scans. |
+| All adapters listen | **Auto**, Off, All USB | Auto reserves ordinary coverage per band. Off uses one eligible monitor. All USB schedules every kernel-enabled channel on eligible USB radios when Monitor adapter is Auto. To disable monitoring entirely, set USB monitor mode Off. |
 | Monitor adapter | **Auto**, or one of your USB adapters | Auto picks a spare adapter, and never the only 6 GHz one. |
 | Direct scans | **Off**, On | USB adapters scan through Quartermaster's radio helper instead of NetworkManager, for fresher results. |
 | Radio tuning | **Off**, During a wardrive | Power saving off and full legal transmit power on USB adapters, put back after. The country is never changed. |
 
 If the radio helper is not ready, the help line says "Helper:" and what to do.
+
+Quartermaster 1.5.6 includes the clearer USB monitor mode label and **Settings > Diagnostics**. See
+[Drive performance and diagnostics](performance.md) for step-by-step controls, the saved report and its limits.
 
 ## Nodes
 
@@ -86,6 +92,7 @@ Nodes are not in Settings. Since version 1.4.10 they have their own menu: press 
 | Setting | Choices | What it does |
 | --- | --- | --- |
 | Home Wi-Fi | A list of networks | Joins a network with the built-in Wi-Fi, such as your home network, so logs can upload. **OK** on a network asks for its password and joins it. Saved networks join by themselves later. **D** forgets one that Quartermaster saved. Joining never runs during a wardrive, and a USB adapter is never used for it. See [Uploads](uploads.md#joining-your-home-wi-fi). |
+| System clock | Open | Compares the device clock with fresh GPS time and shows network time and synchronization. Press **R** to recheck. When network time is off, stop recording and press **OK** to review the request to enable it. See [Clock recovery](uploads.md#wigle-clock-error). |
 | Send logs | **Automatic**, Only when asked | Automatic sends finished logs whenever the Cardputer is online. See [Uploads](uploads.md). |
 
 ## Drive Alerts
@@ -98,7 +105,7 @@ See [Drive Alerts and Recon](alerts.md).
 | Alert me about | A list | Which kinds of device alert, and the tone of each. By default: **Flock cameras, Axon body cams, Meta glasses, My alerts and KARR car alarms** (5 of 22). There are 22 tones and Silent. See [Choosing kinds and tones](alerts.md#choosing-kinds-and-tones). |
 | My alert sounds | A list | Your own MP3 or WAV sounds, to pick as tones in **Alert me about**. **OK** plays one, **D** deletes it. See [Your own sounds](alerts.md#your-own-sounds). |
 | Alert tones | **On**, Off | Off shows alerts on screen without a sound. |
-| Tone volume | Loud, Kinda loud, **Medium**, Quiet, Silent | How loud alert tones play, in wardrive alerts and in Recon, whatever the speaker volume is: Loud is the most the speaker gives, Kinda loud 70 %, Medium 45 %, Quiet 20 % and Silent none. |
+| Tone volume | Loud, Kinda loud, **Medium**, Quiet, Silent | Sets the level for previews, wardrive alerts and Recon. The system volume can limit loudness. Silent keeps the on-screen alerts. |
 | Alert position | **Bottom**, Top | Where alert banners show, in wardrive alerts and in Recon. |
 | Alert from | **Medium evidence**, Strong only, Weak hints | How sure Quartermaster must be before a wardrive alert. Weaker finds are still saved. |
 | Alert again (moving devices) | **After 15 min**, After 1 h, Once per drive | When a body camera or other moving device may alert again after it has gone. Fixed cameras alert once per drive. |
@@ -139,6 +146,7 @@ On CardputerZero, the 5% battery alarm and save-and-stop protection remain activ
 
 | Setting | What it does |
 | --- | --- |
+| Diagnostics | Drive measurements and a support export. No keys, network names or locations. See [Drive performance and diagnostics](performance.md). |
 | Check for updates | Asks the AppStore and GitHub for a newer version. Nothing is downloaded. See [Install and update](install.md). |
 | Keys | Your WiGLE, WDGWars and Wardrift keys, and the setup page for a phone or PC. The line shows how many of the 3 sites have a key. The keys send your logs. The WiGLE and WDGWars keys also read your [stats](stats.md); for Wardrift stats you sign in on the Stats page. See [Uploads](uploads.md). Before 1.4.17, Keys was a tile on the menu. |
 | About | The last line of Settings. It shows the version, who made Quartermaster, its license and the thanks. **T** on that screen opens the tips. Before 1.4.0, About was a tile on the menu. |
@@ -191,6 +199,7 @@ The Settings screen is a list. Each row shows a setting and its value, under sma
 
 What is different on a Pi:
 
+- **USB load warning** and **System clock** are available only on CardputerZero.
 - Version 1.5.4 adds a **WAVESHARE DIY** section: **Display rotation** (0, 90, 180 or 270 degrees),
   **Expansion board** (None or HG HAT for Zero 2 W) and **HG board status**. Rotation applies immediately;
   expansion selection applies next launch. HG support is experimental. See the

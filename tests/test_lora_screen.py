@@ -39,7 +39,7 @@ def test_radio_lists_lora_and_it_listens_by_itself_while_its_screen_is_open(tmp_
     assert radio.opened == [sx1262.plan("US")[0]] and radio_screens.value(app, "lora") == ("Listening", gfx.GREEN)
     text = lines(app, drawn)
     assert "Listening" in text
-    assert screen.hints(app) == [("Tab", "Chat"), ("L", "Listen"), ("W", "Drive"), ("Esc", "Back")]
+    assert screen.hints(app) == [("Tab", "Chat"), ("U", "Uploads"), ("L", "Listen"), ("W", "Drive"), ("Esc", "Back")]
     radio.hear(meshtastic_packet(ALICE, 4, nodeinfo(ALICE, "Alice Base", "ALB", role=2), hop_start=3, hop_limit=1))
     wait_for(lambda: len(app.lora.mesh) == 1)
     text = lines(app, drawn)
@@ -47,13 +47,13 @@ def test_radio_lists_lora_and_it_listens_by_itself_while_its_screen_is_open(tmp_
     assert "1 node · 1 packet" in text and screen.hints(app)[0] == ("OK", "Details")
     press(app, "TAB")
     assert "No messages yet" in lines(app, drawn)
-    assert screen.hints(app) == [("Tab", "Packets"), ("L", "Listen"), ("S", "Send"), ("Esc", "Back")]
+    assert screen.hints(app) == [("Tab", "Packets"), ("U", "Uploads"), ("L", "Listen"), ("S", "Send"), ("Esc", "Back")]
     press(app, "TAB")
     text = lines(app, drawn)
     assert "Node info" in text and "Alice Base" in text and "1 packet · newest first" in text
-    assert screen.hints(app) == [("Tab", "Nodes"), ("L", "Listen"), ("Esc", "Back")]
+    assert screen.hints(app) == [("Tab", "Nodes"), ("U", "Uploads"), ("L", "Listen"), ("Esc", "Back")]
     press(app, "TAB")
-    assert screen.hints(app) == [("OK", "Details"), ("Tab", "Chat"), ("L", "Listen"), ("W", "Drive"), ("Esc", "Back")]
+    assert screen.hints(app) == [("OK", "Details"), ("Tab", "Chat"), ("U", "Uploads"), ("L", "Listen"), ("W", "Drive"), ("Esc", "Back")]
     assert "Back" in lines(app, drawn), "every hint still fits in the footer"
     press(app, "TAB", "TAB")
     press(app, "TAB", "ENTER")
@@ -513,7 +513,8 @@ def test_s_in_the_chat_asks_before_sending_is_ever_switched_on(tmp_path, drawn):
     wait_for(lambda: app.lora_feed.status(app.lora_feed.said()[0].id)[0] == session.SENT)
     text = lines(app, drawn)
     assert "You" in text and "hello mesh" in text and "Sent" in text and "MT" in text
-    assert screen.hints(app) == [("OK", "Read"), ("Tab", "Packets"), ("L", "Listen"), ("S", "Send"), ("Esc", "Back")]
+    assert screen.hints(app) == [("OK", "Read"), ("Tab", "Packets"), ("U", "Uploads"), ("L", "Listen"),
+                                 ("S", "Send"), ("Esc", "Back")]
     assert "Back" in text, "every hint still fits in the footer"
     press(app, "ENTER")
     assert isinstance(app.screen, lora_screens.MessageDetail)

@@ -16,7 +16,60 @@ def test_each_tone_volume_sounds_its_share_of_loud_and_never_clips(tone):
         assert (tones.VOLUMES[volume] / tones.VOLUMES["high"]) ** 0.6 == pytest.approx(share, abs=1e-3)
         np.testing.assert_allclose(tones.render(tone, volume).astype(float),
                                    loud * tones.VOLUMES[volume] / tones.VOLUMES["high"], rtol=0, atol=3)
-    np.testing.assert_array_equal(tones.render(tone, "high", cardputer=True), tones.render(tone, "high"))
+
+
+@pytest.mark.parametrize("plain", [False, True])
+@pytest.mark.parametrize("tone", sorted(set(tones.TONES) - tones.DEVICE_TONES - {"silent"}))
+def test_cardputer_alert_steps_and_headroom(tone, plain):
+    levels = tones.CARDPUTER_PLAIN_VOLUMES if plain else tones.CARDPUTER_VOLUMES
+    previous = 0
+    for volume in ("off", "low", "medium", "kinda", "high"):
+        sound = tones.render(tone, volume, cardputer=True, plain=plain)
+        if plain:
+            full = tones.render(tone, volume, cardputer=True)
+            np.testing.assert_allclose(sound, full * 0.216, rtol=0, atol=1)
+        elif volume in ("off", "low", "medium") and tone != "yelp":
+            np.testing.assert_array_equal(sound, (tones.render(tone, volume) * 1.16).astype("<i2"))
+        rms = np.mean(sound.astype(float) ** 2) ** 0.5
+        if volume == "off":
+            assert rms == 0
+        else:
+            assert rms > previous
+        previous = rms
+        assert abs(sound).max() <= 32767 * levels[volume]
+        if not plain:
+            assert abs(sound).max() < 0.511 * 32767
+
+
+@pytest.mark.parametrize("plain", [False, True])
+@pytest.mark.parametrize("volume", ["kinda", "high"])
+def test_upper_siren_keeps_both_sweeps_without_gaps_or_hard_edges(plain, volume):
+    wave = tones.render("siren", volume, cardputer=True, plain=plain) / 32767
+    assert len(wave) == round(3.4 * tones.RATE)
+    # Count upward crossings at the two plateaus and in the trough between them.
+    for start, hz in ((0.7, 1700), (1.64, 755), (2.4, 1700)):
+        section = wave[round(start * tones.RATE):round((start + 0.05) * tones.RATE)]
+        crossings = np.count_nonzero((section[1:] >= 0) & (section[:-1] < 0))
+        assert crossings * 20 == pytest.approx(hz, abs=30)
+    blocks = wave.reshape(170, -1)[2:-4]  # 20 ms blocks between the attack and fade
+    rms = np.sqrt(np.mean(blocks ** 2, axis=1))
+    assert min(rms) > 0.95 * max(rms)
+    assert max(abs(np.diff(wave))) < 0.75 * max(abs(wave))
+    assert max(rms) < (0.089 if plain else 0.407)
+
+
+@pytest.mark.parametrize("tone", sorted(tones.DEVICE_TONES))
+def test_cardputer_device_warnings_keep_their_playback_levels(tmp_path, monkeypatch, tone):
+    from tests.test_drive_watch import Child
+    monkeypatch.setattr(tones, "find_player", lambda: "aplay")
+    player = tones.Player(tmp_path, Child, cardputer=True, gain=lambda: ("pw-play", 2.315))
+    player._thread = object()
+    volume = "high" if tone in ("battery", "write_error") else "medium"
+    assert player.play(tone, volume) and player.step() == tone
+    assert "--volume=2.315" in player._child.argv
+    for plain in (True, False):
+        np.testing.assert_array_equal(tones.render(tone, volume, cardputer=True, plain=plain),
+                                      tones.render(tone, volume, plain=plain))
 
 
 def test_silent_plays_nothing_and_says_so_in_settings(tmp_path, monkeypatch):
@@ -45,6 +98,24 @@ def test_existing_wav_cache_does_not_override_cardputer_gain(tmp_path, monkeypat
     with wave.open(str(updated), "rb") as wav:
         assert wav.readframes(wav.getnframes()) == tones.render("ping", "medium", cardputer=True).tobytes()
     assert not cardputer.play("silent")
+
+
+@pytest.mark.parametrize("requested,expected", [(0.5, 0.216), (2.315, 1.0), (10.0, 1.0)])
+@pytest.mark.parametrize("preview", [True, False])
+def test_file_fallback_uses_the_same_siren_gain_for_preview_and_normal_playback(tmp_path, monkeypatch, requested, expected, preview):
+    from tests.test_drive_watch import Child
+    monkeypatch.setattr(tones, "find_player", lambda: "aplay")
+    old = tmp_path / "cardputer-v4" / "siren-high.wav"
+    old.parent.mkdir()
+    old.write_bytes(tones.wav_bytes("siren", "high"))
+    player = tones.Player(tmp_path, Child, cardputer=True, streaming=False, gain=lambda: ("pw-play", requested))
+    player._thread = object()
+    assert player.play("siren", "high", preview=preview)
+    assert player.step() == ("preview" if preview else "siren")
+    argv = player._child.argv
+    assert "--volume=%.3f" % expected in argv
+    assert argv[-1] != str(old)
+    assert plain_peak(argv[-1]) == pytest.approx(0.5104 * 32767, abs=2)
 
 
 @pytest.mark.parametrize("profile,width", [("cardputer", 320), ("st7735-128", 128), ("st7789-240", 240)])
@@ -83,7 +154,7 @@ def ask_speaker(monkeypatch, said, *, programs=("pw-play", "wpctl")):
 @pytest.mark.parametrize("said,gain", [("Volume: 0.60\n", 0.5 / 0.216), ("Volume: 0.60 [MUTED]\n", 0.5 / 0.216),
                                        ("Volume: 1.00\n", 0.5), ("Volume: 1.30\n", 0.5 / 1.3 ** 3),
                                        ("Volume: 0.20\n", tones.MAX_GAIN), ("Volume: 0.00\n", tones.MAX_GAIN)])
-def test_an_alert_asks_back_what_the_speaker_slider_took(monkeypatch, said, gain):
+def test_speaker_gain_reports_shared_compensation_to_callers(monkeypatch, said, gain):
     (command, found), asked = ask_speaker(monkeypatch, said)
     assert command == "/usr/bin/pw-play" and found == pytest.approx(gain)
     assert asked == [["/usr/bin/wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@"]]
@@ -115,12 +186,12 @@ def test_a_boosted_tone_plays_with_pw_play_and_falls_back_to_aplay_when_that_fai
         checks.append(clock.now)
         return "/usr/bin/pw-play", 1 / 0.216
     clock = Clock()
-    player = tones.Player(tmp_path, popen, clock, cardputer=True, gain=gain)
+    player = tones.Player(tmp_path, popen, clock, cardputer=True, streaming=False, gain=gain)
     player._thread = object()
     assert player.play("beep", kind="recon") and player.step() == "recon"
     argv = started[0].argv
-    assert argv[:3] == ["/usr/bin/pw-play", "--media-role=Notification", "--volume=4.630"]
-    assert argv[3].replace("\\", "/").endswith("/cardputer-v2/beep-high.wav")
+    assert argv[:3] == ["/usr/bin/pw-play", "--media-role=Notification", "--volume=1.000"]
+    assert argv[3].replace("\\", "/").endswith("/cardputer-v5/beep-high.wav")
     started[0].code = 0
     clock.advance(tones.REPEAT_SECONDS)
     assert player.play("beep", kind="recon") and player.step() == "recon" and len(checks) == 1
@@ -130,10 +201,10 @@ def test_a_boosted_tone_plays_with_pw_play_and_falls_back_to_aplay_when_that_fai
     started[2].code = 1                              # pw-play could not play
     assert player.play("ping", kind="glasses") and player.step() == "glasses"      # at once, no waiting
     assert started[3].argv[:2] == ["/usr/bin/aplay", "-q"] and len(checks) == 2
-    assert started[3].argv[-1].replace("\\", "/").endswith("/cardputer-v2/ping-high-plain.wav")
+    assert started[3].argv[-1].replace("\\", "/").endswith("/cardputer-v5/ping-high-plain.wav")
     started[3].code = 0
     assert player.step() == "recon" and started[4].argv[:2] == ["/usr/bin/aplay", "-q"]   # the lost beep again
-    assert started[4].argv[-1].replace("\\", "/").endswith("/cardputer-v2/beep-high-plain.wav")
+    assert started[4].argv[-1].replace("\\", "/").endswith("/cardputer-v5/beep-high-plain.wav")
     started[4].code = 0
     clock.advance(tones.PIPEWIRE_AGAIN_SECONDS)
     assert player.play("beep", kind="recon") and player.step() == "recon"
@@ -146,8 +217,7 @@ def plain_peak(path):
         return int(np.abs(np.frombuffer(wav.readframes(wav.getnframes()), dtype="<i2")).max())
 
 
-def test_aplay_plays_tones_as_loud_as_it_always_did(tmp_path, monkeypatch):
-    """aplay is turned down by the speaker slider, so it keeps the 1.4.23 levels, not the boosted ones."""
+def test_aplay_uses_full_slider_target_only_on_cardputer(tmp_path, monkeypatch):
     from tests.fakes import Clock
     from tests.test_drive_watch import Child
     monkeypatch.setattr(tones, "find_player", lambda: "/usr/bin/aplay")
@@ -158,15 +228,15 @@ def test_aplay_plays_tones_as_loud_as_it_always_did(tmp_path, monkeypatch):
         return started[-1]
     for cardputer in (False, True):
         started.clear()
-        player = tones.Player(tmp_path / str(cardputer), popen, Clock(), cardputer=cardputer, gain=lambda: None)
+        player = tones.Player(tmp_path / str(cardputer), popen, Clock(), cardputer=cardputer, streaming=False, gain=lambda: None)
         player._thread = object()
         assert player.play("ping", "medium", kind="glasses") and player.step() == "glasses"
         argv = started[0].argv
         assert argv[:2] == ["/usr/bin/aplay", "-q"]
         assert argv[-1].endswith("ping-medium-plain.wav" if cardputer else "ping-medium.wav")
         peak = plain_peak(argv[-1])
-        assert 0.8 * tones.PLAIN_VOLUMES["medium"] * 32767 <= peak <= tones.PLAIN_VOLUMES["medium"] * 32767 + 1
-        assert peak > np.abs(tones.render("ping", "medium", cardputer=cardputer)).max()  # louder than the boosted file
+        expected = tones.VOLUMES["medium"] * 1.16 * 0.216 if cardputer else tones.PLAIN_VOLUMES["medium"]
+        assert 0.8 * expected * 32767 <= peak <= expected * 32767 + 1
 
 
 def test_only_the_cardputer_speaker_gets_the_boosted_stream(tmp_path):
@@ -186,7 +256,7 @@ def test_a_boosted_tone_that_ends_badly_late_does_not_give_up_pw_play(tmp_path, 
         started.append(Child(argv))
         return started[-1]
     clock = Clock()
-    player = tones.Player(tmp_path, popen, clock, cardputer=True, gain=lambda: ("/usr/bin/pw-play", 2.0))
+    player = tones.Player(tmp_path, popen, clock, cardputer=True, streaming=False, gain=lambda: ("/usr/bin/pw-play", 2.0))
     player._thread = object()
     assert player.play("beep", kind="recon") and player.step() == "recon"
     clock.advance(tones.EARLY_SECONDS + 0.5)
@@ -198,7 +268,8 @@ def test_a_boosted_tone_that_ends_badly_late_does_not_give_up_pw_play(tmp_path, 
 
 def test_the_recon_beep_is_as_loud_as_the_other_alert_tones():
     beep = np.abs(tones.render("beep", "high", cardputer=True)).max()
-    assert beep >= 0.85 * 0.95 * 32767 and beep <= 0.95 * 32767
+    peak = tones.CARDPUTER_VOLUMES["high"] * 32767
+    assert 0.85 * peak <= beep <= peak
 
 
 @pytest.mark.parametrize("interrupt_preview", [False, True])

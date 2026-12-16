@@ -106,6 +106,8 @@ class Gps:
 
 
 class Display:
+    profile = "cardputer"
+
     def __init__(self):
         self.frames = 0
         self.last = None
@@ -741,7 +743,9 @@ class FakeFlasher:
     set, writing waits half way for it to open."""
 
     def __init__(self, log, error="", at="connect", gate=None, size=1136288, during=None):
+        from quartermaster.nodes.flasher import chip_named
         self.log, self.error, self.at, self.gate, self.size, self.during = log, error, at, gate, size, during
+        self.chip = chip_named("esp32c5")
         self.path = None
 
     def __call__(self, path):

@@ -3,14 +3,14 @@
 import os
 import re
 
-from quartermaster.aircraft import adsb
+from quartermaster.aircraft import adsb, hackrf
 from quartermaster.lora import mesh, sx1262
 from quartermaster.system import hardware, powerguard
 from quartermaster.ui.gfx import (AMBER, BAND_COLOR, BG, CONTENT_BOTTOM, CYAN, FAINT, GOLD, GREEN, LINE,
                                   MUTED, SURFACE, TEXT, W, font)
 from quartermaster.ui.screens.base import TOP, Screen, plural
 from quartermaster.ui.screens.nodes import board_name, channels_text, default_name, link_text, old_firmware
-from quartermaster.ui.screens.wardrive import gps_help, gps_text
+from quartermaster.ui.screens.wardrive import gps_help, gps_text, quiet_usb_estimate
 
 
 class Hardware(Screen):
@@ -80,9 +80,11 @@ class Hardware(Screen):
             cards.append(card)
         cards.extend(self.power_cards(app, guard))
         known = app.nodes.known()
+        blocks = getattr(app.hw, "gh0st_bt_blocks", None)
         if not app.hw.adapters and not any(node["connected"] for node in known):
             cards.append({"tag": "WIFI", "color": AMBER, "title": "No Wi-Fi adapter found",
-                          "detail": "Bluetooth still scans. Plug in a USB adapter any time."})
+                          "detail": "Plug in a USB Wi-Fi adapter any time." if blocks is not None else
+                                    "Bluetooth still scans. Plug in a USB adapter any time."})
         cards.extend(self.node_card(node) for node in known)
         for node in app.nodes.found():
             cards.append({"tag": "NEW", "color": GOLD, "title": "New node found  " + default_name(node),
@@ -105,7 +107,9 @@ class Hardware(Screen):
                       "right": "HDOP %.1f" % fix["hdop"] if fix.get("valid") and isinstance(
                           fix.get("hdop"), (int, float)) else ""})
         for radio in app.hw.bluetooth or [None]:
-            if radio is None:
+            if blocks is not None:
+                cards.append(self.gh0st_bluetooth_card(radio, app.cfg, blocks))
+            elif radio is None:
                 cards.append({"tag": "BT", "color": AMBER, "title": "No Bluetooth adapter found",
                               "detail": "Bluetooth devices cannot be logged."})
             else:
@@ -115,14 +119,42 @@ class Hardware(Screen):
         return cards
 
     @staticmethod
+    def gh0st_bluetooth_card(radio, cfg, blocks):
+        """Distinguish the app preference from Gh0st OS radio blocks without changing either."""
+        if radio is None:
+            return {"tag": "BT", "title": "No Bluetooth adapter found", "color": AMBER,
+                    "detail": "Check Gh0st OS > Settings > Bluetooth"}
+        name, external = radio["name"], radio["external"]
+        source = cfg.get("ble_source", "auto")
+        card = {"tag": "BT", "title": "%s  %s" % (name, radio["label"]), "color": MUTED}
+        if not cfg.get("ble", True):
+            card["detail"] = "Bluetooth scan is off in Quartermaster"
+        elif source == "external" and not external:
+            card["detail"] = "Not selected. Bluetooth radio is USB only"
+        elif source == "internal" and external:
+            card["detail"] = "Not selected. Bluetooth radio is Built-in only"
+        elif name in blocks:
+            detail = ("Bluetooth blocked by hardware" if blocks[name] == "hard"
+                      else "Off in Gh0st OS. Check Settings > Bluetooth")
+            card.update(color=AMBER, detail_color=AMBER, detail=detail)
+        else:
+            card.update(color=CYAN, detail="Enabled in Quartermaster settings")
+        return card
+
+    @staticmethod
     def power_cards(app, guard):
         """The USB power estimate, and what Power guard eased in this wardrive."""
         cards = []
         if guard.get("line"):
             cards.append({"tag": "USB", "color": MUTED, "title": guard["line"],
                           "detail": "Estimate. Listening adapters draw less."})
-        for title, detail, problem in powerguard.load_cards(guard.get("load") or getattr(app.hw, "power", None),
-                                                            diy=bool(getattr(app, "square", None))):
+        load = guard.get("load") or getattr(app.hw, "power", None)
+        rows = powerguard.load_cards(load, diy=bool(getattr(app, "square", None)))
+        if rows and quiet_usb_estimate(app, load):
+            # The first row is the total estimate. Keep each hub's separate warning below it.
+            rows[0] = ("Estimated USB load {:,} mA".format(load["ma"]),
+                       "Above the 1,000 mA guide. Warning above 1,500 mA.", False)
+        for title, detail, problem in rows:
             card = {"tag": "PWR", "color": AMBER if problem else MUTED, "title": title, "detail": detail}
             if problem:
                 card.update(edge=AMBER, detail_color=AMBER)
@@ -237,15 +269,25 @@ class Hardware(Screen):
     def aircraft_card(app, status):
         """The RTL-SDR stick, when aircraft are on in Settings or one is plugged in. On Auto, while one is plugged
         in or the wardrive listens with it."""
-        plugged, on = getattr(app.hw, "sdr", []), app.cfg.get("adsb", "auto")
+        selected_hackrf = app.cfg.get("adsb_source") == "hackrf"
+        plugged = getattr(app.hw, "hackrfs" if selected_hackrf else "sdr", [])
+        on = app.cfg.get("adsb", "auto")
         live = status.get("adsb") if status is not None else None
-        if not plugged and (on is False or on == "auto" and live is None):
+        if not selected_hackrf and not plugged and (on is False or on == "auto" and live is None):
             return None
-        card = {"tag": "SDR", "color": GOLD, "title": "Radio for aircraft (RTL-SDR)"}
+        card = {"tag": "SDR", "color": GOLD, "title": "Aircraft (HackRF experimental)" if selected_hackrf else
+                "Radio for aircraft (RTL-SDR)"}
+        detail = ""
         if on is False:
             state = adsb.OFF
         elif live is not None:
             state = live["state"]
+            detail = live.get("detail", "") if selected_hackrf else ""
+        elif selected_hackrf:
+            ready, detail = hackrf_ready(app)
+            state = adsb.READY if ready else adsb.NO_TOOLS if plugged else adsb.NO_DONGLE
+            if ready:
+                detail = "Ready: 1090 MHz, 2.4 MS/s. Extra CPU and USB load."
         elif not plugged:
             state = adsb.NO_DONGLE
         elif getattr(app.hw, "sky_use", "") == adsb.SYSTEM:
@@ -254,7 +296,7 @@ class Hardware(Screen):
             state = adsb.NO_TOOLS
         else:
             state = getattr(app.hw, "sky_use", "") or adsb.READY
-        card["detail"] = (adsb.PI_WORDS if app.square else adsb.WORDS)[state]
+        card["detail"] = detail or (adsb.PI_WORDS if app.square else adsb.WORDS)[state]
         view = ("K3: Aircraft" if app.square else "A: viewer") if sky_ready(app)[0] else ""
         if state in (adsb.RUNNING, adsb.SYSTEM):
             count = "%d aircraft" % live["aircraft"] if live is not None else ""
@@ -379,6 +421,19 @@ class Hardware(Screen):
         return super().handle(key, app)
 
 
+def hackrf_ready(app):
+    """USB identity and installed tools only; the receiver probes capabilities on its worker thread."""
+    try:
+        hackrf.select_device(getattr(app.hw, "hackrfs", []), app.cfg.get("adsb_hackrf_serial", ""))
+    except (hackrf.Unavailable, ValueError) as exc:
+        return False, str(exc)
+    if not getattr(app.hw, "hackrf_tools", None):
+        return False, "Install hackrf and compatible dump1090-fa tools; put PortaPack in HRF mode"
+    if getattr(getattr(app, "sticks", None), "holder", ""):
+        return False, "Close the active SDR tool first"
+    return True, ""
+
+
 def sky_ready(app):
     """Whether the aircraft viewer can show anything now, and why not: an RTL-SDR stick must be plugged in and
     rtl_adsb installed. During a wardrive the viewer reads what the wardrive hears, so the wardrive must listen."""
@@ -386,8 +441,13 @@ def sky_ready(app):
         live = app.drive.aircraft
         if live is None:
             return False, "This wardrive does not listen for aircraft"
-        state = live.status()["state"]
-        return state in (adsb.RUNNING, adsb.SYSTEM), (adsb.PI_WORDS if app.square else adsb.WORDS).get(state, "")
+        status = live.status()
+        state = status["state"]
+        detail = status.get("detail") if app.cfg.get("adsb_source") == "hackrf" else ""
+        return state in (adsb.RUNNING, adsb.SYSTEM), detail or \
+            (adsb.PI_WORDS if app.square else adsb.WORDS).get(state, "")
+    if app.cfg.get("adsb_source") == "hackrf":
+        return hackrf_ready(app)
     use = getattr(app.hw, "sky_use", "")
     if use == adsb.SYSTEM:
         return True, ""

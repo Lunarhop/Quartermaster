@@ -1,8 +1,10 @@
 # Quartermaster user guide
 
-This guide explains how to use Quartermaster 1.5.4 on the M5Stack CardputerZero. It is written for everyone, not only for people who know Linux or radio.
+This guide covers Quartermaster 1.5.6 on the M5Stack CardputerZero and the shared application features.
+CardputerZero and Waveshare DIY have separate packages and downloads. The DIY images remain marked
+**Pre-release** while physical image acceptance continues. Scout Cap support is experimental and specific to CardputerZero.
 
-The AppStore and the one command can give you an older version than 1.5.4. Then some things in this guide are not on your Cardputer yet, such as the **Stats** tile, the themes, the **Node** tile, **Power guard**, **Stop, don't save**, the aircraft viewer and the **Radio** tile. The **About** screen shows which version you have, and the [changelog](../../CHANGELOG.md) says what each version brought. About is the last line of **Settings**. In versions before 1.4.0 it is a tile on the menu.
+The AppStore and the one command install stable CardputerZero builds. Store publication can take time after a GitHub release. Check **Settings > About** for your installed version and the [changelog](../../CHANGELOG.md) for its features. About is the last line of **Settings**. In versions before 1.4.0 it is a tile on the menu.
 
 There is also a DIY version of Quartermaster, for a Raspberry Pi with a Waveshare LCD HAT. It has the same screens and nearly the same settings, with other controls. This guide is written for the CardputerZero. Where the DIY version works differently, the page ends with a section called **On a DIY Raspberry Pi**. The [DIY guide](../diy.md) explains how to build and install the DIY version, its controls and what is different. To tell the two versions apart, see [The CardputerZero version and the DIY version](#the-cardputerzero-version-and-the-diy-version) below.
 
@@ -29,9 +31,13 @@ A few words used everywhere in this guide:
 - [BabelFin comparison and bench checks](babelfin.md): matching 18-pin routes, different auxiliary sockets and read-only host diagnostics.
 - [PALPack USB scanner and GPIO GPS](palpack.md): CardputerZero-only draft settings, wiring review and bench acceptance.
 - [Getting the most networks](more-networks.md): what helps, what does not, and how to compare two drives.
+- [Drive performance and diagnostics](performance.md): monitor Off/On controls, measurements and support export.
+- [Recording durability and recovery](recording-recovery.md): recording protections for interrupted saves and large log details.
 - [Deep scan and the radio helper](deep-scan.md)
 - [Drive Alerts and Recon](alerts.md): warnings about cameras, trackers and more.
 - [Nodes](nodes.md): extra ESP32-C5, C3, C6 and S3 scanners, plugged in or wireless.
+- [PINGEQUA Scout Cap](../Scout-Cap.md): board and firmware links, factory connection checks, experimental USB nodes, GPIO trial setup and acceptance limits.
+- [Scout GPIO identification trial](../Scout-GPIO-Trial.md): optional one-boot setup and rollback for the exact tested CardputerZero profile.
 - [Biscuit node](biscuit.md): scan 6 GHz for a Biscuit, Biscuit Pro or Biscuit Ultra.
 - [JCMK node](jcmk.md): scan 6 GHz for an ESP32 Dual Band Wardriver in Core mode.
 - [Aircraft and LoRa mesh](aircraft-and-lora.md): ADS-B, Meshtastic, MeshCore and LoRaWAN.
@@ -51,8 +57,8 @@ Both versions are Quartermaster, made from the same code. They run on different 
 | Device | The M5Stack CardputerZero, with its 320×170 screen and its keyboard | A Raspberry Pi Zero W or WH, Zero 2 W or WH, 3B, 3B+ or 4B, with a Waveshare 1.44inch LCD HAT (128×128) or a Waveshare 1.3inch LCD HAT (240×240) |
 | Controls | The keys of the Cardputer | The joystick and the buttons **K1**, **K2** and **K3** on the HAT, or a USB keyboard |
 | How to install | From the CardputerZero AppStore (share code **WARD**), or with the one command in [Install and update](install.md) | With a ready SD card image for your HAT, or with the Pi package. See [Install and update](install.md#on-a-diy-raspberry-pi). |
-| Package | `quartermaster`, downloaded as `quartermaster.deb` | `quartermaster-pi`, downloaded as `quartermaster-pi_1.5.4_all.deb` |
-| Releases on GitHub | Their tags start with `v`. The newest one has GitHub's **Latest** badge. | Their tags start with `pi-v`, such as [pi-v1.5.4](https://github.com/valleytechsolutions/Quartermaster/releases/tag/pi-v1.5.4), and their names end in "for Raspberry Pi". They never have the **Latest** badge. |
+| Package | `quartermaster`, downloaded as `quartermaster.deb` | `quartermaster-pi`, downloaded as `quartermaster-pi_1.5.6_all.deb` |
+| Releases on GitHub | Stable tags start with `v`. The newest stable build has GitHub's **Latest** badge. Previews are marked **Pre-release**. | Their tags start with `pi-v`, such as [pi-v1.5.6](https://github.com/valleytechsolutions/Quartermaster/releases/tag/pi-v1.5.6), and their names end in "for Raspberry Pi". They never have the **Latest** badge. |
 | Cap LoRa-1262 (Meshtastic, MeshCore and LoRaWAN) and a Grove GPS | Yes | No |
 | The **About** screen says | "for the CardputerZero" | "Raspberry Pi DIY" |
 

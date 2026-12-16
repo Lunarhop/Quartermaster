@@ -335,7 +335,7 @@ def test_a_journal_every_30_seconds_lets_a_crash_lose_nothing_and_the_next_start
     assert len(summary) == 5 and ",26.000000,-77.000000," in summary[2]
 
 
-def test_a_journal_whose_file_exists_or_that_is_broken_is_only_removed(tmp_path, noted):
+def test_a_journal_whose_file_exists_or_that_is_broken_is_preserved(tmp_path, noted):
     logs = tmp_path / "logs"
     logs.mkdir()
     done = logs / "quartermaster_20261118-110640.aircraft.json.gz"
@@ -345,7 +345,9 @@ def test_a_journal_whose_file_exists_or_that_is_broken_is_only_removed(tmp_path,
     broken.write_text('{"name": ')
     (logs / ".quartermaster_20261118-130000.aircraft.json.gz.tmp").write_bytes(b"half")
     assert adsb.recover(logs) == []
-    assert sorted(p.name for p in logs.iterdir()) == [done.name] and done.read_bytes() == b"kept"
+    assert sorted(p.name for p in logs.iterdir()) == [".recovery", done.name] and done.read_bytes() == b"kept"
+    kept = list((logs / ".recovery").iterdir())
+    assert len(kept) == 3 and {p.read_bytes() for p in kept}.issuperset({b'half', b'{"name": '})
 
 
 def test_a_journal_save_cut_short_by_a_power_cut_leaves_nothing_once_recovered(tmp_path, monkeypatch):

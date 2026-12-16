@@ -10,6 +10,26 @@ Quartermaster can send your logs to three sites by itself: **WiGLE**, **WDGWars*
 | Aircraft | No | Yes | Yes |
 | Mesh nodes | No | Yes | Yes |
 
+## Find aircraft and mesh uploads
+
+Quartermaster **1.5.6** adds direct links to saved radio logs on CardputerZero and the Waveshare DIY profiles.
+
+1. Record a normal wardrive or a LoRa-only wardrive. Wait for a usable GPS fix and decoded aircraft or mesh nodes, then choose **Stop + save**.
+2. Open **Logs** and press **Tab** to cycle **All**, **Wi-Fi / BT**, **Aircraft** and **Mesh**. On Waveshare DIY, choose **Type** from the K3 actions menu.
+3. From the aircraft list or **Local Captures**, **U** opens the saved **Aircraft logs**. Local Captures holds separate track/frame files; opening uploads does not convert or send those raw captures.
+4. In **Radio > LoRa**, choose **Saved mesh logs**. **U** also opens them from the live nodes, chat or packet screen.
+5. Open a saved log to read its result for each service. **U** requests an upload. Aircraft and mesh require a WDGWars or Wardrift key; a WiGLE key does not enable those destinations.
+
+If the filtered list is empty, viewing aircraft or decoded packets alone is not enough. A wardrive must have recorded data after its first usable GPS fix and finished saving. Check the saved-drive summary and any storage warning. AIR/MESH files can exist without a Wi-Fi CSV, and are retained after uploading.
+
+Mesh uploads contain identified node observations, not chat text or arbitrary raw packets. **WDGWars needs the node's own advertised position**; the receiver's GPS is not substituted. Wardrift can receive valid node identities without an advertised position. LoRaWAN/operator detections are separate alerts, not mesh-node uploads.
+
+An accepted receipt confirms delivery to the service, not points. Wardrift mesh results distinguish confirmed nodes from accepted telemetry reports: discovery-only uploads can correctly show zero reports. Aircraft receipts distinguish accepted records from credited aircraft; a confirmed upload can earn zero new credits. Empty or malformed successful HTTP replies remain unconfirmed and retry; explicit refusals remain visible. Check the site's corresponding records when validating a fresh upload.
+
+When WDGWars queues an import, its job ID stays with the saved log. Quartermaster checks that job on later upload passes, including after reopening the app, instead of resending the file. The log stays pending while processing is unconfirmed. Completed processing and import failures are reported separately; completed processing can still import zero new records. Original files remain on the device.
+
+Aircraft use WDGWars' signed aircraft API and Wardrift's aircraft gzip format. WDGWars receives the aircraft's own position and recorded observation time, never the receiver's location or the time the upload was sent. Aircraft without a usable position/time cannot be submitted to that service. A partial receipt shows how many records remain unconfirmed; it does not mark the whole file as delivered.
+
 ## Getting your keys
 
 Each site gives you a key on its own website. Uploads never need your password. Only [Stats](stats.md) asks for one, once, to sign in to your Wardrift account. The password is never saved.
@@ -106,13 +126,35 @@ Up to 1.4.23, Uploads was a screen of its own, with the tile **Uploads** and the
 | Message | Meaning |
 | --- | --- |
 | No internet connection | The Cardputer is offline. It tries again later. |
-| The clock is not set yet. Will try again | The Cardputer's clock is not set yet. It tries again later. |
+| Check date/time for secure uploads / Certificate date check failed | HTTPS could not verify a certificate's dates. Check the device clock and internet time synchronization. If the clock is correct, the site may need to renew its certificate. Logs stay queued. |
+| The clock is not set yet. Will try again | The certificate date check failed. [Check the system clock and retry](#wigle-clock-error). |
 | WiGLE did not accept the name and token | Check your WiGLE API name and token. |
 | WiGLE already had it / Wardrift already had it | Nothing to do. It counts as sent. |
 | Too large for Wardrift (10 MB limit) | Wardrift does not take files this large. |
 | Nothing to send. No node gave its own position | A mesh file with nothing WDGWars can take. |
-| Wardrift takes mesh nodes only from a node key | Wardrift refused mesh nodes with this kind of key. |
+| Wardrift refused the mesh upload (403) | The service refused this request. Read the reason and check the saved Wardrift API key; mesh uses the same key as other uploads. |
 | Wardrift is busy with another upload. Will try again | It retries by itself. |
+
+## WiGLE clock error
+
+On CardputerZero, open **Settings > System clock** under **Uploads**. You can also press **I** in **Logs**, **Sites** or **Keys**. Both times are shown in UTC so a time zone difference does not trigger a warning. An amber **TIME!** in the status bar means the device clock and a GPS fix no older than five seconds disagree by more than two minutes. Check both against a trusted clock. Quartermaster never sets the device clock from GPS.
+
+If **Network time (NTP)** is **Off**, stop recording and connect to the internet. Press **OK**, select **Enable** and confirm. This asks the OS to keep network time on. The default choice is **Cancel**. Press **R** to check again. Wait for **Synchronized** to say **Yes** and verify the date before retrying. If the OS denies the request, use the launcher or PuTTY steps below. A clock correction does not rewrite saved logs.
+
+If a saved log stays orange (**Waiting**), open **Settings > Keys**, highlight the saved WiGLE key and press **T**. If the test says **“The clock is not set yet. Will try again”**, check the device date before changing the key. HTTPS checks certificate dates against the system clock. A GPS timestamp in a log can be correct while that clock is wrong.
+
+1. Save and stop any recording. Connect the device to the internet.
+2. Compare the device date and time with a trusted clock. On the stock CardputerZero, check **Settings > Date & Time > Network Time** in the launcher. Turn it on if it is off. In PuTTY or another SSH terminal, run `timedatectl status` to check the clock and synchronization.
+3. If network time is inactive, this command enables the installed time service and checks its progress after 15 seconds.
+
+   ```sh
+   sudo timedatectl set-ntp true && sleep 15 && timedatectl status
+   ```
+
+4. Look for the correct date and time, **System clock synchronized: yes** and **NTP service: active**. If it still says **no**, wait a minute and run `timedatectl status` again. If it stays unsynchronized, check the internet connection and the OS time service.
+5. Test the saved WiGLE key again. Open **Logs** (**L**). If the file is still waiting, press **U** once to upload. Press **S** for **Sites** or open the log to confirm WiGLE received it. On a Waveshare Pi, hold **K3** in Logs for **Upload now** or **Sites**.
+
+A certificate-date failure leaves the log queued. If the date is correct and the same error persists, the site's certificate may be out of date. Keep certificate verification on. Report the exact message and app version without sharing keys or logs.
 
 ## On a DIY Raspberry Pi
 

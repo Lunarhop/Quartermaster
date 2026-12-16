@@ -1001,7 +1001,7 @@ def test_the_settings_screen_shows_deep_scan_off_and_says_when_the_helper_is_mis
     press(app, "S")
     app.screen.index = next(i for i, item in enumerate(app.screen.items) if item[0] == "deep_scan")
     text = screen_text(app, drawn)
-    assert "Deep scan\nOff" in text and "DEEP SCAN" in text
+    assert "USB monitor mode\nOff" in text and "DEEP SCAN" in text
     press(app, "RIGHT")
     assert app.cfg["deep_scan"] is True and config.load(tmp_path / "config.json")["deep_scan"] is True
     text = screen_text(app, drawn).replace("\n", " ")
