@@ -418,6 +418,15 @@ class NodeLink:
         except (OSError, ValueError, TypeError):
             if self.transport == "scout-gpio-poll-v2":
                 faults.note("Scout GPIO transport")
+                # The failed exchange contributes no record. Earlier complete,
+                # acknowledged records still belong to their original drive.
+                # Deliver them before closed() removes this link and its plan;
+                # the callback gate and generation check fence a concurrent stop.
+                for source in (self, *self.riders):
+                    try:
+                        source._flush()
+                    except Exception:
+                        faults.note("Scout accepted records")
             self._close(UNPLUGGED)
             return False
         now = self.clock()
@@ -757,6 +766,8 @@ class NodeManager:
                 raise ValueError("Scout experimental transport is not enabled and accepted")
             if self._scout_connecting or any(link.transport == TRANSPORT for link in self.links.values()):
                 raise ValueError("Scout experimental connection is already open")
+            if connector.recovery and self.owner is not None:
+                raise ValueError("Stop and save the current activity before recovering Scout")
             self._scout_generation += 1
             generation = self._scout_generation
             self._scout_connecting = True
@@ -1475,8 +1486,12 @@ class NodeManager:
 
     @staticmethod
     def _last_of(link):
-        return {"hello": link.hello, "status": link.status, "error": link.error, "heard": link.heard,
+        last = {"hello": link.hello, "status": link.status, "error": link.error, "heard": link.heard,
                 "lost": link.lost, "bad": link.bad, "late": link.late, "rssi": getattr(link, "rssi", None)}
+        if link.transport == "scout-gpio-poll-v2":
+            snapshot = getattr(link.port, "status_snapshot", None)
+            last.update(transport=link.transport, transport_status=snapshot() if snapshot is not None else None)
+        return last
 
     def attach(self, owner, wifi_sink, ble_sink=None, ble=True, bands=None):
         """A wardrive or Recon starts: the nodes in use get their plans and start. Bluetooth only with ble, Wi-Fi
@@ -1640,9 +1655,9 @@ class NodeManager:
                 "id": node_id, "name": self._name(node_id), "configured": entry is not None,
                 "connected": connected, "port": link.path if link is not None else "", "state": state,
                 "top_port": link is not None and (link.real == self.top_real or link.transport.startswith("scout-gpio-")),
-                "transport": live.transport if live is not None else "",
+                "transport": live.transport if live is not None else last.get("transport", "") if self.allow_scout else "",
                 "additive": live.additive if live is not None else False,
-                "transport_status": snapshot() if snapshot is not None else None,
+                "transport_status": snapshot() if snapshot is not None else last.get("transport_status") if self.allow_scout else None,
                 "capabilities": list(hello["capabilities"]) if hello else [],
                 "ble": bool(entry and entry["ble"]), "led": entry.get("led", "") if entry else "",
                 "wifi_band": entry.get("wifi_band", "auto") if entry else "auto",

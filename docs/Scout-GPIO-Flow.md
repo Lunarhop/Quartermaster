@@ -156,7 +156,8 @@ These screens are rendered examples with sample identities and counters, not pho
 - **Last verified** on the factory page is a cached identity check, not an active data connection.
 - **Live** on **GPIO link** means a recent status sample from the managed connection is available.
 - **Interrupted / Recovery required** means the connection stopped after an ambiguous transfer. No automatic
-  retry is attempted. Saved settings remain intact; old counters are labeled as the last verified status.
+  retry is attempted. Saved settings remain intact; cached counters and a fixed **Last fault** label describe
+  the previous connection. **Session limit reached** instead identifies a local sequence-space limit.
 - A saved **5 GHz** preference controls a scanner's assignment. It does not mean that the C5 is connected,
   scanning now, or contributing a geotagged record.
 
@@ -205,11 +206,35 @@ Stop and save the active recording before changing connections. Record the appli
 GPS state, last verified link counters and the bounded transport error. Do not post API keys, wireless names,
 device addresses or location-bearing captures when reporting a transport fault.
 
-A partial, corrupt or late transfer closes the host link and blocks reconnection in that application session.
-It sends no blind retry, reset or drain command. The device lease expires after 30 seconds without a valid
-request; expiry alone does not establish that an interrupted application session is safe to reuse. The firmware
-also disables its UART adapter until restart after a local transmit failure. Closing and reopening the app is
-therefore not a guaranteed device recovery procedure.
+A partial, corrupt or late transfer closes the host link and blocks ordinary reconnection in that application
+session. Complete records already accepted before the failure retain their original source and observation
+timing; an incomplete or unacknowledged record is never replayed. Other adapters and GPS can continue recording.
+
+After saving, open **Node > My nodes > Scout Cap > Connection status** and choose **Recover C5**. Recovery waits
+about 32 seconds without sending requests, allowing the reviewed firmware's 30-second lease to expire. It
+requires an empty host transmit queue throughout and discards only a bounded amount of stale input. It then
+uses a fresh session identifier and verifies the firmware and board identity before clearing the interrupted
+state. It does not reset the board, change GPIO routing, alter GPS or send any part of the failed request again.
+The operation is blocked during Wardrive, Recon and flashing and can be cancelled.
+
+**Last fault** distinguishes serial write/reply failures, rejected replies, host checks and the session limit.
+**UART clock check timed out** means a query of the host clock used for UART timing took too long. It is separate
+from the system date and NTP synchronization used by HTTPS uploads. Only this read-only query receives bounded
+retries before a serial request: at most three 0.4-second attempts and two 0.05-second waits. A wrong clock value
+or changed pin configuration is still refused. Write bursts use the remaining original 0.5-second transaction
+budget; a partial or failed write is not retried.
+
+Recovery can fail safely. The firmware disables its UART adapter until restart after a local transmit failure.
+A partially received first OPEN can also leave a parser prefix without an active lease to expire. Neither
+condition is fixed by waiting or by closing and reopening the app. If recovery fails, close Quartermaster,
+switch the CardputerZero fully off and disconnect charging and powered USB accessories before powering it on
+again. Keep the Scout's own USB socket empty while seated. Do not reseat the cap while powered.
+
+The current protocol also has a hard limit of **65,535 native records per session**, including native control
+and status records; this is not a unique-network count. The command sequence has its own 65,535-command limit.
+At either limit, the host stops without wrapping or replaying and reports **Session limit reached**. Save the
+recording and use explicit recovery. Automatic session renewal remains unimplemented, so this limit still
+matters for long or busy drives.
 
 Use the prepared host's recovery/rollback procedure. A full host power-off must use the physical power switch;
 a software shutdown alone is not a cap power-cycle. Keep Scout USB disconnected while seated. Use
