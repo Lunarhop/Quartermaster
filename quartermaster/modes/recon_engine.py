@@ -23,7 +23,7 @@ from quartermaster.logbook import wigle
 from quartermaster.logbook.gnss import gps_epoch
 from quartermaster.logbook.tracker import distance_m
 from quartermaster.logbook.timed_position import TimedPositions, timed
-from quartermaster.modes.engine import BANDS, DEFAULT_ROOT, MIN_FREE_BYTES, _ScoutSession, _stop_source
+from quartermaster.modes.engine import BANDS, DEFAULT_ROOT, MIN_FREE_BYTES, _ScoutSession, _stop_deep, _stop_source
 from quartermaster.radio import deepscan
 from quartermaster.radio.ble import BleScanner, fresh_observation, poll_delay
 from quartermaster.system import radio_choices
@@ -202,7 +202,7 @@ class Recon:
         try:
             deep = self.deep = self.deep_class(self.cfg)
             if not deep.open():
-                return usable
+                return deep.scanners(usable)
             deep.plan_roles(usable, self._node_bands())
             deep.start(self._wifi_sink, self._deep_frame)
             managed = deep.managed(usable)
@@ -210,6 +210,10 @@ class Recon:
             return deep.scanners(managed)
         except Exception:
             faults.note("Starting Deep scan in Recon")
+            if self.deep is not None:
+                if not _stop_deep(self.deep, "Cleaning up a failed Recon Deep scan start"):
+                    raise RuntimeError("Radio helper cleanup failed; Recon was not started")
+                self.deep = None
             return usable
 
     def _node_bands(self):
@@ -266,7 +270,7 @@ class Recon:
         if self.fleet is not None:
             _stop_source("Stopping Recon Wi-Fi scans", self.fleet.stop)
         if self.deep is not None:
-            _stop_source("Stopping Deep scan in Recon", self.deep.stop)
+            _stop_deep(self.deep, "Stopping Deep scan in Recon")
         deadline = time.monotonic() + STOP_TIMEOUT
         for thread in self._threads:
             if thread.ident is not None:

@@ -248,6 +248,20 @@ def _stop_source(where, stop, *args, **kwargs):
         stop(*args, **kwargs)
     except Exception:
         faults.note(where)
+        return False
+    return True
+
+
+def _stop_deep(deep, where):
+    """Close the helper lease even if an earlier worker or monitor cleanup failed."""
+    stopped = _stop_source(where, deep.stop)
+    client = getattr(deep, "client", None)
+    if client is not None:
+        closed = _stop_source("Closing the radio helper", client.close)
+        if closed:
+            deep.client = None
+        return stopped and closed
+    return stopped
 
 
 class Wardrive:
@@ -545,7 +559,7 @@ class Wardrive:
         try:
             deep = self.deep = self.deep_class(self.cfg)
             if not deep.open():
-                return chosen
+                return deep.scanners(chosen)
             deep.plan_roles(chosen, self._node_bands())
             deep.start(self._wifi_sink, self._deep_frames, self._deep_flood, self._deep_clash)
             managed = deep.managed(chosen)
@@ -553,6 +567,10 @@ class Wardrive:
             return deep.scanners(managed)
         except Exception:
             faults.note("Starting Deep scan")
+            if self.deep is not None:
+                if not _stop_deep(self.deep, "Cleaning up a failed Deep scan start"):
+                    raise RuntimeError("Radio helper cleanup failed; scanning was not started")
+                self.deep = None
             return chosen
 
     def _node_bands(self):
@@ -967,7 +985,7 @@ class Wardrive:
         if self.fleet is not None:
             _stop_source("Stopping Wi-Fi scans", self.fleet.stop)
         if self.deep is not None:
-            _stop_source("Stopping Deep scan", self.deep.stop)
+            _stop_deep(self.deep, "Stopping Deep scan")
         for thread in self._threads:
             if thread.ident is not None:
                 _stop_source("Joining a wardrive worker", thread.join, timeout=5)

@@ -13,8 +13,9 @@ from quartermaster.lora import mesh
 from quartermaster.modes import engine
 from quartermaster.modes.engine import Wardrive
 from quartermaster.modes.recon_engine import Recon
+from quartermaster.radio import deepscan
 from quartermaster.radio.wifi import WifiFleet
-from quartermaster.system import ownership
+from quartermaster.system import ownership, radio_choices
 
 
 NOW = 1795000000
@@ -419,3 +420,119 @@ def test_radio_stop_is_safe_when_its_worker_never_started(tmp_path, monkeypatch,
     source.stop()
     source.stop()
     assert source._stop.is_set() and not source._thread.is_alive()
+
+
+@pytest.mark.parametrize("kind", ["drive", "recon"])
+@pytest.mark.parametrize("failed", ["deepscan-feed", "deepscan"])
+def test_partial_monitor_start_restores_the_adapter_before_fallback_scanning(tmp_path, monkeypatch, kind, failed):
+    from tests.test_all_listen import MultiClient
+    adapters = [dict(ADAPTERS[0], driver="mt7921u", monitor=True, freqs=[5180, 5745])]
+    client = MultiClient(adapters)
+    created = []
+
+    def deep_factory(cfg):
+        deep = deepscan.DeepScan(cfg, connect=lambda: (client, "ready", ""))
+        created.append(deep)
+        return deep
+
+    class RestoredFleet(Fleet):
+        def start(self):
+            assert not client.live and client.closed
+            super().start()
+
+    scout = Scout()
+    mode = make(kind, tmp_path, fleet=RestoredFleet, scout=scout)
+    mode.adapters = adapters
+    mode.cfg.update(deep_scan=True, deep_scan_all="usb")
+    mode.deep_class = deep_factory
+    with monkeypatch.context() as patch:
+        refuse_thread(patch, failed)
+        mode.start()
+    try:
+        assert mode.state == "running" and mode.deep is None and len(created) == 1
+        assert created[0].client is None and not created[0]._worker.is_alive()
+        assert all(not thread.is_alive() for thread in created[0]._threads)
+        assert scout.owner is mode and mode.gps.snapshot() == FIX
+        scout.sink([dict(NETWORK, bssid="00:25:DF:11:22:44")], adapters[0])
+    finally:
+        mode.stop()
+    check_released(mode, kind)
+    assert recorded(mode, kind) == [NETWORK["bssid"], "00:25:DF:11:22:44"]
+
+
+@pytest.mark.parametrize("kind", ["drive", "recon"])
+def test_failed_helper_cleanup_aborts_fallback_but_still_closes_the_lease(tmp_path, kind):
+    calls = []
+
+    class Client:
+        def close(self):
+            calls.append("close")
+
+    class BrokenDeep:
+        def __init__(self, cfg):
+            self.client = Client()
+
+        def open(self):
+            return True
+
+        def plan_roles(self, *args):
+            pass
+
+        def start(self, *args):
+            raise RuntimeError("monitor worker did not start")
+
+        def stop(self):
+            calls.append("stop")
+            raise OSError("worker cleanup failed")
+
+    mode = make(kind, tmp_path)
+    mode.cfg["deep_scan"] = True
+    mode.deep_class = BrokenDeep
+    with pytest.raises(RuntimeError, match="Radio helper cleanup failed"):
+        mode.start()
+    check_released(mode, kind)
+    assert "close" in calls and mode.deep.client is None and mode.fleet is None
+
+
+@pytest.mark.parametrize("kind", ["drive", "recon"])
+def test_normal_stop_saves_records_and_closes_helper_after_worker_cleanup_error(tmp_path, kind):
+    calls = []
+
+    class Client:
+        def close(self):
+            calls.append("close")
+
+    class BrokenDeep:
+        client = Client()
+
+        def status(self):
+            return None
+
+        def stop(self):
+            calls.append("stop")
+            raise OSError("worker cleanup failed")
+
+    mode = make(kind, tmp_path)
+    mode.start()
+    mode.deep = BrokenDeep()
+    mode.stop()
+    check_released(mode, kind)
+    assert calls == ["stop", "close"] and mode.deep.client is None
+    assert recorded(mode, kind) == [NETWORK["bssid"]]
+
+
+@pytest.mark.parametrize("kind", ["drive", "recon"])
+def test_missing_helper_reason_survives_mode_start_for_an_explicit_band_assignment(tmp_path, kind):
+    adapter = dict(ADAPTERS[0], bands=["2.4", "5"], freqs=[2412, 5180], radio_id="wifi:" + "1" * 32)
+    mode = make(kind, tmp_path)
+    mode.adapters = [adapter]
+    mode.cfg["radio_assignments"] = radio_choices.changed({}, adapter, "5")
+    mode.deep_class = lambda cfg: deepscan.DeepScan(cfg, connect=lambda: (None, "no_group", ""))
+    mode.start()
+    try:
+        selected = mode.fleet.adapters[0]
+        assert selected["scan_freqs"] == [5180]
+        assert "permission" in selected["scan_helper_error"]
+    finally:
+        mode.stop()
+    check_released(mode, kind)
