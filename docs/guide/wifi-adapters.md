@@ -105,7 +105,9 @@ To scan 6 GHz, look for **6 GHz** in the adapter's supported bands on the Hardwa
 
 In the United States, 6 GHz may only be scanned by listening: the adapter waits to hear each network instead of calling out to it. Linux enforces this rule, and Quartermaster leaves it alone.
 
-[Deep scan](deep-scan.md) never takes the only 6 GHz adapter away from normal scans.
+With **All adapters listen > Auto** or **Off**, [Deep scan](deep-scan.md) retains ordinary coverage when
+there is only one 6 GHz adapter. **All USB** and **Debug all USB** can instead use that eligible,
+disconnected adapter for passive monitoring. These explicit choices still protect internet connections.
 
 ## "Driver CD" adapters
 

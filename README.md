@@ -51,7 +51,7 @@ This release improves queued upload status, startup cleanup, Scout recovery and 
 USB monitor mode stays Off by default, and upgrades preserve saved settings.
 See the [changelog](CHANGELOG.md) for the changes and validation limits.
 
-The screenshots use rendered sample data. Check the [changelog](CHANGELOG.md#157) for the changes
+The screenshots use rendered sample data. Check the [changelog](CHANGELOG.md#158) for the changes
 and the hardware checks that remain open.
 
 Quartermaster runs on the M5Stack CardputerZero and on a Raspberry Pi with a Waveshare LCD HAT, a small screen with a joystick and three buttons. Find your device in the table below, or see the [experimental R36MAX port](#on-an-r36max-with-rocknix) for ROCKNIX.
