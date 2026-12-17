@@ -42,11 +42,24 @@ For image builders keeping a vendor kernel, the community rtw89 backport built a
 saved Wi-Fi and Bluetooth preferences. These optional assignments apply to wardriving and Recon; ESP32 nodes
 keep their separate settings in **My nodes**.
 
+The Wi-Fi picker distinguishes a single band from a combination:
+
+| Choice | Meaning |
+| --- | --- |
+| **Auto (no limit)** | No per-radio band limit. The global band filter and normal monitor policy still apply. |
+| **2.4 GHz only**, **5 GHz only**, **6 GHz only** | Scan the one named band. |
+| **2.4 + 5 GHz**, **2.4 + 6 GHz**, **5 + 6 GHz** | Scan both named bands. The help text says **Scan both bands**. |
+| **Disabled** | Leave this adapter out of scanning; do not disconnect its Wi-Fi connection. |
+
+Only supported choices appear. Saved assignments retain the same meaning; these labels do not change scan
+behavior. **Debug all USB** temporarily tests the full enabled-frequency list on eligible USB monitors without
+changing saved assignments. Returning to On or Off restores those assignments. Monitor Off remains the default.
+
 For a CardputerZero with a tri-band USB adapter:
 
 1. Stop the wardrive or Recon. Leave **Settings > Wi-Fi adapters** on **All** and **Wi-Fi bands kept** on **All**
    if you want to collect all three bands.
-2. Open **Hardware**, highlight the built-in Wi-Fi radio and press **OK**. Choose **2.4 GHz**. You can also open
+2. Open **Hardware**, highlight the built-in Wi-Fi radio and press **OK**. Choose **2.4 GHz only**. You can also open
    **Settings > Scanning > Radio assignments** and select it there.
 3. Select the USB Wi-Fi adapter and choose **5 + 6 GHz**. Only combinations supported by that radio are offered.
 4. Select **Built-in Bluetooth** and choose **Use this radio** to keep host Bluetooth scanning on that controller.
