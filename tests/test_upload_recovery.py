@@ -117,6 +117,28 @@ def test_unsafe_progress_is_held_instead_of_resetting_and_reposting(tmp_path, fi
     assert entry["state"] == uploads.REJECTED and entry["review"] is True
 
 
+@pytest.mark.parametrize("job", [[], "bad", "7", True, 0, -1])
+def test_targeted_retry_clears_an_invalid_job_only_after_review(tmp_path, job):
+    path = tmp_path / "uploads.json"
+    path.write_text(json.dumps({FIRST: {"wdgwars": {"state": uploads.RETRY, "job": job}}}))
+    ledger = uploads.Ledger(path)
+    assert ledger.entry(FIRST, "wdgwars")["review"] is True
+    ledger.reopen()
+    assert ledger.entry(FIRST, "wdgwars")["job"] == job
+    ledger.reopen(FIRST)
+    assert ledger.entry(FIRST, "wdgwars") == {}
+    assert uploads.Ledger(path).entry(FIRST, "wdgwars") == {}
+
+
+def test_targeted_retry_keeps_a_valid_job_when_only_its_state_needed_review(tmp_path):
+    path = tmp_path / "uploads.json"
+    path.write_text(json.dumps({FIRST: {"wdgwars": {"state": [], "job": 7}}}))
+    ledger = uploads.Ledger(path)
+    ledger.reopen(FIRST)
+    assert ledger.entry(FIRST, "wdgwars")["job"] == 7
+    assert ledger.state(FIRST, "wdgwars") == uploads.RETRY
+
+
 @pytest.mark.parametrize("original", [b"[", b"[]", b"null", b'"broken"', b"\xff", b""])
 def test_unreadable_history_holds_existing_files_but_new_files_can_upload(tmp_path, original):
     calls = []

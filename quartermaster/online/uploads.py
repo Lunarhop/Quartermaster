@@ -890,7 +890,8 @@ class Ledger:
                     for service in [s for s, e in services.items() if e.get("state") == REJECTED and
                                     (not e.get("review") or name is not None)]:
                         entry = services[service]
-                        if entry.get("review") and "job" in entry:
+                        job = entry.get("job")
+                        if entry.get("review") and type(job) is int and job > 0:
                             # Even an explicit retry must retain an already accepted server job.
                             entry.update(state=RETRY)
                             entry.pop("review", None)
