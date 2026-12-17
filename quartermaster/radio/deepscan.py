@@ -142,7 +142,8 @@ def keeps_six(adapters, roles):
 
 
 def _can_listen(adapter, state, any_driver=False):
-    return bool(not adapter.get("scan_choice") and adapter.get("external") and adapter.get("monitor") and
+    return bool((not adapter.get("scan_choice") or any_driver) and not adapter.get("scan_error") and
+                adapter.get("external") and adapter.get("monitor") and
                 (any_driver or adapter.get("driver") in DRIVERS) and
                 state.get("monitor") is not False)
 
@@ -178,7 +179,7 @@ def assign_all(adapters, helper=None, cap=LISTEN_CAP, held=(), listening=(), sta
         name, state = a["interface"], live.get(a["interface"], {})
         if not a.get("external"):
             reasons[name] = REASONS["builtin"]
-        elif a.get("scan_choice"):
+        elif a.get("scan_choice") and not usb:
             reasons[name] = "Assigned bands use normal scans"
         elif not _can_listen(a, state, any_driver=usb):
             reasons[name] = REASONS["no_monitor"]
@@ -603,6 +604,12 @@ class DeepScan:
     def _add(self, vif, adapter):
         freqs = next((h.get("freqs") for h in self.helper_adapters
                       if h.get("interface") == adapter["interface"]), None)
+        if adapter.get("scan_choice"):
+            # Explicit assignments never broaden when a helper report is missing or stale.
+            selected = set(adapter.get("scan_bands") or ())
+            requested = adapter.get("scan_freqs")
+            freqs = [f for f in freqs or () if band_channel(f)[0] in selected and
+                     (requested is None or f in requested)]
         self.listeners[vif] = {"adapter": adapter, "original": adapter["interface"], "freqs": freqs}
         self._make_plan()
 
@@ -950,7 +957,8 @@ class DeepScan:
     def scanners(self, adapters):
         """The adapters as the Wi-Fi fleet should get them: with the helper for direct scans when that is on."""
         if self.client is None:
-            return adapters
+            detail = helper_client.words(self.state, self.detail)
+            return [dict(a, scan_helper_error=detail) if a.get("scan_freqs") is not None else a for a in adapters]
         return [dict(a, helper=self.client) if a.get("external") and
                 (self.cfg.get("direct_scan") or a.get("scan_freqs") is not None) else a for a in adapters]
 
@@ -1182,17 +1190,20 @@ class DeepScan:
         self.tuned = []
         # Never send from this thread: both pipes may be full once dispatch stops draining the child's output.
         # The feeder attempts the sentinel; if it cannot, the bounded join still reaches terminate below.
-        if self._worker is not None and hasattr(self._worker, "join"):
+        worker_started = self._worker is not None and getattr(self._worker, "pid", True) is not None and \
+            (not isinstance(self._worker, threading.Thread) or self._worker.ident is not None)
+        if worker_started and hasattr(self._worker, "join"):
             self._worker.join(timeout=3)
             if self._worker.is_alive():
                 self._worker.terminate()
                 self._worker.join(timeout=1)
         for thread in self._threads:
-            if thread is not threading.current_thread():
+            if thread is not threading.current_thread() and thread.ident is not None:
                 thread.join(timeout=3)
         # A feeder that has not returned yet still owns its connection and will close it in its finally block.
         # Only a connection created without a feeder may be closed here.
-        for end in (self._inbox if self._feeder is None else None, self._outbox):
+        feeder_started = self._feeder is not None and self._feeder.ident is not None
+        for end in (self._inbox if not feeder_started else None, self._outbox):
             if end is not None and hasattr(end, "close"):
                 end.close()
         if self.client is not None:

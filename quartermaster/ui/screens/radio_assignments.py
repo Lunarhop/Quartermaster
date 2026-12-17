@@ -76,7 +76,7 @@ class RadioAssignments(Screen, ListMixin):
         if "interface" in radio:
             if not radio.get("external") and len(radio.get("bands", ())) > 1:
                 return "Built-in radio uses all supported bands. Choose a USB radio for narrower bands in wardrive and Recon."
-            return "Wardrive / Recon: Auto keeps current behavior. Band choices use normal scans, even with USB monitor on."
+            return "Auto keeps current behavior. Band choices limit USB monitor and normal scans. Only enabled bands are offered."
         return "Wardrive / Recon: Auto keeps the Bluetooth radio setting. Use this radio selects one controller; nodes stay independent."
 
     def render(self, c, app):

@@ -53,12 +53,26 @@ For a CardputerZero with a tri-band USB adapter:
    Leave the main Bluetooth scan switch on. This does not change Bluetooth settings on external scanner nodes.
 5. Start the next wardrive. To restore the old automatic behavior, set each assignment back to **Auto**.
 
-An explicit Wi-Fi band assignment constrains the channels requested for a normal scan. **Wi-Fi bands kept** is
-still a separate filter on recorded results. Assigned radios use normal scans even when USB monitor mode is on.
-If a restricted scan cannot run through the radio helper or the driver's direct scan interface, the radio reports
-the problem instead of silently scanning all bands. Disabled or unavailable channels remain excluded by the kernel.
+An explicit Wi-Fi band assignment constrains the radio's channels. With **USB monitor mode On** and
+**All adapters listen All USB**, an eligible disconnected USB radio keeps listening passively and hops only
+through its assigned, enabled frequencies. All enabled channels in those bands are covered over successive
+rounds, including non-preferred 6 GHz channels. A connected radio or one carrying the internet connection stays
+in normal scanning mode. The built-in Wi-Fi connection and Scout/GPS settings are unchanged.
+
+When USB monitoring is off, unavailable, or using the older balanced Deep scan policy, assigned radios use
+normal scans restricted to those bands. A busy NetworkManager scan is given a short chance to finish; Quartermaster
+does not disconnect the network or change NetworkManager ownership to enforce the assignment. If the helper or
+driver cannot perform the bounded scan, its reason appears instead of silently scanning all bands.
+**Wi-Fi bands kept** is still a separate filter on recorded results. Disabled or unavailable channels remain
+excluded by the kernel; a product name such as AC1200 does not grant 6 GHz support.
 Partial band limits are offered for USB adapters. Built-in radios offer their full supported band set, Auto and
 Disabled; CardputerZero's built-in set is 2.4 GHz. The helper's USB-only permission boundary is unchanged.
+
+If the status says the **radio helper needs updating**, finish and save the drive, close Quartermaster and any
+other Quartermaster sessions, then install the current package and reopen it. The app and helper must come from
+the same package. If it still reports an old helper, restart the device after saving and closing the apps.
+**Radio busy; retrying the selected bands** means another scan is in flight; it retries without changing the
+assignment. A missing-helper or permission message identifies the install/restart action that is needed.
 
 Assignments follow the radio's permanent address, then its USB serial when available, rather than assuming that
 `wlan0`, `wlan1` or `hci0` always belongs to the same device. Without those identifiers, the preference follows its

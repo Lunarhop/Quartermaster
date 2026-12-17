@@ -48,10 +48,12 @@ def label(mode):
 
 def wifi_options(radio):
     supported = set(radio.get("bands") or ())
+    if "freqs" in radio:
+        supported &= {frequency_band(freq) for freq in radio["freqs"] or ()}
     return [("auto", "Auto", "Keep the existing automatic behavior")] + [
-        (mode, label(mode), "Wardrive / Recon normal scans only") for mode in WIFI_MODES if mode != "off"
+        (mode, label(mode), "Limit this radio's Wardrive / Recon channels") for mode in WIFI_MODES if mode != "off"
         and set(mode.split("+")) <= supported and
-        (radio.get("external") or set(mode.split("+")) == supported)
+        (radio.get("external") or set(mode.split("+")) == set(radio.get("bands") or ()))
     ] + [("off", "Disabled", "Do not use this radio for scanning")]
 
 
@@ -99,11 +101,13 @@ def wifi_adapters(adapters, cfg):
         bands = [band for band in BANDS if band in supported and band in mode.split("+")]
         frequencies = [freq for freq in adapter.get("freqs") or () if frequency_band(freq) in bands]
         restricted = set(bands) != supported or not supported
-        # Explicit assignments stay managed, so an existing monitor setting cannot bypass a chosen band limit.
+        # Both the managed scanner and full-channel USB monitor planner enforce this limit.
         selected = dict(adapter, scan_choice=mode, scan_bands=bands, bands=bands,
                         scan_freqs=frequencies if restricted else None)
-        if not bands or (restricted and not frequencies):
+        if not bands or (not frequencies and (restricted or "freqs" in adapter)):
             selected["scan_error"] = "No enabled channels for the selected bands"
+        elif restricted and not adapter.get("external"):
+            selected["scan_error"] = "Partial band assignments need a USB Wi-Fi adapter"
         out.append(selected)
     return out
 
