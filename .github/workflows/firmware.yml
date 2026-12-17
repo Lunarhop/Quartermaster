@@ -3,9 +3,9 @@ name: Firmware
 on:
   push:
     branches: [main]
-    paths: ['firmware/**', 'quartermaster/assets/node/**', 'tools/check_scout_build.py', 'tools/check_scout_gpio_build.py', '.github/workflows/firmware.yml']
+    paths: ['firmware/**', 'quartermaster/assets/node/**', 'tools/check_scout_build.py', 'tools/check_scout_gpio_build.py', 'tools/check_scout_gpio_equivalence.py', 'tests/test_scout_gpio_equivalence.py', 'tests/test_scout_gpio_build.py', 'tests/test_scout_gpio_recipe.py', '.github/workflows/firmware.yml']
   pull_request:
-    paths: ['firmware/**', 'quartermaster/assets/node/**', 'tools/check_scout_build.py', 'tools/check_scout_gpio_build.py', '.github/workflows/firmware.yml']
+    paths: ['firmware/**', 'quartermaster/assets/node/**', 'tools/check_scout_build.py', 'tools/check_scout_gpio_build.py', 'tools/check_scout_gpio_equivalence.py', 'tests/test_scout_gpio_equivalence.py', 'tests/test_scout_gpio_build.py', 'tests/test_scout_gpio_recipe.py', '.github/workflows/firmware.yml']
   workflow_dispatch:
 
 permissions:
@@ -77,17 +77,12 @@ jobs:
             firmware/quartermaster-node/build-scout-gpio-flow-c5/CMakeCache.txt
             firmware/quartermaster-node/build-scout-gpio-flow-c5/compile_commands.json
           if-no-files-found: error
-      - name: Compare with the bundled experimental GPIO image
+      - name: Verify the bundled GPIO content and diagnostic ELF identity
         run: |
-          different=0
-          for f in build/scout-gpio-node/*.bin build/scout-gpio-node/*.json; do
-            shipped="quartermaster/assets/node/scout/gpio/$(basename "$f")"
-            if ! cmp -s "$f" "$shipped"; then
-              echo "::error::$(basename "$f") differs from $shipped; review the build artifact before a Scout GPIO release"
-              different=1
-            fi
-          done
-          exit "$different"
+          python3 tools/check_scout_gpio_equivalence.py \
+            --candidate-dir build/scout-gpio-node \
+            --candidate-elf firmware/quartermaster-node/build-scout-gpio-flow-c5/quartermaster-node.elf \
+            --candidate-config firmware/quartermaster-node/build-scout-gpio-flow-c5/sdkconfig
 
   scout:
     name: Scout Cap native USB profile (ESP32-C5)

@@ -130,8 +130,15 @@ def test_gpio_ci_builds_and_packages_the_separate_profile_with_pinned_idf():
     assert "cmake==4.0.3" in job
     assert "sh build-scout-gpio-flow.sh" in job
     assert "--scout-gpio-build firmware/quartermaster-node/build-scout-gpio-flow-c5" in job
-    assert 'shipped="quartermaster/assets/node/scout/gpio/$(basename "$f")"' in job
-    assert '::error::' in job and 'exit "$different"' in job
+    assert 'python3 tools/check_scout_gpio_equivalence.py' in job
+    assert '--candidate-dir build/scout-gpio-node' in job
+    assert '--candidate-elf firmware/quartermaster-node/build-scout-gpio-flow-c5/quartermaster-node.elf' in job
+    assert '--candidate-config firmware/quartermaster-node/build-scout-gpio-flow-c5/sdkconfig' in job
+    assert '::warning::' not in job
+    triggers = workflow.split('permissions:', 1)[0]
+    for name in ('tools/check_scout_gpio_equivalence.py', 'tests/test_scout_gpio_equivalence.py',
+                 'tests/test_scout_gpio_build.py', 'tests/test_scout_gpio_recipe.py'):
+        assert triggers.count(name) == 2
     metadata = job.split('name: quartermaster-scout-gpio-build-metadata\n', 1)[1].split('      - name:', 1)[0]
     assert 'retention-days: 3' in metadata and 'if-no-files-found: error' in metadata
     paths = metadata.split('path: |\n', 1)[1].split('          if-no-files-found:', 1)[0].splitlines()
