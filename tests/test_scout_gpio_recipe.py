@@ -82,6 +82,30 @@ def test_gpio_recipe_rejects_another_cmake_before_changing_sdk(tmp_path):
     assert not list(sdk.glob('.quartermaster-scout-version.*'))
 
 
+
+@pytest.mark.parametrize('destination', ['component', 'version'])
+def test_concurrent_directory_creator_is_not_used_as_a_link_container(tmp_path, destination):
+    script, sdk, calls, env = recipe(tmp_path)
+    path = sdk / ('components/__pio_env' if destination == 'component' else 'version.txt')
+    real_ln = shutil.which('ln')
+    fake_ln = tmp_path / 'bin/ln'
+    fake_ln.write_text('#!' + sys.executable + '\n' + """
+import os, pathlib, sys
+target = pathlib.Path(sys.argv[-1])
+if str(target) == os.environ['TEST_RACE_PATH']:
+    target.mkdir()
+    (target/'foreign.txt').write_bytes(b'keep me')
+os.execv(os.environ['TEST_REAL_LN'], [os.environ['TEST_REAL_LN'], *sys.argv[1:]])
+""")
+    fake_ln.chmod(0o755)
+    env.update(TEST_RACE_PATH=str(path), TEST_REAL_LN=real_ln)
+    result = subprocess.run(['sh', str(script)], env=env, capture_output=True, text=True)
+    assert result.returncode and not calls.exists()
+    assert path.is_dir() and not path.is_symlink()
+    assert {p.name: p.read_bytes() for p in path.iterdir()} == {'foreign.txt': b'keep me'}
+    assert not list(sdk.glob('.quartermaster-scout-version.*'))
+
+
 def existing_component(sdk):
     component = sdk / 'components/__pio_env'
     component.mkdir()

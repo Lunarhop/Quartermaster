@@ -92,7 +92,7 @@ if [ -e "$compat_dir" ] || [ -L "$compat_dir" ]; then
     fi
 else
     # Atomic creation refuses an existing entry. Never overwrite an SDK component.
-    ln -s "$state/__pio_env" "$compat_dir"
+    ln -sT "$state/__pio_env" "$compat_dir"
     compat_created=1
 fi
 if [ -e "$version_file" ] || [ -L "$version_file" ]; then
@@ -105,7 +105,7 @@ else
     printf '%s\n' '5.5.5' > "$state/expected"
     cp "$state/expected" "$state/created"
     # A concurrent creator wins: never overwrite a file that appeared after the check.
-    ln "$state/created" "$version_file"
+    ln -T "$state/created" "$version_file"
     created=1
 fi
 dir=build-scout-gpio-flow-c5
