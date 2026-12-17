@@ -217,6 +217,13 @@ uses a fresh session identifier and verifies the firmware and board identity bef
 state. It does not reset the board, change GPIO routing, alter GPS or send any part of the failed request again.
 The operation is blocked during Wardrive, Recon and flashing and can be cancelled.
 
+These rendered examples show the interrupted link and the explicit recovery action:
+
+<p>
+  <img src="screens/scout-interrupted.png" width="320" alt="Scout GPIO link retains its last verified counters and shows a serial write timeout">
+  <img src="screens/scout-recover.png" width="320" alt="Recover C5 is available after saving, with GPS shown independently">
+</p>
+
 **Last fault** distinguishes serial write/reply failures, rejected replies, host checks and the session limit.
 **UART clock check timed out** means a query of the host clock used for UART timing took too long. It is separate
 from the system date and NTP synchronization used by HTTPS uploads. Only this read-only query receives bounded
