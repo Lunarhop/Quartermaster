@@ -3,6 +3,11 @@
 set -eu
 cd "$(dirname "$0")"
 unset IDF_TARGET
+# The reviewed image also depends on CMake's generated archive/link order.
+if [ "$(cmake --version | sed -n '1p')" != 'cmake version 4.0.3' ]; then
+    echo 'Scout GPIO requires the reviewed CMake 4.0.3 build tool.' >&2
+    exit 1
+fi
 # The reviewed image embeds the numeric SDK spelling used by packaged IDF.
 # IDF's supported version.txt input takes precedence over a Git tag's "v" prefix.
 # Keep existing SDK files untouched; an isolated Git checkout needs a temporary override.

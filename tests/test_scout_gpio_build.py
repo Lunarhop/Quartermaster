@@ -127,7 +127,8 @@ def test_gpio_ci_builds_and_packages_the_separate_profile_with_pinned_idf():
     workflow = (root / ".github/workflows/firmware.yml").read_text()
     job = workflow.split("  scout-gpio:\n", 1)[1].split("\n  scout:\n", 1)[0]
     assert "esp_idf_version: v5.5.5" in job
-    assert "command: sh build-scout-gpio-flow.sh" in job
+    assert "cmake==4.0.3" in job
+    assert "sh build-scout-gpio-flow.sh" in job
     assert "--scout-gpio-build firmware/quartermaster-node/build-scout-gpio-flow-c5" in job
     assert 'shipped="quartermaster/assets/node/scout/gpio/$(basename "$f")"' in job
     assert '::error::' in job and 'exit "$different"' in job

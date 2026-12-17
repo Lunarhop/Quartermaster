@@ -53,7 +53,12 @@ jobs:
           esp_idf_version: v5.5.5
           target: esp32c5
           path: firmware/quartermaster-node
-          command: sh build-scout-gpio-flow.sh
+          command: |
+            set -eu
+            python -m pip install --disable-pip-version-check --no-deps --only-binary=:all: cmake==4.0.3
+            export PATH="$(python -c 'import cmake; print(cmake.CMAKE_BIN_DIR)'):$PATH"
+            cmake --version
+            sh build-scout-gpio-flow.sh
       - name: Package the separate GPIO image
         run: python3 firmware/quartermaster-node/package.py --scout-gpio-build firmware/quartermaster-node/build-scout-gpio-flow-c5 --out build/scout-gpio-node
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

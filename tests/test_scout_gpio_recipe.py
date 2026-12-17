@@ -13,7 +13,7 @@ import pytest
 RECIPE = Path(__file__).resolve().parents[1] / 'firmware/quartermaster-node/build-scout-gpio-flow.sh'
 
 
-def recipe(tmp_path, *, version='ESP-IDF v5.5.5', existing=None, mode='ok'):
+def recipe(tmp_path, *, version='ESP-IDF v5.5.5', existing=None, mode='ok', cmake='4.0.3'):
     if os.name != 'posix' or shutil.which('sh') is None:
         pytest.skip('POSIX shell required')
     root, sdk = tmp_path / 'project', tmp_path / 'sdk'
@@ -52,12 +52,23 @@ if sys.argv[-1] == 'build':
         (sdk/'version.txt').symlink_to(sdk/'foreign.txt')
 ''')
     fake.chmod(0o755)
+    fake_cmake = bin_dir / 'cmake'
+    fake_cmake.write_text('#!/bin/sh\nprintf "%s\\n" "cmake version ' + cmake + '"\n')
+    fake_cmake.chmod(0o755)
     (bin_dir / 'python').symlink_to(sys.executable)
     (root / 'tools/check_scout_gpio_build.py').write_text('print("compiled isolation check called")\n')
     calls = tmp_path / 'calls.jsonl'
     env = dict(os.environ, IDF_PATH=str(sdk), TEST_IDF_VERSION=version, TEST_MODE=mode, TEST_CALLS=str(calls),
                PATH=str(bin_dir) + os.pathsep + os.environ['PATH'])
     return script, sdk, calls, env
+
+
+def test_gpio_recipe_rejects_another_cmake_before_changing_sdk(tmp_path):
+    script, sdk, calls, env = recipe(tmp_path, cmake='3.30.2')
+    result = subprocess.run(['sh', str(script)], env=env, capture_output=True, text=True)
+    assert result.returncode and 'CMake 4.0.3' in result.stderr
+    assert not calls.exists() and not (sdk / 'version.txt').exists()
+    assert not list(sdk.glob('.quartermaster-scout-version.*'))
 
 
 @pytest.mark.parametrize('existing', [None, b'5.5.5\n', b'5.5.5\r\n'])
@@ -77,6 +88,52 @@ def test_gpio_recipe_uses_numeric_sdk_metadata_and_cleans_up(tmp_path, existing,
         assert (sdk / 'version.txt').stat().st_ino == before.st_ino
         assert (sdk / 'version.txt').stat().st_mtime_ns == before.st_mtime_ns
     assert not list(sdk.glob('.quartermaster-scout-version.*'))
+
+@pytest.mark.parametrize('install_fails', [False, True])
+def test_gpio_ci_uses_the_reviewed_cmake_before_the_build(tmp_path, install_fails):
+    if os.name != 'posix' or shutil.which('sh') is None:
+        pytest.skip('POSIX shell required')
+    import textwrap
+    workflow = (RECIPE.parents[2] / '.github/workflows/firmware.yml').read_text()
+    job = workflow.split('  scout-gpio:\n', 1)[1].split('\n  scout:\n', 1)[0]
+    command = textwrap.dedent(job.split('          command: |\n', 1)[1].split('\n      - name:', 1)[0])
+    old_bin, reviewed_bin = tmp_path / 'bin', tmp_path / 'reviewed'
+    old_bin.mkdir()
+    reviewed_bin.mkdir()
+    calls, built = tmp_path / 'calls.jsonl', tmp_path / 'built'
+    fake_python = old_bin / 'python'
+    fake_python.write_text('#!' + sys.executable + '\n' + """
+import json, os, pathlib, sys
+with pathlib.Path(os.environ['TEST_CALLS']).open('a') as log:
+    log.write(json.dumps(sys.argv[1:]) + '\\n')
+if sys.argv[1:3] == ['-m', 'pip']:
+    raise SystemExit(int(os.environ['TEST_INSTALL_FAIL']))
+if sys.argv[1:] == ['-c', 'import cmake; print(cmake.CMAKE_BIN_DIR)']:
+    print(os.environ['TEST_CMAKE_BIN'])
+else:
+    raise SystemExit(98)
+""")
+    fake_python.chmod(0o755)
+    for path, version in [(old_bin, '3.30.2'), (reviewed_bin, '4.0.3')]:
+        executable = path / 'cmake'
+        executable.write_text('#!/bin/sh\nprintf "%s\\n" "cmake version ' + version + '"\n')
+        executable.chmod(0o755)
+    (tmp_path / 'build-scout-gpio-flow.sh').write_text(
+        '#!/bin/sh\nset -eu\n[ "$(cmake --version)" = "cmake version 4.0.3" ]\n'
+        'printf "%s\\n" built > "$TEST_BUILT"\n')
+    env = dict(os.environ, PATH=str(old_bin) + os.pathsep + os.environ['PATH'],
+               TEST_CALLS=str(calls), TEST_CMAKE_BIN=str(reviewed_bin), TEST_BUILT=str(built),
+               TEST_INSTALL_FAIL='7' if install_fails else '0')
+    result = subprocess.run(['sh', '-c', command], cwd=tmp_path, env=env, capture_output=True, text=True)
+    assert result.returncode == (7 if install_fails else 0), result.stderr
+    observed = [json.loads(line) for line in calls.read_text().splitlines()]
+    assert observed[0] == ['-m', 'pip', 'install', '--disable-pip-version-check', '--no-deps',
+                           '--only-binary=:all:', 'cmake==4.0.3']
+    assert built.exists() is not install_fails
+    if not install_fails:
+        assert 'cmake version 4.0.3' in result.stdout
+        assert 'cmake version 3.30.2' not in result.stdout
+
 
 
 @pytest.mark.parametrize('version,existing', [('ESP-IDF v5.5.6', None), ('ESP-IDF v5.5.5-dirty', None),

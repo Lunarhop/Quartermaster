@@ -224,7 +224,17 @@ The [GPIO transport reference](Scout-GPIO-Protocol.md) documents frame sizes, se
 native-record timing, source ownership and offline tests for other firmware developers. It is an experimental
 protocol contract, not a promise of compatibility with the factory firmware or another project's ESP-NOW frames.
 
-From an activated **ESP-IDF 5.5.5** environment, build without flashing or changing release assets:
+Use **ESP-IDF 5.5.5** and **CMake 4.0.3**, matching the reviewed GPIO image. The script checks both versions
+before building and does not install tools. If the activated IDF environment provides another CMake version,
+put CMake 4.0.3 in a separate tool environment and select only its binary directory:
+
+```sh
+python -m venv build/scout-cmake
+build/scout-cmake/bin/python -m pip install --no-deps --only-binary=:all: cmake==4.0.3
+export PATH="$(build/scout-cmake/bin/python -c 'import cmake; print(cmake.CMAKE_BIN_DIR)'):$PATH"
+```
+
+From that activated IDF environment, build without flashing or changing release assets:
 
 ```sh
 cd firmware/quartermaster-node
