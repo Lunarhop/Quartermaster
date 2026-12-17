@@ -614,7 +614,15 @@ class WifiFleet:
             return [entry[0] for entry in self.running.values()]
 
     def start(self):
-        self.refresh(self.adapters)
+        try:
+            self.refresh(self.adapters)
+        except BaseException:
+            # Earlier adapters may already be scanning when a later worker cannot start.
+            try:
+                self.stop()
+            except Exception:
+                faults.note("Cleaning up a failed Wi-Fi start")
+            raise
 
     def refresh(self, adapters):
         present = {a["interface"]: a for a in adapters}
@@ -639,9 +647,17 @@ class WifiFleet:
                     scanner.handover = self._handing(scanner, gone)
                 self.running[name] = (scanner, gone, self._delay(adapter))
                 if name not in self._workers:
-                    thread = threading.Thread(target=self._worker, args=(name,), daemon=True, name="wifi-" + name)
-                    self._workers[name] = thread
-                    thread.start()
+                    thread = None
+                    try:
+                        thread = threading.Thread(target=self._worker, args=(name,), daemon=True, name="wifi-" + name)
+                        self._workers[name] = thread
+                        thread.start()
+                    except BaseException:
+                        gone.set()
+                        del self.running[name]
+                        if thread is None or thread.ident is None:
+                            self._workers.pop(name, None)
+                        raise
             self._began = True
 
     def _handing(self, scanner, gone):
@@ -720,7 +736,8 @@ class WifiFleet:
             threads = list(self._workers.values())
         deadline = time.monotonic() + 25
         for thread in threads:
-            thread.join(timeout=max(0.0, deadline - time.monotonic()))
+            if thread.ident is not None:
+                thread.join(timeout=max(0.0, deadline - time.monotonic()))
         self.events.stop()
 
     def status(self):
