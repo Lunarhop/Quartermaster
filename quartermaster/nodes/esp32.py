@@ -415,9 +415,19 @@ class NodeLink:
                 data, metadata = read_record()
             else:
                 data, metadata = self.port.read(max(1, self.port.in_waiting)), None
-        except (OSError, ValueError, TypeError):
+        except (OSError, ValueError, TypeError) as exc:
+            cancelled = False
             if self.transport == "scout-gpio-poll-v2":
-                faults.note("Scout GPIO transport")
+                from quartermaster.nodes.scout_poll import Cancelled
+                client = getattr(self.port, "client", None)
+                cancelled = isinstance(exc.__cause__, Cancelled) and (self._ending is not None or self.closed) and \
+                    getattr(client, "cancelled", False) is True and getattr(client, "active", True) is False and \
+                    getattr(getattr(client, "io", None), "failed", True) is False
+                # A typed boundary cancellation followed by a clean CLOSE is
+                # normal shutdown. An ambiguous reply or failed CLOSE still
+                # reports the transport error and retains its recovery mark.
+                if not cancelled:
+                    faults.note("Scout GPIO transport")
                 # The failed exchange contributes no record. Earlier complete,
                 # acknowledged records still belong to their original drive.
                 # Deliver them before closed() removes this link and its plan;
@@ -427,7 +437,7 @@ class NodeLink:
                         source._flush()
                     except Exception:
                         faults.note("Scout accepted records")
-            self._close(UNPLUGGED)
+            self._close((self._ending or "") if cancelled else UNPLUGGED)
             return False
         now = self.clock()
         if self.closed:
