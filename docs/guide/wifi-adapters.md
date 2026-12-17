@@ -81,6 +81,11 @@ controller that is unplugged does not silently switch to another controller.
 If two physical devices report the same identity, an explicit assignment is refused until they can be distinguished.
 These choices govern Quartermaster's scan requests; other applications and OS background scanning remain separate.
 
+For a hardware coverage test, **USB monitor mode > Debug all USB** temporarily gives each eligible disconnected
+USB monitor a full sweep of its enabled bands. It preserves these saved assignments, Disabled radios and internet
+connections. Return to **On** or **Off** to use the normal preferences. The [debug guide](deep-scan.md#usb-monitor-debug)
+explains the additional load and how to compare planned channels with actual visits in Diagnostics.
+
 ## 6 GHz
 
 To scan 6 GHz, look for **6 GHz** in the adapter's supported bands on the Hardware screen. The **MediaTek MT7921AU** and **MT7925U** are examples. A Wi-Fi 6 or Wi-Fi 7 label alone does not specify the bands enabled for that model and country. The CardputerZero's built-in Wi-Fi covers 2.4 GHz.

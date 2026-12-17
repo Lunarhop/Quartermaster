@@ -980,7 +980,7 @@ Your nodes, flashing a node and the two node modes are not in Settings. They are
 | | LoRa mesh | Auto, On, Off. CardputerZero only | Auto |
 | | Country | 44 countries, or Anywhere else | United States |
 | | USB load warning | 1,000 mA or 1,500 mA for the estimated total. CardputerZero only | 1,000 mA |
-| Deep scan | USB monitor mode | Off, On | Off |
+| Deep scan | USB monitor mode | Off, On, Debug all USB | Off |
 | | Listen pattern | Balanced, Flock first | Balanced |
 | | All adapters listen | Auto, Off, All USB | Auto |
 | | Monitor adapter | Auto, or one USB adapter | Auto |
@@ -1162,6 +1162,10 @@ While you wardrive, Quartermaster can warn you about the devices you pick, from 
 ## Deep scan
 
 Deep scan is off until you turn on **USB monitor mode** in the **Settings > Deep scan** section. Eligible USB Wi-Fi adapters then listen in monitor mode while a wardrive or Recon runs. **All USB** can use one adapter or several; **Auto** and **Off** under All adapters listen keep the spare-adapter rules below. It only listens: it never sends a frame. Deep scan works on both versions, because the Pi package and the ready Pi images have the radio helper too.
+
+**Debug all USB** is an optional diagnostic choice on the same selector. Each eligible USB radio tests all its
+enabled bands independently, while saved assignments and internal Wi-Fi remain protected. It can use more CPU
+and power; see [USB monitor debug](docs/guide/deep-scan.md#usb-monitor-debug) for the controls and measured results.
 
 - **Networks it hears use the same logging rules as ordinary scans.** Beacons and probe responses become WiGLE rows with the same columns, configured filters and GPS requirements. A network also found by a normal scan is still one device. Switching an adapter to listening can change which networks it hears.
 - **Flock cameras from their probes.** Flock cameras send probe requests as they hop between channels, even with no network of their own. Deep scan uses the rules of flock-you: a probe from a Flock address prefix with the Flock fingerprint is medium evidence and alerts. Without the fingerprint it is a weak hint, unless the same sender probes on two channels that are far apart (such as 1 and 6) within 3 seconds, as Flock cameras do when they hop; then it alerts too. Probes heard on neighboring channels do not count, because one radio can be heard a channel or two away. Frames from or to a Flock prefix are weak hints. Espressif prefixes are left out on purpose, as SquachWatch does, because your own nodes and many smart plugs use them.

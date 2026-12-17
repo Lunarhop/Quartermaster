@@ -33,7 +33,7 @@ class HelperError(RuntimeError):
 
 def wanted(cfg):
     from quartermaster.system.radio_choices import needs_helper
-    return any(cfg.get(key) is True for key in SETTINGS) or needs_helper(cfg)
+    return cfg.get("deep_scan") == "debug" or any(cfg.get(key) is True for key in SETTINGS) or needs_helper(cfg)
 
 
 def words(state, detail="", diy=False):

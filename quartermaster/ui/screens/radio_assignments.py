@@ -74,6 +74,8 @@ class RadioAssignments(Screen, ListMixin):
         if radio.get("identity_ambiguous"):
             return "Two physical radios share this identity. Unplug the duplicate before assigning."
         if "interface" in radio:
+            if app.cfg.get("deep_scan") == "debug" and radio.get("external"):
+                return "USB debug pauses saved band limits only while this radio monitors. Disabled and connected radios stay protected."
             if not radio.get("external") and len(radio.get("bands", ())) > 1:
                 return "Built-in radio uses all supported bands. Choose a USB radio for narrower bands in wardrive and Recon."
             return "Auto keeps current behavior. Band choices limit USB monitor and normal scans. Only enabled bands are offered."
