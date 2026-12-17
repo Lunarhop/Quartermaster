@@ -124,7 +124,9 @@ else:
     env = dict(os.environ, PATH=str(old_bin) + os.pathsep + os.environ['PATH'],
                TEST_CALLS=str(calls), TEST_CMAKE_BIN=str(reviewed_bin), TEST_BUILT=str(built),
                TEST_INSTALL_FAIL='7' if install_fails else '0')
-    result = subprocess.run(['sh', '-c', command], cwd=tmp_path, env=env, capture_output=True, text=True)
+    # The pinned Espressif action inserts command inside a single-quoted shell argument.
+    wrapped = "sh -c '" + command + "'"
+    result = subprocess.run(['sh', '-c', wrapped], cwd=tmp_path, env=env, capture_output=True, text=True)
     assert result.returncode == (7 if install_fails else 0), result.stderr
     observed = [json.loads(line) for line in calls.read_text().splitlines()]
     assert observed[0] == ['-m', 'pip', 'install', '--disable-pip-version-check', '--no-deps',

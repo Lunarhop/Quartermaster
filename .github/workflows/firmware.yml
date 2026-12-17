@@ -56,7 +56,7 @@ jobs:
           command: |
             set -eu
             python -m pip install --disable-pip-version-check --no-deps --only-binary=:all: cmake==4.0.3
-            export PATH="$(python -c 'import cmake; print(cmake.CMAKE_BIN_DIR)'):$PATH"
+            export PATH="$(python -c "import cmake; print(cmake.CMAKE_BIN_DIR)"):$PATH"
             cmake --version
             sh build-scout-gpio-flow.sh
       - name: Package the separate GPIO image
