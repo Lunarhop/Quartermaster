@@ -132,6 +132,13 @@ def test_gpio_ci_builds_and_packages_the_separate_profile_with_pinned_idf():
     assert "--scout-gpio-build firmware/quartermaster-node/build-scout-gpio-flow-c5" in job
     assert 'shipped="quartermaster/assets/node/scout/gpio/$(basename "$f")"' in job
     assert '::error::' in job and 'exit "$different"' in job
+    metadata = job.split('name: quartermaster-scout-gpio-build-metadata\n', 1)[1].split('      - name:', 1)[0]
+    assert 'retention-days: 3' in metadata and 'if-no-files-found: error' in metadata
+    paths = metadata.split('path: |\n', 1)[1].split('          if-no-files-found:', 1)[0].splitlines()
+    assert {line.strip() for line in paths} == {
+        'firmware/quartermaster-node/build-scout-gpio-flow-c5/' + name
+        for name in ('quartermaster-node.elf', 'quartermaster-node.map', 'sdkconfig',
+                     'CMakeCache.txt', 'compile_commands.json')}
     recipe = (root / "firmware/quartermaster-node/build-scout-gpio-flow.sh").read_text()
     assert 'check_scout_gpio_build.py --flow "$dir"' in recipe
 

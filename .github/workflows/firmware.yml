@@ -66,6 +66,17 @@ jobs:
           name: quartermaster-scout-gpio-node
           path: build/scout-gpio-node/
           if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: quartermaster-scout-gpio-build-metadata
+          retention-days: 3
+          path: |
+            firmware/quartermaster-node/build-scout-gpio-flow-c5/quartermaster-node.elf
+            firmware/quartermaster-node/build-scout-gpio-flow-c5/quartermaster-node.map
+            firmware/quartermaster-node/build-scout-gpio-flow-c5/sdkconfig
+            firmware/quartermaster-node/build-scout-gpio-flow-c5/CMakeCache.txt
+            firmware/quartermaster-node/build-scout-gpio-flow-c5/compile_commands.json
+          if-no-files-found: error
       - name: Compare with the bundled experimental GPIO image
         run: |
           different=0
