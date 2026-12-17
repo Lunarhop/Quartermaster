@@ -290,6 +290,9 @@ def node_entries(items):
         if isinstance(item.get("led"), str) and _LED.fullmatch(item["led"]):
             entry["led"] = item["led"]
         wireless = item.get("wireless") is True
+        if not wireless and item.get("board") == "scout-c5":
+            # Remember the saved hardware label, never a live connection or capabilities.
+            entry["board"] = "scout-c5"
         if len(nodes) >= MAX_TOTAL or sum(1 for other in nodes if other.get("wireless", False) == wireless) >= \
                 (MAX_WIRELESS if wireless else MAX_NODES):
             continue

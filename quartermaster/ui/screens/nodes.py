@@ -48,11 +48,11 @@ SCOUT_BOOT_HELP = ("Keep Scout off the top connector.", "Unplug USB for 5 s, the
                    "Use the Scout's native USB socket.")
 
 
-@functools.lru_cache(maxsize=2)
+@functools.lru_cache(maxsize=3)
 def bundled_firmware(profile="standard"):
     """The version of the node firmware that came with Quartermaster."""
     try:
-        with open(flasher.SCOUT_MANIFEST if profile == "scout" else flasher.MANIFEST, encoding="utf-8") as f:
+        with open(flasher.manifest_for(profile), encoding="utf-8") as f:
             return str(json.load(f)["version"])
     except (OSError, ValueError, KeyError, TypeError):
         return ""
@@ -119,14 +119,18 @@ def scout_firmware_newer(found, current):
     This is local to the Scout profile; store releases and standard node firmware keep their existing rules.
     Unknown versions cannot establish that an update is newer.
     """
+    # GPIO and USB builds are distinct firmware families, not successive revisions.
+    gpio = any(isinstance(value, str) and "-scout-gpio" in value for value in (found, current))
+
     def key(value):
         if not isinstance(value, str):
             return None
-        preview = re.fullmatch(r"([vV]?\d+\.\d+\.\d+)-scout\.(\d+)", value.strip())
+        suffix = r"-scout-gpio-exp\.(\d+)" if gpio else r"-scout\.(\d+)"
+        preview = re.fullmatch(r"([vV]?\d+\.\d+\.\d+)" + suffix, value.strip())
         if preview:
             epoch, upstream, _ = updates_check.version_key(preview.group(1))
             return epoch, upstream, 0, (int(preview.group(2)),)
-        release = updates_check.version_key(value)
+        release = None if gpio else updates_check.version_key(value)
         if release is not None:
             epoch, upstream, revision = release
             return epoch, upstream, 1, revision
@@ -136,8 +140,17 @@ def scout_firmware_newer(found, current):
     return found_key is not None and current_key is not None and found_key > current_key
 
 
+def node_profile(node):
+    """Use a Scout's existing firmware family for updates, including older GPIO previews."""
+    if node.get("board") != "scout-c5":
+        return "standard"
+    if "-scout-gpio" in (node.get("firmware") or "") or "gpio-flow2" in node.get("capabilities", ()):
+        return "scout-gpio"
+    return "scout"
+
+
 def node_firmware(node):
-    return bundled_firmware("scout" if node.get("board") == "scout-c5" else "standard")
+    return bundled_firmware(node_profile(node))
 
 
 def node_word(node):
@@ -901,7 +914,7 @@ def flash_targets(app):
                         "title": node["name"] if node["configured"] else default_name(node),
                         "detail": "%s to %s" % (node["firmware"], node_firmware(node)) if old_firmware(node)
                         else "Up to date", "mode": "update", "configured": node["configured"],
-                        "profile": "scout" if node.get("board") == "scout-c5" else "standard",
+                        "profile": node_profile(node),
                         "expected_chip": "esp32" + chip_of(node.get("board"))})
     gps = app.cfg.get("gps_source", "auto")
     gps = os.path.realpath(gps) if gps.startswith("/") else None
@@ -1017,7 +1030,9 @@ class Flashing(Screen):
         real = os.path.realpath(job.path) if job.path else ""
 
         def expected_profile(node):
-            return job.target.get("profile") != "scout" or node.get("board") == "scout-c5"
+            profile = job.target.get("profile")
+            return profile not in flasher.SCOUT_PROFILES or node.get("board") == "scout-c5" and \
+                node_profile(node) == profile
 
         def flashed(node):
             return expected_profile(node) and (node["id"] == job.target["node"] or
@@ -1044,10 +1059,10 @@ class Flashing(Screen):
         return ("late" if time.monotonic() - self.done_at > self.COMEBACK else "wait"), None
 
     def boot_steps(self):
-        return SCOUT_BOOT_HELP if self.job.target.get("profile") == "scout" else BOOT_HELP
+        return SCOUT_BOOT_HELP if self.job.target.get("profile") in flasher.SCOUT_PROFILES else BOOT_HELP
 
     def error_text(self):
-        if self.job.target.get("profile") == "scout" and self.job.error == flasher.NO_ANSWER:
+        if self.job.target.get("profile") in flasher.SCOUT_PROFILES and self.job.error == flasher.NO_ANSWER:
             return "Scout did not answer over native USB."
         return self.job.error
 
@@ -1086,7 +1101,7 @@ class Flashing(Screen):
                 return [("Done. It is back as a node: %s." % default_name(node), GREEN),
                         ("Press OK to add it to My nodes.", TEXT)]
             if kind == "late" or (kind == "wait" and job.restart_needed):
-                restart = "Unplug Scout USB for 5 s, then reconnect." if job.target.get("profile") == "scout" else \
+                restart = "Unplug Scout USB for 5 s, then reconnect." if job.target.get("profile") in flasher.SCOUT_PROFILES else \
                     "Press RESET with BOOT released, or reconnect the board."
                 return [("Firmware verified. Node has not started.", AMBER),
                         (restart, MUTED)]

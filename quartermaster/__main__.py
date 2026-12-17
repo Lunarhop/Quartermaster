@@ -32,6 +32,9 @@ def main(argv=None, *, scout_profile=None):
     cardputer = args.display == "cardputer"
     handheld = args.display == "r36max"
     cfg = config.load()
+    if cardputer and scout_profile is None:
+        from quartermaster.nodes.scout_profile import approved
+        scout_profile = approved(cardputer=True)
     board = topboard.TopBoard(cfg.get("top_board", "standard"), module=cfg.get("top_module", "none"), cardputer=cardputer)
     usb_gps_serial = os.environ.get("QUARTERMASTER_USB_GPS_SERIAL", "")
 

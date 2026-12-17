@@ -455,6 +455,50 @@ def scout_status_pages(app, shot):
             app.pop()
 
 
+def scout_managed_pages(app, shot):
+    """Rendered examples of the opt-in GPIO UI; never create a transport or radio worker."""
+    if not app.cardputer:
+        return
+    from quartermaster.nodes.scout_managed import FirmwareProfile
+    from quartermaster.ui.scout_link import ScoutLink, ScoutLinkStatus
+
+    manager, depth = app.nodes, len(app.stack)
+    saved = {name: getattr(manager, name) for name in ("node", "known", "found", "hub")}
+    profile = app._scout_profile
+    presence = getattr(app, "_scout_gpio_presence", None)
+    sample = manager.node("aabbccddeeff")
+    sample.update(name="Scout Cap", board="scout-c5", configured=True, connected=True, ready=True,
+                  firmware="1.3.2-scout-gpio-exp.3", state="run", transport="scout-gpio-poll-v2",
+                  top_port=True, wifi_band="5", ble=False, capabilities=["wifi24", "wifi5", "espnow", "gpio-flow2"],
+                  networks=42, devices=0, sweeps=8, error="", in_use=True,
+                  plan_channels=[36, 40, 44, 48], plan_bands=["5"],
+                  transport_status={"sampled_at": time.monotonic(), "queued": 0, "capacity_refusals": 0,
+                                    "abandoned": 0, "invalid": 0, "unplaced": 0, "rejected": 0, "reset_reason": 1})
+    try:
+        app._scout_profile = FirmwareProfile("1.3.2-scout-gpio-exp.3", accepted=True, baudrate=38400,
+                                            clock_rate_error_ppm=10000, allow_historical_placement=True)
+        app._scout_gpio_presence = (time.monotonic(), True)
+        app.push(ScoutLink())
+        shot("scout-connect")
+        app.pop()
+        manager.node = lambda _: sample
+        manager.known = lambda: [sample]
+        manager.found = lambda: []
+        manager.hub = lambda: None
+        app.push(screens.Nodes())
+        shot("scout-managed-nodes")
+        app.push(screens.NodeDetail(sample["id"]))
+        shot("scout-scanner")
+        app.push(ScoutLinkStatus(sample["id"]))
+        shot("scout-link")
+    finally:
+        while len(app.stack) > depth:
+            app.pop()
+        for name, method in saved.items():
+            setattr(manager, name, method)
+        app._scout_profile, app._scout_gpio_presence = profile, presence
+
+
 def plug_in_nodes(app, root):
     """One node in the settings that scans, and one just plugged in."""
     bus, nodes = app.bus, app.nodes
@@ -1221,6 +1265,7 @@ def tour(app, root, shot):
     app.cfg["top_board"] = previous_choice
     app.cfg["top_module"] = previous_module
     scout_status_pages(app, shot)
+    scout_managed_pages(app, shot)
     press(app, "ENTER")
     shot("picker")
     press(app, "ESC")

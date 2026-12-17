@@ -1,4 +1,4 @@
-"""The experimental profile cannot enable pins or enter release packaging."""
+"""The experimental profile needs its explicit hardware guards and separate packaging route."""
 
 import json
 import os
@@ -120,6 +120,19 @@ def test_release_packager_refuses_experimental_before_creating_output(tmp_path, 
     result = subprocess.run([sys.executable, str(packager), *args, "--out", str(out)], capture_output=True, text=True)
     assert result.returncode and "cannot be packaged" in result.stderr
     assert not out.exists()
+
+
+def test_gpio_ci_builds_and_packages_the_separate_profile_with_pinned_idf():
+    root = Path(__file__).resolve().parents[1]
+    workflow = (root / ".github/workflows/firmware.yml").read_text()
+    job = workflow.split("  scout-gpio:\n", 1)[1].split("\n  scout:\n", 1)[0]
+    assert "esp_idf_version: v5.5.5" in job
+    assert "command: sh build-scout-gpio-flow.sh" in job
+    assert "--scout-gpio-build firmware/quartermaster-node/build-scout-gpio-flow-c5" in job
+    assert 'shipped="quartermaster/assets/node/scout/gpio/$(basename "$f")"' in job
+    assert '::error::' in job and 'exit "$different"' in job
+    recipe = (root / "firmware/quartermaster-node/build-scout-gpio-flow.sh").read_text()
+    assert 'check_scout_gpio_build.py --flow "$dir"' in recipe
 
 
 @pytest.mark.parametrize("defines,expected,success", [

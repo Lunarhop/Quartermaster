@@ -4,6 +4,14 @@ This optional developer procedure enables a **single-boot factory identification
 on the tested CardputerZero profile. It does not enable GPIO scanning, ESP-NOW hub traffic or GPIO flashing.
 Start with the [Scout Cap guide](Scout-Cap.md) for the available connections, firmware choices and vendor links.
 
+This page preserves the reproducible factory-firmware trial introduced with Quartermaster 1.5.6. It is not
+the setup procedure for the separate [GPIO FLOW node image](Scout-GPIO-Flow.md). Factory identification uses
+115200 baud; the tested FLOW exp.3 C5 link uses 38400 baud. The GPS connection is independent of both.
+Do not use this trial to infer that a node-data profile or persistent normal-boot setup has been enabled.
+For the opt-in setup included with Quartermaster 1.5.7, use the
+[FLOW installation and rollback guide](Scout-GPIO-Flow.md#first-installation-on-cardputerzero) instead.
+Remove a staged trial through its owning helper and boot normally before enabling persistent setup.
+
 ## Supported trial profile
 
 The tested combination is CardputerZero with Raspberry Pi Compute Module 0 Rev 1.0, kernel
@@ -68,6 +76,11 @@ reserves the unused CS1 connection for the Scout UART and disables the CS forwar
 The trial configuration then loads the operating system's existing `rpi-fw-uart` overlay with host TX on BCM7
 and RX on BCM22. GPS remains on its separate BCM14/15 UART. The trial also assigns the ISP to VPU0 for the
 firmware UART arrangement. Camera use and sustained radio-data traffic have not been accepted with this profile.
+
+The reservation gives BCM7 and BCM22 to Scout for that boot. Do not stack a GPIO accessory, load another
+overlay or enable SPI CE1 equipment that claims those pins. It does not reserve or reconfigure the GPS's
+BCM14/15 connection, and it does not change external USB adapters. The application rejects a changed
+display/pin mapping rather than attempting to repair it live.
 
 The short identity reply fits the stock driver's receive buffer. Full factory replies and streaming records
 need further transport work. The app check verifies identity and returns the cap's UART transmitter to idle.

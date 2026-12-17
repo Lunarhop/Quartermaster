@@ -781,8 +781,15 @@ class NodeManager:
                 self.given.pop(link.node_id, None)
                 self.started.discard(link.node_id)
                 request = self._identity_request(link)
+                entry = self._entry(link.node_id)
+                saved = None
+                if request is None and entry is not None and not entry.get("wireless") and \
+                        entry.get("board") != "scout-c5":
+                    entry["board"] = "scout-c5"
+                    saved = [dict(item) for item in self.configured]
                 self._key = None
                 self._replan()
+            self._save(saved)
             if request is not None and self.on_identity is not None:
                 self.on_identity(request)
             if self.threads:
@@ -1623,6 +1630,8 @@ class NodeManager:
             share = planner.share_of(plan) if plan else []
             state = (status or hello)["state"] if connected and (status or hello) else ""
             info = dict.fromkeys(("board", "firmware", "chip", "flash_mb", "psram_mb"))
+            if self.allow_scout and not hello and entry and entry.get("board") == "scout-c5":
+                info["board"] = "scout-c5"
             info.update((key, hello[key]) for key in info if hello)
             hub = bool(entry and entry.get("hub"))
             transport_port = (air.hub.port if air is not None else link.port if link is not None else None)
@@ -1734,6 +1743,8 @@ class NodeManager:
             if sum(1 for other in self.configured if not other.get("wireless")) >= MAX_NODES:
                 raise ValueError(FULL_USB)
             link = self.links.get(node_id)
+            if self.allow_scout and link is not None and link.hello and link.hello.get("board") == "scout-c5":
+                entry[0]["board"] = "scout-c5"
             if link is not None and link.transport == "scout-gpio-poll-v2":
                 entry[0]["wifi_band"] = link.scout_scan_band
             self.configured.append(entry[0])
@@ -2051,6 +2062,10 @@ class NodeManager:
                 return False
             entries = [dict(entry, id=node_id) if entry["id"] == ticket["old"] else dict(entry)
                        for entry in self.configured]
+            if self.allow_scout and link.hello and link.hello.get("board") == "scout-c5":
+                for item in entries:
+                    if item["id"] == node_id and not item.get("wireless"):
+                        item["board"] = "scout-c5"
             if save(entries) is not True:
                 self.identity_errors[ticket["old"]] = self.identity_errors[link.node_id] = IDENTITY_SAVE_FAILED
                 return False

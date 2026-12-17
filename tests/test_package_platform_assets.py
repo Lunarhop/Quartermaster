@@ -16,7 +16,7 @@ from tools import build_deb, build_r36max
 ROOT = Path(__file__).resolve().parents[1]
 NODE_ASSETS = ROOT / "quartermaster/assets/node"
 SCOUT_MODULES = ("nodes/scout_status.py", "nodes/scout_usb.py", "nodes/scout_gpio.py",
-                 "nodes/scout_poll.py", "nodes/scout_port.py", "nodes/scout_managed.py",
+                 "nodes/scout_poll.py", "nodes/scout_port.py", "nodes/scout_managed.py", "nodes/scout_profile.py",
                  "ui/scout_usb.py", "ui/scout_gpio.py", "ui/scout_link.py")
 
 
@@ -74,8 +74,14 @@ def test_debian_package_keeps_standard_node_images_and_limits_scout_to_cardputer
     app = "usr/share/APPLaunch/apps/quartermaster" if target == "cardputer" else "usr/lib/quartermaster/app"
     prefix = app + "/quartermaster/"
     with tarfile.open(fileobj=io.BytesIO(archive)) as contents:
-        files = {member.name.lstrip("./")[len(prefix):]: contents.extractfile(member).read()
-                 for member in contents if member.isfile() and member.name.lstrip("./").startswith(prefix)}
+        shipped = {member.name.lstrip("./"): contents.extractfile(member).read()
+                   for member in contents if member.isfile()}
+        files = {name[len(prefix):]: data for name, data in shipped.items() if name.startswith(prefix)}
+    setup = app + "/tools/"
+    for name in ("scout_gpio_setup.py", "scout_gpio_trial.py", "scout_gpio_trial/manifest.json",
+                 "scout_gpio_trial/scout-header-reserve.dtbo"):
+        assert (setup + name in shipped) is (target == "cardputer")
+    assert not any(name.startswith("boot/") or name == "etc/quartermaster/scout-gpio.json" for name in shipped)
     assert_node_assets({name[len("assets/node/"):]: data for name, data in files.items()
                         if name.startswith("assets/node/")}, cardputer=target == "cardputer")
     assert_scout_modules(files, cardputer=target == "cardputer")

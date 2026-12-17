@@ -122,9 +122,8 @@ If gpsd is installed, plug a node in by its own USB port, not a serial (UART) po
 
 Press **OK** on a node in **Node > My nodes**:
 
-The development build uses **Role > Scanner / Hub** and adds **Add a wireless node** to a ready hub's detail
-screen. Stable Quartermaster 1.5.6 uses the earlier **Hub for wireless nodes** switch. The previews below show
-the development build with sample nodes.
+Choose **Role > Scanner / Hub**. A ready hub's detail screen also offers **Add a wireless node**.
+The rendered previews below use sample nodes.
 
 <p align="center">
   <img src="../screens/node-role.png" width="320" alt="Choose Scanner or Hub as the node's role">
@@ -150,7 +149,7 @@ starts. Quartermaster asks for confirmation when changing roles would leave wire
 require them to be added again.
 
 The Hardware screen shows each node's current state and, for scanners, its assigned channels.
-In the development build, **Nodes** at the right of the wardrive's band counters counts confirmed active scanners
+**Nodes** at the right of the wardrive's band counters counts confirmed active scanners
 for that drive, including wireless scanners. Saved or disconnected nodes and the relay-only hub do not increase
 this count. The hub's own detail screen shows how many wireless nodes are connected through it.
 
@@ -159,18 +158,34 @@ this count. The hub's own detail screen shows how many wireless nodes are connec
 Scout support is exclusive to the **CardputerZero image**. Waveshare DIY, R36Max and other hosts keep the standard
 ESP32 node options and do not offer the Scout profile. A known Scout cannot fall back to a standard image there.
 
-In the development build, **Node > My nodes > Scout Cap** opens the **Top connector** entry
-when the CardputerZero's separate GPIO UART is prepared. **Settings > Scout Cap status** and the Node menu's
-Scout shortcut lead to the same entry when it is available. Opening it does not probe the board.
-Stable Quartermaster 1.5.6 labels this entry **Factory GPIO**.
-The top-connector check requires original Pingequa `1.1.0` firmware. Choose **Check** to verify the C5
-connection while viewing Quartermaster's existing GPS status. It does not configure the host, power the cap,
-create a scanning node, or pair a hub. A physical identification trial retained GPS lock and normal controls.
-**Last verified** refers to an explicit check during this app session, not continuous node traffic.
-This entry is listed separately from saved scanner nodes and never changes their settings or channel counts.
-A **5 GHz** or other band selection is only a saved preference; it does not show that the C5 is listening.
-Factory GPIO identification does not provide the managed-node **Role** picker or wireless pairing. The GPS lock
-is the separate GPS receiver's status and is not evidence of a C5 scan or hub connection.
+Quartermaster 1.5.7 offers two separate Scout firmware choices in **Node > Flash a node**:
+**Scout Cap USB** for detached USB node operation, and **Scout Cap GPIO (experimental)** for seated C5 data
+through the top connector. Both images are flashed through the Scout's own USB socket while detached from
+the powered-off host. The CardputerZero can perform that USB flash itself; a PC is not required.
+GPIO-only flashing is not supported.
+
+For seated operation, follow the [first-installation guide](../Scout-GPIO-Flow.md#first-installation-on-cardputerzero).
+It covers the explicit read-only setup check, enabling the reviewed host configuration, USB flashing and
+manual normal boot. Package installation does not enable the boot changes automatically. Setup is limited
+to the reviewed kernel/overlay configuration and reserves BCM7/22; it has an exact-owned rollback.
+
+After setup, **Node > My nodes > Scout Cap > Connect C5** connects the installed GPIO image explicitly.
+Leave Scout USB unplugged while seated, and retain the working GPS source/baud rate. The saved Scout entry
+keeps its settings when disconnected; it does not create an extra entry for the same known board. Distinct
+Scout identities and generic C5 nodes remain separate. **Settings > Scout Cap status** and the Scout shortcut
+lead to the same entry. Merely opening a page does not probe, flash or start the board.
+
+Use **Role > Scanner** for local observations or **Role > Hub** for a dedicated relay. A hub does not scan
+locally; its detail page offers **Add a wireless node**. A chosen role or saved band preference is separate
+from live readiness. **GPIO link** shows cached counters and whether the latest status is live.
+**Interrupted / Recovery required** means the link stopped after an ambiguous transfer; it does not mean
+the cap was physically unplugged. There is no automatic retry and saved node settings remain intact.
+
+The original Pingequa `1.1.0` firmware has a separate **Check** operation on a prepared host. It verifies C5
+identity while reading the existing GPS status; it does not create a scanning node or pair a hub.
+**Last verified** is a cached explicit identity check, not continuous node traffic. A GPS fix belongs to the
+separate GPS receiver and does not establish a C5 scan. The historical one-boot check is documented in the
+[factory trial guide](../Scout-GPIO-Trial.md).
 
 Press **U** for **Scout USB** in **My nodes** to check a detached Scout without reflashing it. Stop scanning,
 power off the CardputerZero and detach the Scout, then connect the Scout's USB socket to a CardputerZero USB host
@@ -182,24 +197,24 @@ See the [connection check steps](../Scout-Cap.md#check-the-scout-without-reflash
 [firmware repository](https://github.com/pingequalab/scout-cap-firmware) and
 [official Scout flasher](https://flash.pingequa.com/devices/scout-cap). No reflash is needed for this check.
 
-The experimental [Scout guide](../Scout-Cap.md) covers its separate native-USB firmware and the physical checks
-still needed for concurrent node/GPS operation and wireless peers. Earlier USB flashing and baseline seated GPS
-detection have been checked. The current Scout node image still needs physical acceptance. Select
-**Scout Cap / Pro C5** for a blank Scout; its chip
-identity alone cannot distinguish it from other C5 boards. Known Scouts keep the Scout image for updates.
-Use this profile through Quartermaster's app flasher; the generic browser flasher supplies standard boards only.
+Choose the Scout image explicitly on first installation: ROM chip identity cannot distinguish a blank Scout
+from a generic C5. **Update** preserves the identified USB/GPIO firmware family and its settings. Switching
+families uses **First install** and erases the board/settings. Every Scout write asks for detached-USB
+confirmation. The generic browser flasher continues to supply standard boards only.
 
-Quartermaster's separate Scout node firmware provides experimental USB scanner and hub software paths. A
-physical cluster with remote nodes still needs testing. A hub relays remote scans and does not scan
-itself. Its GPIO light and Identify controls are hidden. Leave the working GPS configuration unchanged; do not
-select **Stamp C5 node** for the Scout's top connector. The implemented C5 data and flashing path uses its USB socket.
+The GPIO exp.3 profile at 38400 baud passed a five-minute idle check and a short wardrive with one USB adapter
+removal/reinsertion, with GPS retained. The combined saved rows do not prove how many were supplied by Scout.
+Persistent setup after a normal cold boot, wireless hub traffic, Recon and broader loads still need physical
+acceptance. Only observations with a bounded time and covering GPS history can become geotagged GPIO rows;
+BLE and legacy relay timing remains unknown on that route. Counts may therefore include unplaced observations.
+See [FLOW behavior and limits](../Scout-GPIO-Flow.md) before relying on a new configuration.
 
-For any USB flashing or USB node operation, detach the Scout from a powered-off CardputerZero and use USB only.
-The manufacturer prohibits simultaneous USB and top-connector power. If writing verifies but the Scout does not
-return, unplug its USB for five seconds and reconnect while still detached. Factory GPIO identification is
-separate from node data and updates: those still use the detached USB path. The
-[Scout guide](../Scout-Cap.md#top-connector-transport-status) explains the separate C5/GPS contacts and the
-current UART receive-buffer limit. Do not select the Stamp-C5 UART setting or short another board's boot pins.
+The [Scout guide](../Scout-Cap.md) includes PINGEQUA credit, separate C5/GPS contacts, USB recovery and firmware
+choices. GPIO light and Identify controls are hidden for Scout. Do not select **Stamp C5 node** or change the
+working GPS baud to match the C5. If a verified flash does not restart the detached cap, unplug USB for five
+seconds and reconnect. Keep it detached for USB use; power the host fully off and unplug Scout USB before
+reseating. [Disable the host setup](../Scout-GPIO-Flow.md#updates-and-disabling-the-host-setup) to restore its
+saved boot configuration; this does not restore a different firmware image on the cap.
 
 ## A Stamp-C5 on the top port
 
@@ -209,7 +224,7 @@ A Stamp-C5 can also be wired to the top port of the CardputerZero instead of USB
 
 1. Set **Settings > Top port TX/RX** to **Stamp C5 node**. Quartermaster switches on the 5 V of the top port and talks to the Stamp-C5 at 115200 baud.
 2. It shows up as **New node found**, like a node on USB. Press **OK** to add it. Its screen says **on the top port**.
-3. To use it as the bridge to a cluster of wireless ESP32 nodes over ESP-NOW, open it in **Node > My nodes** and choose **Role > Hub** in the development build (**Hub for wireless nodes** in stable 1.5.6), then add the wireless nodes as in [Wireless nodes](#wireless-nodes).
+3. To use it as the bridge to a cluster of wireless ESP32 nodes over ESP-NOW, open it in **Node > My nodes** and choose **Role > Hub**, then add the wireless nodes as in [Wireless nodes](#wireless-nodes).
 
 The top port shares its UART with the Cap and the Grove port, so while it is set to **Stamp C5 node** a GPS on the cap or the Grove port is not used. A USB GPS works as before. Its firmware is updated over its USB-C port, not over the top port. The top port is slower than USB, so a busy cluster can report sightings later. Buffers are finite: sustained traffic can drop observations, which the node counts in its status reports.
 
@@ -217,8 +232,8 @@ The top port shares its UART with the Cap and the Grove port, so while it is set
 
 Nodes do not have to be plugged in. One node stays on the Cardputer as the **hub**. Up to 17 more run on a battery or a USB charger and send what they hear to the hub by radio.
 
-1. Open the node that stays plugged in and choose **Role > Hub** in the development build (**Hub for wireless nodes** in stable 1.5.6). The hub does not scan itself. There is one hub: selecting another node moves that role. It needs node firmware 1.1.0 or later. Wait for a live, ready hub; the saved role alone does not establish a connection.
-2. In the development build, open that ready hub's detail screen and choose **Add a wireless node**. The same action remains available in **Node > My nodes**, including stable 1.5.6. Pairing stays open for 60 seconds. Press **OK** to open it again.
+1. Open the node that stays plugged in and choose **Role > Hub**. The hub does not scan itself. There is one hub: selecting another node moves that role. It needs node firmware 1.1.0 or later. Wait for a live, ready hub; the saved role alone does not establish a connection.
+2. Open that ready hub's detail screen and choose **Add a wireless node**. The same action remains available in **Node > My nodes**. Pairing stays open for 60 seconds. Press **OK** to open it again.
 3. Power the new node from a battery or a USB charger, **not from the Cardputer**, and hold its **BOOT** button for 2 seconds (on a Stamp-C5, hold G28 to GND). It shows up as **New wireless node**. Press **OK** to add it.
 
    On a Stamp-C5 whose **Light** is set to G28, this button no longer works, so holding it cannot add the node. Quartermaster warns you before you pick G28. To add such a node, plug it in and set its **Light** to something other than G28 first. (People with a serial terminal can instead send it `#UNPAIR` while it is plugged in. See the [node firmware notes](../../firmware/README.md).)
@@ -250,7 +265,7 @@ The hub also takes nodes of JustCallMeKoko's [ESP32 Dual Band Wardriver](https:/
 | Did not take its channels | Replug it. If it stays, flash it again. |
 | No Bluetooth: the node is short of memory | Boards without extra memory (PSRAM), such as the Stamp-C5, may scan Wi-Fi only. |
 | Quartermaster takes up to 20 nodes / Quartermaster takes up to 8 plugged-in nodes / The hub takes up to 17 wireless nodes | Remove one first. A hub with node firmware 1.1.x takes only 8 wireless nodes: update it. |
-| No hub. Make a plugged-in node the hub. | Choose Role > Hub on a managed USB node in the development build, or turn on Hub for wireless nodes in stable 1.5.6. Wait for it to become ready. |
+| No hub. Make a plugged-in node the hub. | Choose Role > Hub on a managed wired node. Wait for it to become ready. |
 | Not on this hub. Add it again. | Hold BOOT for 2 seconds and add it again. |
 | Needs a firmware update to be a hub | Update the node's firmware. |
 | Could not start as a hub. Plug it in again. | Replug it. |

@@ -502,3 +502,38 @@ def test_matching_backed_up_identity_can_join_managed_nodes(shared):
     assert manager.connect_scout(connector) == TWO
     assert connector.profile.matches(manager.links[TWO].hello)
     manager.disconnect_scout()
+
+
+def test_saved_scout_survives_app_restart_without_claiming_a_live_link(shared):
+    device, env, leases, connector = connection(shared)
+    manager = esp32.NodeManager(node_cfg(TWO), allow_scout=True, threads=False, clock=device.clock)
+    saved = []
+    manager.on_change = lambda entries: saved.append(entries)
+    manager.connect_scout(connector)
+    assert saved and saved[-1][0]["board"] == "scout-c5"
+    manager.disconnect_scout()
+    restarted = esp32.NodeManager({"nodes": saved[-1]}, allow_scout=True, threads=False)
+    node = restarted.node(TWO)
+    assert node["board"] == "scout-c5" and node["configured"]
+    assert not node["connected"] and not node["capabilities"] and node["firmware"] is None
+    assert len(restarted.known()) == 1 and not restarted.links
+
+
+def test_new_scout_records_board_only_after_verified_connection(shared):
+    device, env, leases, connector = connection(shared)
+    manager = esp32.NodeManager(allow_scout=True, threads=False, clock=device.clock)
+    manager.connect_scout(connector)
+    manager.add(TWO, "Scout Cap")
+    assert manager.entries()[0]["board"] == "scout-c5"
+    manager.disconnect_scout()
+
+
+def test_scout_name_alone_never_identifies_hardware():
+    manager = esp32.NodeManager({"nodes": [{"id": TWO, "name": "Scout Cap"}]}, allow_scout=True, threads=False)
+    assert manager.node(TWO)["board"] is None
+
+
+def test_scout_saved_label_does_not_enable_non_cardputer_support():
+    manager = esp32.NodeManager({"nodes": [{"id": TWO, "name": "Saved node", "board": "scout-c5"}]},
+                               allow_scout=False, threads=False)
+    assert manager.node(TWO)["board"] is None and not manager.allow_scout

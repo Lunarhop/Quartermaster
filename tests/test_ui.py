@@ -1384,9 +1384,11 @@ def test_first_install_offers_chip_selection_and_scout_checks_before_writing(tmp
     app.flasher_class.chip = flasher.chip_named("esp32c3")
     open_entry(app, "flash")
     press(app, "ENTER")
-    assert [row[0] for row in app.screen.options] == ["auto", "esp32c5", "esp32c3", "esp32c6", "esp32s3", "scout"]
+    assert [row[0] for row in app.screen.options] == ["auto", "esp32c5", "esp32c3", "esp32c6", "esp32s3", "scout", "scout-gpio"]
     app.screen.index = 5
     press(app, "ENTER", "ENTER")
+    assert app.screen.title == "Scout detached?" and not log
+    press(app, "Y")
     finish(app)
     assert app.flash_job.state == "failed" and app.flash_job.manifest == flasher.SCOUT_MANIFEST
     assert not any(row[0] == "install" for row in log)

@@ -45,16 +45,14 @@ Plug in your radios and a GPS, press one key, and drive. Quartermaster finds you
 
 ## Which Quartermaster do I need?
 
-This page is for Quartermaster 1.5.7~rc1.
+This page is for Quartermaster 1.5.7.
 
-This source checkout is a **local test preview**, not a store update. The screenshots use sample data
-from the preview. The install links below still point to the published **1.5.6** packages and images;
-they do not install this candidate. Check the [preview changelog](CHANGELOG.md#157rc1) for the changes
+The screenshots use rendered sample data. Check the [changelog](CHANGELOG.md#157) for the changes
 and the hardware checks that remain open.
 
 Quartermaster runs on the M5Stack CardputerZero and on a Raspberry Pi with a Waveshare LCD HAT, a small screen with a joystick and three buttons. Find your device in the table below, or see the [experimental R36MAX port](#on-an-r36max-with-rocknix) for ROCKNIX.
 
-Each platform has its own package and release, so their version numbers can differ. [Quartermaster 1.5.6 for CardputerZero](https://github.com/valleytechsolutions/Quartermaster/releases/tag/v1.5.6) is the stable application release and keeps the **Latest** badge. The [1.5.6 Waveshare DIY release](https://github.com/valleytechsolutions/Quartermaster/releases/tag/pi-v1.5.6) is marked **Pre-release** while physical image acceptance continues. Scout Cap support is experimental and limited to CardputerZero. Its [hardware guide](docs/Scout-Cap.md) explains the available connection checks, USB node profile and GPIO setup limits.
+Each platform has its own package and release, so their version numbers can differ. [Quartermaster 1.5.7 for CardputerZero](https://github.com/valleytechsolutions/Quartermaster/releases/tag/v1.5.7) is the stable application release and keeps the **Latest** badge. The [1.5.7 Waveshare DIY release](https://github.com/valleytechsolutions/Quartermaster/releases/tag/pi-v1.5.7) is marked **Pre-release** while physical image acceptance continues. Scout Cap support is experimental and limited to CardputerZero. Its [hardware guide](docs/Scout-Cap.md) explains the available connection checks, USB node profile and GPIO setup limits.
 
 The **About** screen shows which version you have, and the [changelog](CHANGELOG.md) says what each version brought. About is the last line of **Settings**. In versions before 1.4.0 it is a tile on the menu.
 
@@ -93,13 +91,13 @@ The **About** screen shows which version you have, and the [changelog](CHANGELOG
   <tr><th colspan="3">What to download</th></tr>
   <tr>
     <td>Nothing with the AppStore. The one command fetches <code>quartermaster.deb</code> by itself.</td>
-    <td><code>quartermaster.rpi-imager-manifest</code>. Imager then downloads the image for this HAT, <code>quartermaster-pi-1.5.6-waveshare-1.44inch-lcd-hat.img.xz</code>.</td>
-    <td><code>quartermaster.rpi-imager-manifest</code>. Imager then downloads the image for this HAT, <code>quartermaster-pi-1.5.6-waveshare-1.3inch-lcd-hat.img.xz</code>.</td>
+    <td><code>quartermaster.rpi-imager-manifest</code>. Imager then downloads the image for this HAT, <code>quartermaster-pi-1.5.7-waveshare-1.44inch-lcd-hat.img.xz</code>.</td>
+    <td><code>quartermaster.rpi-imager-manifest</code>. Imager then downloads the image for this HAT, <code>quartermaster-pi-1.5.7-waveshare-1.3inch-lcd-hat.img.xz</code>.</td>
   </tr>
   <tr><th colspan="3">Where it comes from</th></tr>
   <tr>
     <td>The AppStore, or <a href="https://github.com/valleytechsolutions/Quartermaster/releases/latest">the GitHub release with the <b>Latest</b> badge</a>. Its tag starts with <code>v</code>. The package is <code>quartermaster</code>.</td>
-    <td colspan="2">The <a href="https://github.com/valleytechsolutions/Quartermaster/releases/tag/pi-v1.5.6">Raspberry Pi release pi-v1.5.6</a>. The names of Pi releases end in "for Raspberry Pi", and they never have the <b>Latest</b> badge. The package is <code>quartermaster-pi</code>.</td>
+    <td colspan="2">The <a href="https://github.com/valleytechsolutions/Quartermaster/releases/tag/pi-v1.5.7">Raspberry Pi release pi-v1.5.7</a>. The names of Pi releases end in "for Raspberry Pi", and they never have the <b>Latest</b> badge. The package is <code>quartermaster-pi</code>.</td>
   </tr>
   <tr><th colspan="3">How to update</th></tr>
   <tr>
@@ -192,17 +190,17 @@ Restart the Cardputer once after the first install, then open **Quartermaster** 
 
 **Settings > Check for updates** tells you when a newer version is out. It only asks the AppStore and GitHub, and never downloads anything.
 
-The AppStore and the one command above use stable CardputerZero builds. If you have an older version than 1.5.6, check **About** and refresh the store if an update has not appeared yet. GitHub's [1.5.6 release](https://github.com/valleytechsolutions/Quartermaster/releases/tag/v1.5.6) also provides the package and its checksum. Older releases may lack features such as **Power guard**, **Stop, don't save** or the aircraft viewer.
+The AppStore and the one command above use stable CardputerZero builds. If you have an older version than 1.5.7, check **About** and refresh the store if an update has not appeared yet. GitHub's [1.5.7 release](https://github.com/valleytechsolutions/Quartermaster/releases/tag/v1.5.7) also provides the package and its checksum. Older releases may lack features such as **Power guard**, **Stop, don't save** or the aircraft viewer.
 
 ### On a DIY Raspberry Pi
 
-The DIY version is not in the AppStore, and the one command above is not for it. It comes from the Raspberry Pi releases on GitHub. Their tags start with `pi-v`, their names end in "for Raspberry Pi", and they never have the **Latest** badge. Quartermaster 1.5.6 for the Pi is in the release called [Quartermaster 1.5.6 DIY for Raspberry Pi](https://github.com/valleytechsolutions/Quartermaster/releases/tag/pi-v1.5.6). A new Pi release is marked **Pre-release** until it has been tested.
+The DIY version is not in the AppStore, and the one command above is not for it. It comes from the Raspberry Pi releases on GitHub. Their tags start with `pi-v`, their names end in "for Raspberry Pi", and they never have the **Latest** badge. Quartermaster 1.5.7 for the Pi is in the release called [Quartermaster 1.5.7 DIY for Raspberry Pi](https://github.com/valleytechsolutions/Quartermaster/releases/tag/pi-v1.5.7). A new Pi release is marked **Pre-release** until it has been tested.
 
 It runs on a Raspberry Pi with one of the two Waveshare LCD HATs that Raspyjack uses. The easiest way is a ready SD card image for your HAT. The Pi then starts straight into Quartermaster, and you do not need to type any commands.
 
 1. Install the newest [Raspberry Pi Imager](https://www.raspberrypi.com/software/) on your computer.
-2. Download [quartermaster.rpi-imager-manifest](https://github.com/valleytechsolutions/Quartermaster/releases/download/pi-v1.5.6/quartermaster.rpi-imager-manifest) and open it. Imager starts with the Quartermaster images in its list.
-3. Choose your Pi model, then **Quartermaster 1.5.6**, then the image for your HAT: **Quartermaster 1.5.6 for the Waveshare 1.44inch LCD HAT (128×128)** or **Quartermaster 1.5.6 for the Waveshare 1.3inch LCD HAT (240×240)**.
+2. Download [quartermaster.rpi-imager-manifest](https://github.com/valleytechsolutions/Quartermaster/releases/download/pi-v1.5.7/quartermaster.rpi-imager-manifest) and open it. Imager starts with the Quartermaster images in its list.
+3. Choose your Pi model, then **Quartermaster 1.5.7**, then the image for your HAT: **Quartermaster 1.5.7 for the Waveshare 1.44inch LCD HAT (128×128)** or **Quartermaster 1.5.7 for the Waveshare 1.3inch LCD HAT (240×240)**.
 4. Choose your microSD card, 8 GB or more. Go through Imager's set-up pages. Give it your Wi-Fi network, and choose your capital city on **Localisation**. A Zero W, Zero 2 W or 3B can only join a 2.4 GHz network. Then write the card.
 5. With the Pi off, put the HAT on the 40-pin header and plug in the GPS. On a Zero, plug the GPS into the port marked **USB** and the power into **PWR IN**.
 6. Put the card in the Pi and switch it on. The first start takes a few minutes, and the Pi may restart once. Then the Quartermaster menu shows on the HAT.
@@ -215,8 +213,8 @@ The [DIY guide](docs/diy.md#easiest-way-flash-a-ready-image) has every step in m
 
 | Your HAT | Its image file |
 | --- | --- |
-| Waveshare 1.44inch LCD HAT (128×128) | `quartermaster-pi-1.5.6-waveshare-1.44inch-lcd-hat.img.xz` |
-| Waveshare 1.3inch LCD HAT (240×240) | `quartermaster-pi-1.5.6-waveshare-1.3inch-lcd-hat.img.xz` |
+| Waveshare 1.44inch LCD HAT (128×128) | `quartermaster-pi-1.5.7-waveshare-1.44inch-lcd-hat.img.xz` |
+| Waveshare 1.3inch LCD HAT (240×240) | `quartermaster-pi-1.5.7-waveshare-1.3inch-lcd-hat.img.xz` |
 
 A card written from one of these files has no Wi-Fi network and no Wi-Fi country, because Imager shows no set-up pages for a file you choose yourself. **Flashing an image file yourself** under [Good to know](docs/diy.md#good-to-know) in the DIY guide shows how to add them.
 
@@ -710,15 +708,22 @@ The hub also takes nodes of JustCallMeKoko's [ESP32 Dual Band Wardriver](https:/
 
 ### Flashing a node
 
-The CardputerZero-only experimental [Scout Cap / Pro profile](docs/Scout-Cap.md) supplies a separate native-USB C5 image and a
-profile-aware app flasher. Select Scout explicitly for first installation. The general chip options use distinct
-C5, C3, C6 and S3 images; Auto-detect chooses by ROM identity. Quartermaster 1.5.6 also offers
-**Node > My nodes > Scout Cap** for original factory firmware over prepared top GPIO, with a separate
-detached USB check. The **Factory GPIO** entry reports explicit connection checks and the host GPS status.
-A seated GPIO
-identity check retained GPS lock and normal display/controls; full factory node data and hub support remain
-unimplemented. The [Scout guide](docs/Scout-Cap.md) describes the transport limits and power arrangement.
-The [Nodes guide](docs/guide/nodes.md) covers per-node Wi-Fi band choices.
+The CardputerZero-only experimental [Scout Cap profiles](docs/Scout-Cap.md) include separate USB and GPIO
+node images. **Node > Flash a node > Scout Cap GPIO (experimental)** installs the GPIO image over a USB data
+cable with the cap detached; the CardputerZero itself can perform the flash, without a PC. The existing
+**Scout Cap USB** image remains the detached USB profile. Select the correct Scout family explicitly for
+first installation. Generic C5/C3/C6/S3 Auto-detect cannot distinguish a blank Scout from another C5 board.
+
+The [GPIO setup guide](docs/Scout-GPIO-Flow.md#first-installation-on-cardputerzero) explains the explicit,
+reversible host setup and manual reboot. After setup, **Node > My nodes > Scout Cap > Connect C5** uses the
+top connector for C5 data alongside the separate GPS, with Scout USB unplugged. Factory PINGEQUA firmware
+still has its own identification-only check. GPIO flashing is not supported.
+
+A five-minute GPIO check and a short wardrive with one USB adapter replug passed on the tested exp.3 setup.
+Persistent normal-boot installation, wireless hub traffic, Recon and wider loads remain unverified.
+The [FLOW guide](docs/Scout-GPIO-Flow.md) describes those limits and GPS placement; the
+[Nodes guide](docs/guide/nodes.md) covers roles and per-node bands. Hub is a dedicated relay role and does not
+also scan locally.
 Credit to [PINGEQUA Lab](https://www.pingequa.com/products/cardputer-adv-scout-cap) for the Scout Cap hardware
 and its factory firmware adaptations. The Scout guide includes the original firmware authors and license.
 
@@ -778,7 +783,7 @@ It scans 6 GHz only, and goes back to 2.4 GHz channel 6 for a moment every secon
 
 With an RTL-SDR stick (RTL2832U) on USB, Quartermaster also logs the aircraft around you, on both versions, for WDGWars and Wardrift. WiGLE does not take aircraft, so they are never sent there.
 
-Quartermaster 1.5.6 also offers **Settings > Aircraft source > HackRF (experimental)** for compatible HackRF
+Quartermaster 1.5.7 also offers **Settings > Aircraft source > HackRF (experimental)** for compatible HackRF
 and PortaPack HRF-mode receivers. It requires optional `hackrf_transfer` and FlightAware `dump1090-fa` tools and
 adds CPU/USB load. Existing RTL/system reception remains the default. See the
 [HackRF setup and limits](docs/guide/aircraft-and-lora.md#hackrf-and-portapack-hrf-mode-experimental).
@@ -946,7 +951,7 @@ The line at the bottom of each DIY screen shows its controls too. [Where the Car
 
 A DIY Pi has the same settings, except **LoRa mesh**, **Cap and Grove power**, **Top port TX/RX** and **Top port USB**, which are for the Cap LoRa-1262 and the Grove port of the CardputerZero. On a Pi, **GPS source** has no **Cap / Grove** choice, **Alert me about** has no **LoRaWAN networks**, and **Check for updates** asks GitHub for a newer Pi release. [Settings on a Pi](docs/guide/settings.md#on-a-diy-raspberry-pi) shows how the settings screen of a Pi works.
 
-Quartermaster 1.5.6 adds an explicit **USB monitor mode > Off/On** label, saved drive measurements and
+Quartermaster 1.5.7 adds an explicit **USB monitor mode > Off/On** label, saved drive measurements and
 **Settings > Diagnostics**. See
 [Drive performance and diagnostics](docs/guide/performance.md) for controls, privacy and measurement limits.
 
@@ -1072,7 +1077,7 @@ On a very long drive, Quartermaster keeps at most 25,000 devices in memory, or 3
 Every log starts with a header that names the app:
 
 ```
-WigleWifi-1.6,appRelease=Quartermaster 1.5.6,model=CardputerZero,release=...,device=Quartermaster,display=320x170,board=M5Stack CardputerZero,brand=Valleytech Solutions,star=Sol,body=3,subBody=0
+WigleWifi-1.6,appRelease=Quartermaster 1.5.7,model=CardputerZero,release=...,device=Quartermaster,display=320x170,board=M5Stack CardputerZero,brand=Valleytech Solutions,star=Sol,body=3,subBody=0
 ```
 
 On a DIY Pi, `model` and `board` name the Pi, such as Raspberry Pi Zero 2 W Rev 1.0, and `display` is `128x128` or `240x240`.

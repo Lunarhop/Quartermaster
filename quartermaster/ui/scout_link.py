@@ -1,7 +1,7 @@
-"""Explicit managed GPIO connection for a reviewed Scout preview profile.
+"""Explicit managed GPIO connection for the reviewed experimental Scout profile.
 
-The normal application supplies no profile. Merely rendering this page never
-opens a port, changes boot configuration or modifies GPS.
+The normal application requires an administrator-enabled host profile. Merely
+rendering this page never opens a port, changes boot configuration or modifies GPS.
 """
 
 import threading
@@ -102,7 +102,7 @@ class ScoutLink(Screen):
 
     def render(self, c, app):
         if not available(app):
-            return empty_state(c, "chip", "Scout connection unavailable", "CardputerZero preview only")
+            return empty_state(c, "chip", "Scout connection unavailable", "Enable Scout GPIO setup first")
         c.text((10, TOP + 2), "Scout Cap · Top connector", font("bold", 12), TEXT)
         gps, color = scout_gpio.gps_status(app)
         c.text((10, TOP + 28), "Host GPS", font("ui", 10), MUTED)
@@ -150,8 +150,8 @@ class ScoutLinkStatus(Screen):
             y = TOP + 22 + index * 14
             c.text((10, y), label, font("ui", 10), MUTED)
             c.text_right(W - 12, y, "—" if value is None else "{:,}".format(value), font("mono", 10), TEXT)
-        c.text((10, TOP + 112), "Recovery required. No automatic retry." if interrupted else
+        c.text((10, TOP + 106), "Recovery required. No automatic retry." if interrupted else
                "Queue retries are not a lost-record count.", font("ui", 9), AMBER if interrupted else MUTED)
-        c.text((10, TOP + 125), "Counters show the last verified status." if interrupted and sampled is not None else
+        c.text((10, TOP + 119), "Counters show the last verified status." if interrupted and sampled is not None else
                "No cached status is available." if interrupted else
                "Unplaced records have no verified GPS time.", font("ui", 9), MUTED)

@@ -64,7 +64,7 @@ def test_cardputer_keeps_scout_choice_and_discovery(tmp_path):
     assert {node["id"] for node in rig.manager.found()} == {ONE, TWO}
     assert {item["node"] for item in ui.flash_targets(app)} == {ONE, TWO}
     app.ask_flash(blank_target(tmp_path))
-    assert app.screen.options[-1][0] == "scout"
+    assert [option[0] for option in app.screen.options[-2:]] == ["scout", "scout-gpio"]
 
 
 @pytest.mark.parametrize("configured", [False, True])
@@ -119,15 +119,16 @@ def test_non_cardputer_saved_scout_hub_cannot_start_or_replace_key(tmp_path):
 
 
 @pytest.mark.parametrize("selection", ["profile", "path", "copied"])
-def test_flash_worker_rejects_scout_before_opening_port_without_explicit_host(tmp_path, selection):
+@pytest.mark.parametrize("profile", flasher.SCOUT_PROFILES)
+def test_flash_worker_rejects_scout_before_opening_port_without_explicit_host(tmp_path, selection, profile):
     rig = Rig(tmp_path, {})
     manifest = flasher.MANIFEST
-    target = blank_target(tmp_path, profile="scout" if selection == "profile" else "standard")
+    target = blank_target(tmp_path, profile=profile if selection == "profile" else "standard")
     if selection == "path":
-        manifest = flasher.SCOUT_MANIFEST
+        manifest = flasher.manifest_for(profile)
     elif selection == "copied":
         manifest = tmp_path / "custom.json"
-        manifest.write_text(json.dumps({"profile": "scout"}))
+        manifest.write_text(json.dumps({"profile": profile}))
     log = []
     job = FlashJob(rig.manager, target, "first", FakeFlasher(log), manifest=manifest)
     job.run()
