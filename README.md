@@ -45,7 +45,11 @@ Plug in your radios and a GPS, press one key, and drive. Quartermaster finds you
 
 ## Which Quartermaster do I need?
 
-This page is for Quartermaster 1.5.7.
+This page is for Quartermaster 1.5.8~rc1.
+
+This is a **local test preview** for upload recovery, startup cleanup and optional radio assignments.
+It has not replaced the stable store package or published DIY images. The installation links below
+continue to point to the released builds. See the [changelog](CHANGELOG.md) for the preview changes.
 
 The screenshots use rendered sample data. Check the [changelog](CHANGELOG.md#157) for the changes
 and the hardware checks that remain open.

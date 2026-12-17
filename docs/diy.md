@@ -1,5 +1,8 @@
 # Build a DIY Quartermaster
 
+The 1.5.8~rc1 source is a local test preview. Its shared upload recovery, startup cleanup and optional
+USB radio assignments also apply to DIY builds. The published image links below remain on 1.5.7.
+
 This guide is for the DIY version of Quartermaster, which runs on a Raspberry Pi with a Waveshare LCD HAT. If you have an M5Stack CardputerZero, you need the other version: install it from the CardputerZero AppStore (share code **WARD**), and follow the [README](../README.md) and the [user guide](guide/README.md). To tell the two versions apart, see [How the DIY version differs from the CardputerZero](#how-the-diy-version-differs-from-the-cardputerzero).
 
 To build one, you need a Raspberry Pi, one of the two Waveshare joystick HATs that Raspyjack uses, and a GPS. Quartermaster installs on Raspberry Pi OS. If you already use Raspyjack, you can keep its SD card as it is and put Quartermaster on a second card. Then you switch between the two by changing the card.

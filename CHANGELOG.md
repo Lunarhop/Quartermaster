@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.5.8~rc1
+
+- **Queued WDGWars uploads.** One manual Upload now follows an accepted job with bounded status checks even when automatic uploads are off. It retains the job ID and does not start unrelated uploads. A job still pending after the polling window can be checked again without resending the queued file.
+- **Upload receipts and recovery.** Incomplete or ambiguous mesh receipts remain unconfirmed instead of settling an entire batch. Damaged upload-history entries are isolated while valid receipts are preserved. Repair saves a private copy of the original history first; records with uncertain delivery require review before an explicit retry. Existing recording files are retained.
+- **Failed startup cleanup.** If a Wardrive or Recon worker cannot start, already-started sources are stopped, accepted observations are preserved, and radio ownership is released. Failed USB worker starts can be retried on the next refresh. Unstarted threads are not joined during cleanup.
+- **Optional radio assignments.** Eligible USB adapters keep passive monitoring in All USB mode when assigned particular bands. Hop plans use only selected, enabled frequencies. Restricted normal scans retry a busy radio briefly and retain useful helper or driver errors without broadening the chosen bands. Auto remains the default, connected adapters retain their connection protection, and Bluetooth selection remains limited to actual Bluetooth controllers.
+- **Local validation candidate.** No store package or published image is replaced. Scout transport, node firmware, GPS setup and existing saved preferences are retained. Hardware acceptance of the new adapter assignments and upload status flow is separate from automated validation.
+
 ## 1.5.7
 
 - **Scout Cap setup and flashing, CardputerZero only.** The flasher includes a separate **Scout Cap GPIO (experimental)** image, alongside the existing Scout USB image and ordinary C5/C3/C6/S3 images. Flash the detached cap over USB, then disconnect its cable before seating it on the powered-off CardputerZero. An explicit administrator setup command enables the reviewed host profile for later boots and preserves the original boot configuration for reversal. Installing Quartermaster alone does not enable it. See the [Scout Cap guide](docs/Scout-Cap.md) and [GPIO setup](docs/Scout-GPIO-Flow.md).
