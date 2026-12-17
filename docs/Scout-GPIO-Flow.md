@@ -242,6 +242,10 @@ sh build-scout-gpio-flow.sh
 ```
 
 The script uses `build-scout-gpio-flow-c5`, creates a merged binary and runs the compiled-profile checks.
+For the reviewed image's archive order, the GPIO recipe disables the component manager and supplies the
+original SDK's empty compatibility component. It temporarily adds missing build inputs and removes its own
+unchanged additions on exit. Existing SDK files must match the reviewed inputs; unexpected or changed files
+are preserved and make the build fail. These inputs affect this GPIO build only.
 It does not flash hardware, add an image to a public manifest, or enable the host profile. The disarmed GPIO
 build, identity bench, Scout USB build and standard C3/C5/C6/S3 builds remain separate. Preserve the repository
 licenses and PINGEQUA/upstream credits when adapting code or documentation.

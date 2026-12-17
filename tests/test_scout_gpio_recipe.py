@@ -21,6 +21,7 @@ def recipe(tmp_path, *, version='ESP-IDF v5.5.5', existing=None, mode='ok', cmak
     folder.mkdir(parents=True)
     (root / 'tools').mkdir()
     sdk.mkdir()
+    (sdk / 'components').mkdir()
     if existing is not None:
         (sdk / 'version.txt').write_bytes(existing)
     script = folder / RECIPE.name
@@ -30,12 +31,16 @@ def recipe(tmp_path, *, version='ESP-IDF v5.5.5', existing=None, mode='ok', cmak
     bin_dir.mkdir()
     fake = bin_dir / 'idf.py'
     fake.write_text('#!' + sys.executable + '\n' + '''
-import json, os, pathlib, sys
+import hashlib, json, os, pathlib, sys
 sdk = pathlib.Path(os.environ['IDF_PATH'])
 if sys.argv[1:] == ['--version']:
     print(os.environ['TEST_IDF_VERSION'])
     raise SystemExit(0)
 with pathlib.Path(os.environ['TEST_CALLS']).open('a') as log:
+    component = sdk/'components/__pio_env'
+    assert os.environ['IDF_COMPONENT_MANAGER'] == '0'
+    assert hashlib.sha256((component/'CMakeLists.txt').read_bytes()).hexdigest() == 'ee3278f8d2ad14e9e3114a733fb8dfa5e817e4a24a534f2a3edd6d5a0624671b'
+    assert all((component/name).read_bytes() == b'' for name in ['__dummy.c','__dummy.cpp','__dummy.S'])
     log.write(json.dumps({'args':sys.argv[1:], 'version':(sdk/'version.txt').read_text()}) + '\\n')
 if sys.argv[-1] == 'build':
     mode = os.environ['TEST_MODE']
@@ -50,6 +55,12 @@ if sys.argv[-1] == 'build':
         (sdk/'version.txt').unlink()
         (sdk/'foreign.txt').write_text('keep me\\n')
         (sdk/'version.txt').symlink_to(sdk/'foreign.txt')
+    if mode == 'compat_modify':
+        (component/'CMakeLists.txt').write_text('foreign change\\n')
+    if mode == 'compat_replace':
+        component.unlink()
+        component.mkdir()
+        (component/'foreign.txt').write_text('keep me\\n')
 ''')
     fake.chmod(0o755)
     fake_cmake = bin_dir / 'cmake'
@@ -71,6 +82,62 @@ def test_gpio_recipe_rejects_another_cmake_before_changing_sdk(tmp_path):
     assert not list(sdk.glob('.quartermaster-scout-version.*'))
 
 
+def existing_component(sdk):
+    component = sdk / 'components/__pio_env'
+    component.mkdir()
+    (component / 'CMakeLists.txt').write_bytes(
+        b'# Warning! Do not delete this auto-generated file.\r\n'
+        b'file(GLOB component_sources *.c* *.S)\r\n'
+        b'idf_component_register(SRCS ${component_sources})\r\n')
+    for name in ['__dummy.c', '__dummy.cpp', '__dummy.S']:
+        (component / name).write_bytes(b'')
+    return component
+
+
+@pytest.mark.parametrize('mode', ['ok', 'fail'])
+def test_existing_exact_compatibility_component_is_preserved(tmp_path, mode):
+    script, sdk, calls, env = recipe(tmp_path, mode=mode)
+    component = existing_component(sdk)
+    before = {p.name: (p.read_bytes(), p.stat().st_ino, p.stat().st_mtime_ns) for p in component.iterdir()}
+    result = subprocess.run(['sh', str(script)], env=env, capture_output=True, text=True)
+    assert result.returncode == (0 if mode == 'ok' else 7), result.stderr
+    assert calls.exists() and component.is_dir() and not component.is_symlink()
+    assert {p.name: (p.read_bytes(), p.stat().st_ino, p.stat().st_mtime_ns) for p in component.iterdir()} == before
+    assert not list(sdk.glob('.quartermaster-scout-version.*'))
+
+
+@pytest.mark.parametrize('change', ['content', 'extra', 'symlink'])
+def test_foreign_compatibility_component_is_refused_without_writes(tmp_path, change):
+    script, sdk, calls, env = recipe(tmp_path)
+    component = existing_component(sdk)
+    if change == 'content':
+        (component / 'CMakeLists.txt').write_bytes(b'foreign')
+    elif change == 'extra':
+        (component / 'foreign.txt').write_bytes(b'keep')
+    else:
+        component.rename(sdk / 'foreign-component')
+        component.symlink_to(sdk / 'foreign-component')
+    before = {p.name: p.read_bytes() for p in component.iterdir()}
+    result = subprocess.run(['sh', str(script)], env=env, capture_output=True, text=True)
+    assert result.returncode and 'leaving it untouched' in result.stderr and not calls.exists()
+    assert {p.name: p.read_bytes() for p in component.iterdir()} == before
+    assert component.is_symlink() is (change == 'symlink')
+    assert not list(sdk.glob('.quartermaster-scout-version.*'))
+
+
+@pytest.mark.parametrize('mode', ['compat_modify', 'compat_replace'])
+def test_changed_temporary_component_is_preserved_and_fails_cleanup(tmp_path, mode):
+    script, sdk, calls, env = recipe(tmp_path, mode=mode)
+    result = subprocess.run(['sh', str(script)], env=env, capture_output=True, text=True)
+    assert result.returncode and 'component changed' in result.stderr
+    component = sdk / 'components/__pio_env'
+    if mode == 'compat_modify':
+        assert (component / 'CMakeLists.txt').read_bytes() == b'foreign change\n'
+    else:
+        assert (component / 'foreign.txt').read_bytes() == b'keep me\n'
+    assert not (sdk / 'version.txt').exists()
+
+
 @pytest.mark.parametrize('existing', [None, b'5.5.5\n', b'5.5.5\r\n'])
 @pytest.mark.parametrize('mode', ['ok', 'fail'])
 def test_gpio_recipe_uses_numeric_sdk_metadata_and_cleans_up(tmp_path, existing, mode):
@@ -87,6 +154,7 @@ def test_gpio_recipe_uses_numeric_sdk_metadata_and_cleans_up(tmp_path, existing,
         assert (sdk / 'version.txt').read_bytes() == existing
         assert (sdk / 'version.txt').stat().st_ino == before.st_ino
         assert (sdk / 'version.txt').stat().st_mtime_ns == before.st_mtime_ns
+    assert not (sdk / 'components/__pio_env').exists()
     assert not list(sdk.glob('.quartermaster-scout-version.*'))
 
 @pytest.mark.parametrize('install_fails', [False, True])
