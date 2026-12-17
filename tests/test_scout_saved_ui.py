@@ -119,7 +119,7 @@ def test_factory_status_remains_reachable_on_saved_disconnected_scout(tmp_path):
     assert isinstance(app.screen, scout_gpio.ScoutGPIO) and app.screen.worker is None
 
 
-def test_quarantined_scout_shows_recovery_without_connect_or_retry(tmp_path, monkeypatch, drawn):
+def test_quarantined_saved_scout_offers_explicit_recovery_without_render_io(tmp_path, monkeypatch, drawn):
     app, _ = disconnected(tmp_path)
     hardware.mark_port(scout_gpio.scout_gpio.PORT, RECOVERY_MARK)
     monkeypatch.setattr(app.nodes, "connect_scout", lambda _: pytest.fail("Quarantined port must not reconnect"))
@@ -135,10 +135,10 @@ def test_quarantined_scout_shows_recovery_without_connect_or_retry(tmp_path, mon
     press(app, "ENTER")
     assert isinstance(app.screen, scout_link.ScoutLink)
     text = screen_text(app, drawn)
-    assert "Recovery is required" in " ".join(text.split()) and "Interrupted" in text
+    assert "recover the C5 connection" in " ".join(text.split()) and "Interrupted" in text
     assert "Not connected" not in text and "Host GPS" in text
     assert ("OK", "Connect C5") not in app.screen.hints(app)
-    press(app, "ENTER")
+    assert ("OK", "Recover C5") in app.screen.hints(app)
     assert app.screen.worker is None and hardware.port_mark(scout_gpio.scout_gpio.PORT) == RECOVERY_MARK
     assert app.cfg == before and app.gps.snapshot() == gps
 

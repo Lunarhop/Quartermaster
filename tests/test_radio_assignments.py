@@ -1,7 +1,9 @@
 """Optional host-radio assignments preserve Auto and enforce explicit limits on ordinary scans."""
 
 from copy import deepcopy
+import multiprocessing
 import sys
+import threading
 from types import SimpleNamespace
 
 import pytest
@@ -98,7 +100,7 @@ def test_duplicate_usb_serials_do_not_override_unique_permanent_macs_or_apply_to
 
 
 def test_internal_radio_choices_do_not_offer_partial_bands_without_a_supported_control_path():
-    dual = dict(INTERNAL, bands=["2.4", "5"])
+    dual = dict(INTERNAL, bands=["2.4", "5"], freqs=[2412, 5180])
     assert [choice[0] for choice in radio_choices.wifi_options(dual)] == ["auto", "2.4+5", "off"]
     assert [choice[0] for choice in radio_choices.wifi_options(INTERNAL)] == ["auto", "2.4", "off"]
 
@@ -152,24 +154,238 @@ def test_helper_refusal_never_falls_back_to_an_all_band_networkmanager_sweep(mon
     adapter = radio_choices.wifi_adapters([USB], assigned((USB, "5+6")))[0]
     scanner = wifi.AdapterScanner(dict(adapter, helper=Refusing()), runner=run)
     for _ in range(2):
-        with pytest.raises(wifi.ScanUnavailable, match="Band-limited scan unavailable"):
+        with pytest.raises(wifi.ScanUnavailable, match="frequency no longer enabled"):
             scanner.scan()
     assert len(requests) == 2 and requests[0][1]["freqs"] == [5180, 5745, 5955, 6115]
     assert len(calls) == 1 and calls[0][4] == "freq"
     assert all("nmcli" not in call for call in calls)
 
 
-def test_explicit_assignments_stay_managed_and_get_helper_without_enabling_monitor():
+def test_explicit_assignments_get_helper_and_preserve_the_selected_monitor_policy():
     cfg = assigned((USB, "5+6"))
     adapters = radio_choices.wifi_adapters([USB, INTERNAL], cfg)
     helper = [{"interface": "wlan0", "monitor": True}]
     assert deepscan.assign(adapters, helper=helper)["monitor"] is None
-    assert deepscan.assign_all(adapters, helper, usb=True)["monitors"] == []
+    assert deepscan.assign_all(adapters, helper)["monitors"] == []
+    assert deepscan.assign_all(adapters, helper, usb=True)["monitors"] == [adapters[0]]
     assert helper_client.wanted(cfg) and not cfg.get("deep_scan")
     deep = deepscan.DeepScan(cfg)
     deep.client = object()
     assert deep.scanners(adapters)[0]["helper"] is deep.client
     assert "helper" not in deep.scanners(adapters)[1]
+
+
+def test_assignment_menu_uses_enabled_capabilities_and_keeps_wifi_and_bluetooth_separate():
+    dual = dict(USB, bands=["2.4", "5"], freqs=[2412, 5180])
+    assert [item[0] for item in radio_choices.wifi_options(dual)] == ["auto", "2.4", "5", "2.4+5", "off"]
+    for requested in ("6", "5+6", "selected"):
+        with pytest.raises(ValueError, match="supports"):
+            radio_choices.changed({}, dual, requested)
+    assert [item[0] for item in radio_choices.wifi_options(dict(USB, freqs=[]))] == ["auto", "off"]
+    cfg = assigned((USB, "5+6"))
+    assert radio_choices.bluetooth_options(cfg) == {}
+    assert radio_choices.bluetooth_names([BLUETOOTH], "auto", radio_choices.bluetooth_options(cfg)) == {"hci9"}
+    report = hardware.parse_iw_phy("Band 1:\n * 900 MHz [1] (20 dBm)\n * 3000 MHz [2] (20 dBm)\n"
+                                   " * 5180 MHz [36] (20 dBm)\n * 5955 MHz [1] (disabled)\n")
+    assert report["bands"] == ["5"] and report["freqs"] == [5180]
+
+
+def test_empty_full_band_assignment_and_stale_internal_subset_never_run_an_unbounded_scan():
+    full_cfg = assigned((INTERNAL, "2.4"))
+    empty = radio_choices.wifi_adapters([dict(INTERNAL, freqs=[])], full_cfg)[0]
+    stale = radio_choices.wifi_adapters([dict(INTERNAL, bands=["2.4", "5"], freqs=[2412, 5180])], full_cfg)[0]
+    for adapter in (empty, stale):
+        scanner = wifi.AdapterScanner(adapter, runner=lambda *a, **k: pytest.fail("assignment must stay bounded"))
+        with pytest.raises(wifi.ScanUnavailable):
+            scanner.scan()
+
+
+@pytest.mark.parametrize("state", [{"connected": True}, {"default_route": True}])
+def test_assigned_usb_monitor_never_takes_a_connected_or_default_route_radio(state):
+    assigned_usb = radio_choices.wifi_adapters([USB], assigned((USB, "5+6")))[0]
+    helper = [dict(interface=USB["interface"], monitor=True, **state)]
+    roles = deepscan.assign_all([assigned_usb, INTERNAL], helper, usb=True)
+    assert roles["monitors"] == []
+    assert roles["roles"] == {USB["interface"]: "managed", INTERNAL["interface"]: "managed"}
+
+
+def test_assigned_usb_monitor_plan_covers_only_selected_enabled_channels_including_overflow():
+    frequencies = [2412, 2437] + list(range(5180, 5721, 20)) + list(range(5955, 7116, 20))
+    adapter = dict(USB, freqs=frequencies)
+    cfg = dict(assigned((adapter, "5+6")), deep_scan=True, deep_scan_all="usb")
+    chosen = radio_choices.wifi_adapters([adapter], cfg)[0]
+    deep = deepscan.DeepScan(cfg)
+    deep.helper_adapters = [dict(interface=adapter["interface"], freqs=frequencies)]
+    deep._add("qmmon0", chosen)
+    assert isinstance(deep.plan, deepscan.FullBandPlan)
+    visited = set()
+    for _ in range(3):
+        steps = deep.plan.build_all()["qmmon0"]
+        assert 0 < len(steps) <= 64
+        assert all(radio_choices.frequency_band(freq) in {"5", "6"} for freq, _ in steps)
+        visited.update(freq for freq, _ in steps)
+    assert visited == set(frequencies) - {2412, 2437}
+    deep.helper_adapters = []
+    deep._add("qmmon0", chosen)
+    assert deep.plan.build_all()["qmmon0"] == []
+
+
+def test_assigned_usb_monitor_replug_keeps_bands_with_a_new_interface_and_restores_at_stop():
+    from tests.test_all_listen import ALL_24, ALL_5, SIX, MultiClient, channels, started
+    from tests.test_powerguard import Clock
+    radio = dict(USB, freqs=ALL_24 + ALL_5 + SIX)
+    cfg = assigned((radio, "5+6"))
+    clock = Clock()
+    physical = [radio, INTERNAL]
+    client = MultiClient(physical)
+    deep, managed = started(client, radio_choices.wifi_adapters(physical, cfg), clock, deep_scan_all="usb")
+    try:
+        assert managed == [INTERNAL] and len(deep.listeners) == 1
+        assert set(channels(client.plans)) == set(ALL_5 + SIX)
+        client.adapters = [INTERNAL]
+        deep.follow([INTERNAL], [INTERNAL])
+        assert not deep.listeners and not client.live
+        moved = dict(radio, interface="wlan8", phy="phy9")
+        physical = [moved, INTERNAL]
+        client.adapters = physical
+        selected = radio_choices.wifi_adapters(physical, cfg)
+        deep.follow(selected, physical)
+        clock.tick(deepscan.STAGGER)
+        assert deep.follow(selected, physical) == [INTERNAL]
+        assert len(deep.listeners) == 1 and set(client.live.values()) == {"wlan8"}
+        assert set(channels(client.plans)) == set(ALL_5 + SIX)
+        assert all(args["iface"] != INTERNAL["interface"] for cmd, args in client.requests if cmd == "monitor_start")
+    finally:
+        deep.stop()
+    assert client.closed and not client.live
+
+
+def test_failed_assigned_monitor_returns_only_to_the_same_bounded_scan():
+    from tests.test_all_listen import MultiClient, started
+    cfg = assigned((USB, "5+6"))
+    physical = [USB, INTERNAL]
+    selected = radio_choices.wifi_adapters(physical, cfg)
+    client = MultiClient(physical, fail=["monitor_start"])
+    deep, managed = started(client, selected, deep_scan_all="usb")
+    try:
+        assert not deep.listeners and managed == selected
+        fallback = deep.scanners(managed)
+        assert fallback[0]["scan_freqs"] == [5180, 5745, 5955, 6115]
+        assert fallback[0]["helper"] is client and fallback[1] is INTERNAL
+    finally:
+        deep.stop()
+
+
+def test_selected_scan_waits_for_networkmanager_busy_without_changing_ownership(monkeypatch):
+    monkeypatch.setattr(wifi.shutil, "which", lambda name: name)
+    calls, waits = [], []
+    class BusyThenReady:
+        features = frozenset({"scan_freqs"})
+        def request(self, cmd, **args):
+            calls.append((cmd, args))
+            if len(calls) < 3:
+                raise helper_client.HelperError("Device or resource busy (-16)")
+            return {"text": SCAN}
+    adapter = radio_choices.wifi_adapters([USB], assigned((USB, "5+6")))[0]
+    scanner = wifi.AdapterScanner(dict(adapter, helper=BusyThenReady()),
+                                  runner=lambda *a, **k: pytest.fail("no unprivileged or NM fallback"))
+    scanner.sleep = waits.append
+    assert scanner.scan() and scanner.method == "helper"
+    assert waits == [0.25, 0.25]
+    assert all(cmd == "scan" and args == {"iface": "wlan0", "freqs": [5180, 5745, 5955, 6115]}
+               for cmd, args in calls)
+
+
+@pytest.mark.parametrize("stop_early", [False, True])
+def test_selected_busy_scan_has_bounded_retries_and_obeys_stop(stop_early):
+    calls = []
+    class Busy:
+        features = frozenset({"scan_freqs"})
+        def request(self, cmd, **args):
+            calls.append(cmd)
+            raise helper_client.HelperError("Device or resource busy (-16)")
+    adapter = radio_choices.wifi_adapters([USB], assigned((USB, "5+6")))[0]
+    scanner = wifi.AdapterScanner(dict(adapter, helper=Busy()), runner=lambda *a, **k: pytest.fail("no fallback"))
+    scanner.sleep = (lambda delay: scanner.halt.set()) if stop_early else (lambda delay: None)
+    with pytest.raises(wifi.ScanUnavailable, match="Radio busy"):
+        scanner.scan()
+    assert len(calls) == (1 if stop_early else 8)
+
+
+def test_old_helper_cannot_silently_ignore_the_requested_frequencies(monkeypatch):
+    monkeypatch.setattr(wifi.shutil, "which", lambda name: name)
+    calls = []
+    class Old:
+        features = frozenset()
+        def request(self, cmd, **args):
+            pytest.fail("old helper has not advertised frequency-limited scans")
+    def denied(args, **kwargs):
+        calls.append(args)
+        return SimpleNamespace(returncode=1, stdout="", stderr="Operation not permitted (-1)")
+    adapter = radio_choices.wifi_adapters([USB], assigned((USB, "5+6")))[0]
+    scanner = wifi.AdapterScanner(dict(adapter, helper=Old()), runner=denied)
+    with pytest.raises(wifi.ScanUnavailable, match="helper needs updating"):
+        scanner.scan()
+    assert calls == [["iw", "dev", "wlan0", "scan", "freq", "5180", "5745", "5955", "6115"]]
+
+
+def test_old_helper_keeps_auto_direct_scans_working():
+    requests = []
+    class Old:
+        features = frozenset()
+        def request(self, cmd, **args):
+            requests.append((cmd, args))
+            return {"text": SCAN}
+    scanner = wifi.AdapterScanner(dict(USB, helper=Old()), runner=lambda *a, **k: pytest.fail("helper succeeded"))
+    assert scanner.scan() and scanner.method == "helper"
+    assert requests == [("scan", {"iface": "wlan0"})]
+
+
+@pytest.mark.parametrize("state,detail,expected", [("missing", "", "not installed"),
+                                                  ("no_group", "", "permission"),
+                                                  ("error", "connection refused", "connection refused")])
+def test_missing_helper_reason_reaches_selected_scanner_without_unbounded_fallback(monkeypatch, state, detail, expected):
+    monkeypatch.setattr(wifi.shutil, "which", lambda name: name)
+    cfg = assigned((USB, "5+6"))
+    deep = deepscan.DeepScan(cfg)
+    deep.state, deep.detail = state, detail
+    adapter = deep.scanners(radio_choices.wifi_adapters([USB], cfg))[0]
+    scanner = wifi.AdapterScanner(adapter, runner=lambda args, **k:
+                                  SimpleNamespace(returncode=1, stdout="", stderr="Operation not permitted (-1)"))
+    with pytest.raises(wifi.ScanUnavailable, match=expected):
+        scanner.scan()
+
+
+@pytest.mark.parametrize("hello,features", [({"features": ["scan_freqs"]}, {"scan_freqs"}), ({}, set())])
+def test_helper_handshake_records_optional_scan_capability(hello, features):
+    class Connected:
+        def __init__(self, path):
+            pass
+        def open(self):
+            return self
+        def request(self, command, **args):
+            assert command == "hello"
+            return hello
+    connected, state, _ = helper_client.connect(client=Connected)
+    assert state == "ready" and connected.features == features
+
+
+@pytest.mark.parametrize("kind", ["thread", "process"])
+def test_unstarted_deep_workers_still_release_monitor_tuning_helper_and_pipes(kind):
+    calls = []
+    deep = deepscan.DeepScan({"deep_scan": True})
+    deep.client = SimpleNamespace(request=lambda cmd, **args: calls.append(cmd),
+                                  close=lambda: calls.append("close"))
+    deep.listeners["qmmon0"] = {"original": "wlan1", "adapter": USB}
+    deep.tuned = ["wlan1"]
+    deep._worker = threading.Thread() if kind == "thread" else multiprocessing.get_context("spawn").Process()
+    deep._feeder = threading.Thread()
+    deep._threads = [deep._feeder, threading.Thread()]
+    deep._inbox = SimpleNamespace(close=lambda: calls.append("inbox"))
+    deep._outbox = SimpleNamespace(close=lambda: calls.append("outbox"))
+    deep.stop()
+    assert calls == ["monitor_stop", "untune", "inbox", "outbox", "close"]
+    assert deep.client is None and not deep.listeners
 
 
 def test_full_five_and_six_ghz_scan_does_not_inherit_the_64_step_monitor_limit(tmp_path):

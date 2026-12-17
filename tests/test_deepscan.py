@@ -1007,6 +1007,9 @@ def test_the_settings_screen_shows_deep_scan_off_and_says_when_the_helper_is_mis
     text = screen_text(app, drawn).replace("\n", " ")
     assert "Helper: Radio helper not installed." in text
     press(app, "RIGHT")
+    assert app.cfg["deep_scan"] == "debug"
+    assert "Debug all USB" in screen_text(app, drawn)
+    press(app, "RIGHT")
     assert app.cfg["deep_scan"] is False
 
 

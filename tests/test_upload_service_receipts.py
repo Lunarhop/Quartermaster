@@ -282,6 +282,69 @@ def test_wdgwars_mesh_also_stops_between_batches_if_progress_cannot_be_saved(tmp
     assert outcome.state == uploads.RETRY and "storage" in outcome.detail and len(requests) == 1
 
 
+@pytest.mark.parametrize("receipt", [
+    {"meshcore_imported": 1}, {"meshcore_rejected": 1}, {"meshcore_merged": 1},
+    {"meshcore_imported": 2, "meshcore_already_seen": 2},
+    {"meshcore_already_seen": 2, "meshcore_merged": 1},
+    {"meshcore_imported": 0, "meshcore_already_seen": 0},
+    {"meshcore_imported": True}, {"meshcore_imported": "2"}, {"meshcore_rejected": -1},
+])
+def test_mesh_receipt_must_account_for_the_whole_batch_before_advancing(tmp_path, monkeypatch, receipt):
+    path = mesh_file(tmp_path)
+    before, checkpoints = path.read_bytes(), []
+    monkeypatch.setattr(uploads, "_request", lambda *a, **k: (200, json.dumps(dict(ok=True, **receipt)).encode()))
+    outcome = uploads.upload("wdgwars", path, KEYS, progress=lambda entry: checkpoints.append(entry) or True)
+    assert outcome.state == uploads.RETRY and outcome.sent == 0 and not checkpoints
+    assert "unconfirmed" in outcome.detail and path.read_bytes() == before
+
+
+@pytest.mark.parametrize("receipt,state", [
+    ({"meshcore_imported": 2}, uploads.DONE),
+    ({"meshcore_already_seen": 2}, uploads.DUPLICATE),
+    ({"meshcore_merged": 2}, uploads.DONE),
+    ({"meshcore_imported": 1, "meshcore_rejected": 1}, uploads.DONE),
+    ({"meshcore_imported": 1, "meshcore_merged": 1}, uploads.DONE),
+    ({"meshcore_rejected": 2}, uploads.REJECTED),
+    ({"info": "Already uploaded recently"}, uploads.DUPLICATE),
+    ({"meshcore_imported": 0, "note": "No new processing"}, uploads.DUPLICATE),
+])
+def test_complete_and_legacy_mesh_receipts_remain_usable(tmp_path, monkeypatch, receipt, state):
+    path = mesh_file(tmp_path)
+    checkpoints = []
+    monkeypatch.setattr(uploads, "_request", lambda *a, **k: (200, json.dumps(dict(ok=True, **receipt)).encode()))
+    outcome = uploads.upload("wdgwars", path, KEYS, progress=lambda entry: checkpoints.append(entry) or True)
+    assert outcome.state == state and len(checkpoints) == 1 and checkpoints[0].sent == 2
+    if receipt.get("meshcore_merged"):
+        assert "merged" in outcome.detail
+
+
+def test_mesh_ambiguous_second_batch_keeps_first_receipt_through_restart(tmp_path, monkeypatch):
+    path = mesh_file(tmp_path / "logs")
+    before = path.read_bytes()
+    monkeypatch.setattr(mesh, "WDGWARS_BATCH", 1)
+    key_path = tmp_path / "accounts.json"
+    accounts.save({"wdgwars_key": KEYS["wdgwars_key"]}, key_path)
+    records = mesh.wdgwars_records(mesh.load(path))
+    requests = []
+
+    def request(method, url, headers, parts, **kwargs):
+        body = json.loads(base64.b64decode(json.loads(parts[0])["data"]))
+        requests.append(body["meshcore_nodes"][0]["node_id"])
+        if len(requests) == 2:
+            return 200, b'{"ok":true,"meshcore_imported":1,"meshcore_merged":1}'
+        return 200, b'{"ok":true,"meshcore_imported":1}'
+
+    monkeypatch.setattr(uploads, "_request", request)
+    up = uploads.Uploader(tmp_path, {}, accounts_path=key_path)
+    assert up.run_pass() is True
+    saved = up.ledger.entry(path.name, "wdgwars")
+    assert saved["sent"] == 1 and saved["counts"]["new"] == 1
+    restarted = uploads.Uploader(tmp_path, {}, accounts_path=key_path)
+    assert restarted.run_pass() is False
+    assert requests == [records[0]["node_id"], records[1]["node_id"], records[1]["node_id"]]
+    assert restarted.ledger.state(path.name, "wdgwars") == uploads.DONE and path.read_bytes() == before
+
+
 @pytest.mark.parametrize("accept_first", [False, True])
 @pytest.mark.parametrize("fail_after", [1, 2])
 def test_wdgwars_mesh_resumes_its_cursor_and_keeps_refused_counts(tmp_path, monkeypatch, accept_first, fail_after):

@@ -48,6 +48,35 @@ def test_queued_job_survives_restart_and_only_polls_its_canonical_route(tmp_path
     assert up.run_pass() is False and len(requests) == 4 and path.read_bytes() == before
 
 
+@pytest.mark.parametrize("aircraft", [False, True])
+def test_pending_only_pass_finishes_accepted_file_but_leaves_other_logs_untouched(tmp_path, monkeypatch, aircraft):
+    path, key_path = setup_upload(tmp_path, aircraft)
+    later = make_log(tmp_path / "logs", name="quartermaster_20261119-110640.wigle.csv")
+    before = path.read_bytes(), later.read_bytes()
+    requests = []
+    monkeypatch.setattr(uploads, "WDGWARS_AIRCRAFT_BATCH", 1)
+
+    def request(method, url, headers, parts=(), **kwargs):
+        requests.append((method, url))
+        if len(requests) == 1:
+            return 202, b'{"ok":true,"job_id":7}'
+        if method == "GET":
+            return reply({"ok": True, "status": "done", "result": {"aircraft_imported": 1}})
+        assert aircraft and url.endswith("/api/upload")
+        return reply({"ok": True, "aircraft_imported": 1})
+
+    monkeypatch.setattr(uploads, "_request", request)
+    up = uploads.Uploader(tmp_path, {"auto_upload": False}, accounts_path=key_path)
+    assert up.run_pass() is True
+    restarted = uploads.Uploader(tmp_path, {"auto_upload": False}, accounts_path=key_path)
+    assert restarted.run_pass(pending_only=True) is False
+    assert [item[0] for item in requests] == (["POST", "GET", "POST"] if aircraft else ["POST", "GET"])
+    assert restarted.ledger.state(path.name, "wdgwars") == uploads.DONE
+    assert restarted.ledger.entry(later.name, "wdgwars") == {}
+    assert restarted.run_pass(pending_only=True) is False
+    assert (path.read_bytes(), later.read_bytes()) == before
+
+
 @pytest.mark.parametrize("answer", [
     (200, b"<html>temporarily unavailable</html>"), (200, b"{}"), (404, b"{}"), (503, b"{}"),
     reply({"ok": True, "job_id": 8, "status": "done", "result": {}}),
