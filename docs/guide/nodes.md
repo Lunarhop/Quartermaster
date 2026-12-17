@@ -160,8 +160,9 @@ ESP32 node options and do not offer the Scout profile. A known Scout cannot fall
 
 Quartermaster 1.5.7 offers two separate Scout firmware choices in **Node > Flash a node**:
 **Scout Cap USB** for detached USB node operation, and **Scout Cap GPIO (experimental)** for seated C5 data
-through the top connector. Both images are flashed through the Scout's own USB socket while detached from
-the powered-off host. The CardputerZero can perform that USB flash itself; a PC is not required.
+through the top connector. Both images are flashed through the Scout's own USB socket while the cap is detached.
+Power the CardputerZero fully off before detaching the cap. To use the CardputerZero as the USB flashing host,
+power it back on with the cap still detached; a PC is not required.
 GPIO-only flashing is not supported.
 
 For seated operation, follow the [first-installation guide](../Scout-GPIO-Flow.md#first-installation-on-cardputerzero).

@@ -19,15 +19,17 @@ The tested combination is CardputerZero with Raspberry Pi Compute Module 0 Rev 1
 and Pingequa factory firmware `1.1.0`. The application also checks the UART mapping, display binding and GPS
 clock before sending a request. The factory image remains on the cap throughout the trial.
 
-The [source-only helper](../tools/scout_gpio_trial.py) checks the kernel, board and overlay identities plus the
+The [trial helper](../tools/scout_gpio_trial.py) checks the kernel, board and overlay identities plus the
 ordered boot directives of the tested profile. Comments and whitespace in `config.txt` are allowed. Different
 boot directives, vendor overlays or kernels are refused. The helper also refuses an existing firmware UART,
 `autoboot.txt`, `tryboot.txt`, its reservation overlay or an existing receipt directory. A failed preflight means
 the host needs a separate compatibility review. Keep the checks enabled.
 
-This helper is not installed or run by the Quartermaster package. It creates two new boot files only after an
-explicit `--stage` command. The normal `config.txt` stays byte-for-byte intact. The helper neither reboots nor
-opens a UART, controls power or applies a live overlay. An ordinary subsequent boot uses the original
+The steps below use the helper from the tagged 1.5.6 source. Quartermaster 1.5.7 also bundles it as a dependency
+of the explicit persistent setup tool. Package installation never runs its trial actions. The helper creates
+two new boot files only after an explicit `--stage` command. The normal `config.txt` stays byte-for-byte intact.
+The helper neither reboots nor opens a UART, controls power or applies a live overlay. An ordinary subsequent
+boot uses the original
 configuration, as documented by [Raspberry Pi's tryboot mechanism](https://www.raspberrypi.com/documentation/computers/raspberry-pi.html#tryboot).
 
 ## Prepare the trial

@@ -188,9 +188,10 @@ separate [persistent FLOW setup](Scout-GPIO-Flow.md#first-installation-on-cardpu
 boot configuration only after an explicit `--enable`. **Scout GPIO link is not configured.** means the
 separate host setup is absent or does not match the checked profile.
 The optional [GPIO identification trial](Scout-GPIO-Trial.md) documents setup, the supported host profile and
-rollback using a source-only helper. The helper refuses incompatible or customized boot configurations and
-creates a one-boot trial. It is not installed or run by the Quartermaster package. Different kernels and
-vendor overlays require their own display, pin-ownership and clock validation before this UART profile can be enabled.
+rollback using the trial helper. The helper refuses incompatible or customized boot configurations and
+creates a one-boot trial. Quartermaster 1.5.7 also bundles it as a dependency of the explicit persistent setup
+tool; package installation never runs its trial actions. Different kernels and vendor overlays require their
+own display, pin-ownership and clock validation before this UART profile can be enabled.
 
 The check sends one short `PING` and then `QUIET`, verifies the factory replies, and closes the connection.
 It requires the expected UART driver and GPIO mapping, an intact display connection, the checked GPS clock,
