@@ -114,6 +114,8 @@ For an explicit full-band hardware check, stop Wardrive or Recon and choose
 It uses the All USB policy and automatic monitor selection for that session without replacing the saved
 **All adapters listen**, **Monitor adapter**, **Listen pattern**, or per-radio band preferences.
 
+![The USB monitor selector includes an explicit Debug all USB choice](../screens/settings-monitor-debug.png)
+
 Each eligible external USB radio independently visits all its kernel-enabled frequencies. Unlike normal
 All USB, this diagnostic mode does not divide the channel list between adapters. A tri-band radio can test
 2.4, 5 and 6 GHz; a dual-band radio tests only its enabled bands. Product names such as AC1200 do not determine
