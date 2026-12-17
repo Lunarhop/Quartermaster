@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.5.8~rc1
+## 1.5.8~rc2
 
 - **Queued WDGWars uploads.** One manual Upload now follows an accepted job with bounded status checks even when automatic uploads are off. It retains the job ID and does not start unrelated uploads. A job still pending after the polling window can be checked again without resending the queued file.
 - **Upload receipts and recovery.** Incomplete or ambiguous mesh receipts remain unconfirmed instead of settling an entire batch. Damaged upload-history entries are isolated while valid receipts are preserved. Repair saves a private copy of the original history first; records with uncertain delivery require review before an explicit retry. Existing recording files are retained.

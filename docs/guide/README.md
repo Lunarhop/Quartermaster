@@ -1,6 +1,6 @@
 # Quartermaster user guide
 
-This guide covers Quartermaster 1.5.8~rc1 on the M5Stack CardputerZero and the shared application features.
+This guide covers Quartermaster 1.5.8~rc2 on the M5Stack CardputerZero and the shared application features.
 This local test preview includes upload recovery and radio-assignment fixes; it has not replaced the stable store build.
 Its screenshots use rendered sample data. The installation pages link to the platform-specific downloads.
 CardputerZero and Waveshare DIY have separate packages and downloads. The DIY images remain marked
