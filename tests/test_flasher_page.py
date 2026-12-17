@@ -104,9 +104,10 @@ def test_damaged_firmware_is_refused(tmp_path):
         flasher_page.files(source / "quartermaster-node.json")
 
 
-def test_generic_browser_page_cannot_be_generated_with_the_scout_profile():
+@pytest.mark.parametrize("profile", flasher.SCOUT_PROFILES)
+def test_generic_browser_page_cannot_be_generated_with_the_scout_profile(profile):
     with pytest.raises(SystemExit, match="use the app for Scout"):
-        flasher_page.files(flasher.SCOUT_MANIFEST)
+        flasher_page.files(flasher.manifest_for(profile))
 
 
 def test_the_page_loads_only_the_pinned_installer():

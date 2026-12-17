@@ -106,7 +106,7 @@ def test_prepared_gpio_slot_appears_under_my_nodes_without_registering_a_node(tm
     assert isinstance(app.screen, screens.Nodes)
     assert app.screen.rows(app) == [("scout-gpio", None)]
     text = screen_text(app, drawn)
-    assert "Scout Cap" in text and "Factory GPIO" in text and "Check" in text
+    assert "Scout Cap" in text and "Top connector" in text and "Check" in text
     assert "Ready" not in text and "Scanning" not in text and "No nodes yet" not in text
     assert presence == [{"cardputer": True}]
     assert app.cfg == before and not app.nodes.known() and not app.nodes.found()
@@ -136,7 +136,7 @@ def test_nodes_row_opens_details_and_retains_last_check_without_persisting_a_nod
     press(app, "ESC")
     assert isinstance(app.screen, screens.Nodes)
     text = screen_text(app, drawn)
-    assert "Last verified" in text and "Factory GPIO" in text
+    assert "Last verified" in text and "Top connector" in text
     assert "Ready" not in text and "Scanning" not in text
     press(app, "ENTER")
     text = screen_text(app, drawn)
@@ -178,7 +178,7 @@ def test_live_managed_usb_scout_has_one_row_and_keeps_normal_node_controls(tmp_p
     app.open_nodes()
     rows = app.screen.rows(app)
     assert len(rows) == 1 and rows[0][0] == "known" and rows[0][1]["id"] == ONE
-    assert not presence and "Factory GPIO" not in screen_text(app, drawn)
+    assert not presence and "Top connector" not in screen_text(app, drawn)
     assert node_screen.value(app, "nodes")[0] == "1 node"
     press(app, "ENTER")
     assert isinstance(app.screen, screens.NodeDetail) and app.screen.node_id == ONE
@@ -256,7 +256,7 @@ def test_check_requires_an_explicit_action_and_displays_only_factory_identity(tm
     assert callable(calls[0]["cancelled"])
     assert "Verified at last check" in text and "Pingequa 1.1.0" in text
     assert "Host GPS" in text and "Locked" in text
-    assert "Identity check only. No node or hub link." in text
+    assert "Unavailable" in text and "Factory firmware: hub unavailable." in text
     assert not app.nodes.known() and not app.nodes.found()
     clock[0] += 5
     assert "Last checked 5 s ago" in screen_text(app, drawn)

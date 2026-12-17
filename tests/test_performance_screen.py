@@ -39,6 +39,17 @@ def test_diagnostic_export_waits_for_recording_to_stop(tmp_path):
     app.stop_wardrive()
 
 
+def test_diagnostics_shows_audio_backlog_and_overflow(tmp_path):
+    app = make_app(tmp_path)
+    app.player = SimpleNamespace(audio_status=lambda: {
+        "pending": 2, "coalesced": 7, "expired": 1, "played": 9, "failures": 0})
+    rows = Diagnostics().rows(app)
+    assert ("Tones waiting", "2") in rows
+    assert ("Tones started", "9") in rows
+    assert ("Queue full", "7") in rows
+    assert ("Expired", "1") in rows
+
+
 @pytest.mark.parametrize("active", ["fox", "transition"])
 def test_diagnostics_does_not_write_during_foxhunt_or_a_drive_transition(tmp_path, active):
     app = make_app(tmp_path)

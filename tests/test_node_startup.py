@@ -39,8 +39,8 @@ def run_c(tmp_path, source):
     subprocess.run([str(binary)], check=True, capture_output=True, text=True)
 
 
-@pytest.mark.parametrize("scout", [0, 1])
-def test_usb_commands_wait_for_hub_air_and_scanner_initialization(tmp_path, scout):
+@pytest.mark.parametrize("usb,gpio", [(0, 0), (1, 0), (0, 1)], ids=["generic", "scout-usb", "scout-gpio-disarmed"])
+def test_usb_commands_wait_for_hub_air_and_scanner_initialization(tmp_path, usb, gpio):
     startup = function("main.c", "void app_main(void)")
     # Stop before the permanent servicing loop; execute the actual complete startup sequence.
     startup = startup[:startup.index("    uint32_t last_status")] + "}\n"
@@ -118,7 +118,9 @@ static void button_setup(void) {++button_calls;}
 static void scan_init(const char *country) {assert(!receiver); scan_ready = 1;}
 static void uplink_hello(void) {assert(scan_ready && !receiver); hello_queued = 1;}
 '''
-    source = "#define NODE_SCOUT_USB %d\n" % scout + source
+    source = ("#define NODE_SCOUT_USB %d\n#define NODE_SCOUT_GPIO %d\n"
+              "#define NODE_SCOUT_BOARD (NODE_SCOUT_USB || NODE_SCOUT_GPIO)\n"
+              "#define NODE_SCOUT_GPIO_POLL_BENCH 0\n") % (usb, gpio) + source
     source += function("uplink.c", "void uplink_init(size_t tx_buf, bool gpio)")
     source += function("uplink.c", "void uplink_start(void)")
     source += startup
@@ -126,9 +128,9 @@ static void uplink_hello(void) {assert(scan_ready && !receiver); hello_queued = 
 int main(void) {
     app_main();
     assert(command_runs == 1 && tasks == 2 && usb_calls == 1);
-    assert(uart_calls == (NODE_SCOUT_USB ? 0 : 3));
-    assert(gpio_calls == !NODE_SCOUT_USB && led_calls == !NODE_SCOUT_USB && button_calls == !NODE_SCOUT_USB);
-    assert(NODE_SCOUT_USB ? led_pins == 0 : led_pins != 0);
+    assert(uart_calls == (NODE_SCOUT_BOARD ? 0 : 3));
+    assert(gpio_calls == !NODE_SCOUT_BOARD && led_calls == !NODE_SCOUT_BOARD && button_calls == !NODE_SCOUT_BOARD);
+    assert(NODE_SCOUT_BOARD ? led_pins == 0 : led_pins != 0);
     uplink_start();
     assert(command_runs == 1 && tasks == 2);
     return 0;

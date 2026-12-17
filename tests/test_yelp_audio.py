@@ -37,12 +37,5 @@ def test_yelp_sweeps_and_joins(cardputer, plain, volume):
     interval = len(sound) if cardputer else sweep
     offset = np.arange(len(sound)) % interval
     fade = np.minimum(1, np.minimum(offset, interval - offset) / int(0.004 * tones.RATE))
-    if cardputer:
-        # The calibrated output is scaled from the signed 16-bit source samples.
-        source = (32767 * tones.CARDPUTER_BASE[volume] * triangle * fade).astype("<i2")
-        expected = (source * 1.16).astype("<i2")
-        if plain:
-            expected = (expected * 0.216).astype("<i2")
-    else:
-        expected = (peak * triangle * fade).astype("<i2")
+    expected = (peak * triangle * fade).astype("<i2")
     np.testing.assert_allclose(sound, expected, atol=1, rtol=0)

@@ -92,8 +92,10 @@ that is plugged in or through other nodes on the way.</p>
 channels and leaves the many 5 GHz channels to the C5s. Mix them as you like, up to 20 nodes.</p>
 
 <h2>Flash a board</h2>
-<p class="warn"><strong>Scout Cap / Pro:</strong> use the separate <strong>Scout Cap / Pro C5</strong> profile in
-the CardputerZero app's <strong>Node &gt; Flash a node</strong>. The buttons on this page install standard node
+<p class="warn"><strong>Scout Cap:</strong> choose <strong>Scout Cap USB</strong> or
+<strong>Scout Cap GPIO (experimental)</strong> in the CardputerZero app's <strong>Node &gt; Flash a node</strong>.
+Both use detached USB flashing; the GPIO image needs separate host setup for seated operation.
+The buttons on this page install standard node
 images and must not be used for Scout. Power everything off and detach Scout from the CardputerZero before
 connecting its USB cable; keep it detached throughout USB flashing and use.
 <a href="https://github.com/valleytechsolutions/Quartermaster/blob/main/docs/Scout-Cap.md">Scout instructions</a>.</p>

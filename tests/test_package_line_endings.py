@@ -34,6 +34,13 @@ def crlf_checkout(tmp_path, monkeypatch):
     (assets.parent / "__init__.py").write_bytes(b'__version__ = "test"\r\n')
     (assets / "node-firmware-notices.txt").write_bytes(b"Notices\r\n")
     (assets / "node.bin").write_bytes(BINARY)
+    support = source / "tools"
+    support.mkdir()
+    for name in ("scout_gpio_setup.py", "scout_gpio_trial.py"):
+        (support / name).write_bytes(b'"""Package fixture."""\r\n')
+    (support / "scout_gpio_trial").mkdir()
+    (support / "scout_gpio_trial/scout-header-reserve.dtbo").write_bytes(BINARY)
+    (support / "scout_gpio_trial/manifest.json").write_bytes(b'{}\r\n')
     pictures = source / "docs/screens/diy"
     pictures.mkdir(parents=True)
     (pictures.parent / "waveshare-preview.png").write_bytes(BINARY)
@@ -58,6 +65,9 @@ def check_stage(stage, target, source):
                        "usr/lib/tmpfiles.d/quartermaster.conf"]
         assert (stage / "usr/share/APPLaunch/share/images/quartermaster.png").read_bytes() == \
             (source / "packaging/icon-launcher.png").read_bytes()
+        for name in ("scout_gpio_setup.py", "scout_gpio_trial.py"):
+            assert b"\r" not in (app / "tools" / name).read_bytes()
+        assert (app / "tools/scout_gpio_trial/scout-header-reserve.dtbo").read_bytes() == BINARY
     for name in text_files:
         data = (stage / name).read_bytes()
         assert b"\r" not in data, name

@@ -10,7 +10,7 @@ from quartermaster.lora import sx1262
 from quartermaster.system import config
 from quartermaster.ui import hat, keys, screens
 from quartermaster.ui.square import SquareUI
-from tests.release_versions import PI_VERSION, VERSION
+from tests.release_versions import PI_VERSION, STABLE_VERSION, VERSION
 from tools import build_deb, imager_os_list, pi_release_notes
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -171,10 +171,14 @@ def test_the_readme_says_which_version_it_is_for_and_that_the_two_versions_can_d
     assert "version numbers can differ" in which and "This page is for Quartermaster %s." % VERSION in which
     assert "**About**" in which and "](CHANGELOG.md)" in which
     assert "\n## %s\n" % VERSION in read(ROOT / "CHANGELOG.md")
+    if "~" in VERSION:
+        assert "**local test preview**" in which
+        assert REPO + "/releases/tag/v" + STABLE_VERSION in which
+        assert REPO + "/releases/tag/v" + VERSION not in text
     assert '"Version %s" % __version__' in read(ROOT / "quartermaster/ui/screens/about.py")
     assert '"Quartermaster " + __version__' in read(ROOT / "quartermaster/ui/square.py")
     cardputer = section(section(text, "## Install"), "### On a CardputerZero")
-    older = [part for part in cardputer.split("\n\n") if "older version than %s" % VERSION in part]
+    older = [part for part in cardputer.split("\n\n") if "older version than %s" % STABLE_VERSION in part]
     assert len(older) == 1
     for words in ("AppStore", "one command", "**About**", "**Power guard**", "**Stop, don't save**",
                   "aircraft viewer"):

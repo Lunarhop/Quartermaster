@@ -172,7 +172,12 @@ def test_existing_quartermaster_scout_uses_cached_identification_without_factory
     scout = FakeNode(ONE, board="scout-c5", firmware="1.3.1-scout.1", caps="wifi24+wifi5+ble+espnow")
     app, rig = node_app(tmp_path, ports={"ttyACM0": ("303a:1001", NATIVE, scout)}, configured=(ONE,))
     commands, ports, before = list(scout.commands), len(rig.bus.ports), copy.deepcopy(app.cfg)
-    open_check(app)
+    app.open("Node")
+    press(app, "S")
+    assert isinstance(app.screen, screens.Nodes)
+    assert ("U", "Scout USB") in app.screen.hints(app)
+    press(app, "U")
+    assert isinstance(app.screen, ScoutUSB)
     text = screen_text(app, drawn)
     assert "Quartermaster" in text and "1.3.1-scout.1" in text
     press(app, "ENTER")

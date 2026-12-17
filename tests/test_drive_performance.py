@@ -102,6 +102,18 @@ def test_counters_are_bounded_and_diagnostics_are_allowlisted():
     assert "mt7921u" in output and "0e8d:7961" in output
 
 
+def test_audio_diagnostics_export_only_nonnegative_integer_counters():
+    player = types.SimpleNamespace(audio_status=lambda: {
+        "pending": 3, "coalesced": 7, "expired": 2, "played": 11, "failures": 0,
+        "tone": "private-custom-file", "error": "private error", "serial": "secret"})
+    found = diagnostics.collect({}, [], player=player)
+    assert found["audio"] == {"pending": 3, "coalesced": 7, "expired": 2, "played": 11, "failures": 0}
+    assert "private" not in json.dumps(found) and "secret" not in json.dumps(found)
+    player.audio_status = lambda: {"pending": True, "coalesced": -1, "expired": float("nan"),
+                                   "played": "12", "failures": 0}
+    assert diagnostics.collect({}, [], player=player)["audio"] == {"failures": 0}
+
+
 @pytest.mark.parametrize("raw", [b"{", b"[]", b'{"schema": 2}', b"x" * (performance.MAX_BYTES + 1)])
 def test_bad_or_oversized_reports_are_not_read(tmp_path, raw):
     log = tmp_path / "quartermaster_20261215-000000.wigle.csv"
