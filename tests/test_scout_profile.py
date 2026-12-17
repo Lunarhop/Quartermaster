@@ -12,6 +12,9 @@ from quartermaster.nodes import scout_profile
 def installed(tmp_path):
     path = tmp_path / scout_profile.MARKER
     path.parent.mkdir(parents=True)
+    # Model the helper's protected directories, independently of the test runner's umask.
+    (tmp_path / "etc").chmod(0o755)
+    path.parent.chmod(0o755)
     path.write_text(json.dumps(scout_profile.PROFILE))
     path.chmod(0o644)
     return tmp_path, path

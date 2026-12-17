@@ -136,8 +136,8 @@ def build(out, target="cardputer"):
             for name in ("scout_gpio_setup.py", "scout_gpio_trial.py"):
                 copy_linux_text(HERE / "tools" / name, support / name)
             shutil.copytree(HERE / "tools/scout_gpio_trial", support / "scout_gpio_trial")
-        if not pi and not compileall.compile_dir(str(app_dir / "quartermaster"), quiet=1,
-                                                 ddir="/%s/apps/%s/quartermaster" % (PREFIX, pkg),
+        if not pi and not compileall.compile_dir(str(app_dir), quiet=1,
+                                                 ddir="/%s/apps/%s" % (PREFIX, pkg),
                                                  invalidation_mode=py_compile.PycInvalidationMode.CHECKED_HASH):
             raise SystemExit("The app did not compile")
         helper = stage / "usr/lib" / pkg / "radiod.py"
