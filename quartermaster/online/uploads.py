@@ -63,12 +63,13 @@ def log_paths(folder):
 
 class Outcome:
     """What a site did with a file. sent: confirmed mesh nodes, or confirmed Wardrift aircraft parts."""
-    __slots__ = ("state", "detail", "ref", "sent", "counts", "job")
+    __slots__ = ("state", "detail", "ref", "sent", "counts", "job", "pending")
 
-    def __init__(self, state, detail="", ref="", sent=0, counts=None, job=None):
+    def __init__(self, state, detail="", ref="", sent=0, counts=None, job=None, pending=False):
         self.state, self.detail, self.ref, self.sent = state, str(detail)[:160], str(ref)[:64], sent
         self.counts = counts
         self.job = job
+        self.pending = pending
 
     def __repr__(self):
         return "Outcome(%r, %r, %r)" % (self.state, self.detail, self.ref)
@@ -236,7 +237,7 @@ def _wdgwars_job(accounts, base, job):
     if data.get("error"):
         return unknown
     if state in ("queued", "processing"):
-        return Outcome(RETRY, "WDGWars job %d is %s; will check again" % (job, state), job, job=job)
+        return Outcome(RETRY, "WDGWars job %d is %s; will check again" % (job, state), job, job=job, pending=True)
     if state != "done" or not isinstance(result, dict):
         return unknown
     if result.get("ok") is False or result.get("success") is False or result.get("error"):
@@ -261,7 +262,7 @@ def _wdgwars_upload(path, accounts, base, file_type="text/csv", job=None):
     if status in (200, 201, 202) and data.get("ok") is True and not data.get("error"):
         job = data.get("job_id")
         if type(job) is int and job > 0:
-            return Outcome(RETRY, "WDGWars queued it (job %d); processing is pending" % job, job, job=job)
+            return Outcome(RETRY, "WDGWars queued it (job %d); processing is pending" % job, job, job=job, pending=True)
         if status != 202 and "job_id" not in data:
             return Outcome(DONE, "WDGWars has it")
     if status in (200, 201, 202):
@@ -482,7 +483,7 @@ def _wdgwars_aircraft(path, accounts, base, sent=0, counts=None, progress=None, 
                 if type(queued) is int and queued > 0:
                     pending = len(part)
                     return partial(Outcome(RETRY, "WDGWars queued an aircraft batch (job %d)" % queued,
-                                           queued, job=queued))
+                                           queued, job=queued, pending=True))
         if status in (201, 202) and answer.get("ok") is not False and not answer.get("error"):
             return partial(Outcome(RETRY, "WDGWars answered without a valid aircraft receipt. "
                                    "Delivery is unconfirmed; will retry"))
@@ -708,11 +709,14 @@ _UPLOAD = {"wigle": _wigle_upload, "wdgwars": _wdgwars_upload, "wardrift": _ward
 _TEST = {"wigle": _wigle_test, "wdgwars": _wdgwars_test, "wardrift": _wardrift_test}
 
 
-def upload(service, path, accounts, endpoints=None, reporter=None, sent=0, progress=None, counts=None, job=None):
+def upload(service, path, accounts, endpoints=None, reporter=None, sent=0, progress=None, counts=None, job=None,
+           job_only=False):
     path = Path(path)
     if service not in sites(path.name):
         return Outcome(REJECTED, "Not for %s" % keys.SERVICE_NAMES[service])
     base = (endpoints or ENDPOINTS)[service]
+    if job_only and service == "wdgwars":
+        return _guarded(lambda: _wdgwars_job(accounts, base, job))
     if mesh.is_mesh(path):
         if service == "wdgwars":
             return _guarded(lambda: _wdgwars_mesh(path, accounts, base, sent, counts, progress))
@@ -751,6 +755,8 @@ class Ledger:
         entry = dict(entry) if isinstance(entry, dict) else {}
         entry.update(state=REJECTED, review=True,
                      detail="Upload history needs review. Check the site before retrying this file")
+        if type(entry.get("job")) is int and entry["job"] > 0:
+            entry["job_review"] = True
         return entry
 
     def _load(self):
@@ -817,13 +823,18 @@ class Ledger:
             if field in clean and not isinstance(clean[field], str):
                 clean[field] = ""
         state = clean.get("state", "")
-        if state not in (*SETTLED, AUTH, RETRY, ""):
+        if state not in (*SETTLED, AUTH, RETRY):
             return self._held(clean)
         # A damaged display/attempt counter must not invalidate a confirmed receipt. Progress, however,
         # decides which records would be sent next: preserve it for review instead of resetting to zero.
         if state in SETTLED:
             return clean
         if "job" in clean and (type(clean["job"]) is not int or clean["job"] <= 0):
+            return self._held(clean)
+        if "job_review" in clean:
+            if clean["job_review"] is True and service == "wdgwars" and \
+                    type(clean.get("job")) is int and clean["job"] > 0:
+                return clean
             return self._held(clean)
         sent = clean.get("sent", 0)
         if type(sent) is not int or sent < 0:
@@ -865,6 +876,17 @@ class Ledger:
             entry = self.data.setdefault(name, {}).setdefault(service, {})
             entry.update(state=outcome.state, detail=outcome.detail, ref=outcome.ref, time=int(now),
                          tries=int(entry.get("tries", 0)) + 1)
+            if entry.get("job_review") is True and service == "wdgwars" and \
+                    type(entry.get("job")) is int and entry["job"] > 0:
+                # A readable job result cannot recover a damaged batch cursor. Keep the original progress
+                # and job identity; this was a status check, not evidence that the entire file is delivered.
+                if outcome.state in SETTLED:
+                    entry.update(state=REJECTED, review=True, job_result=outcome.state, job_detail=outcome.detail,
+                                 job_receipt=outcome.counts,
+                                 detail=("WDGWars job %s %s. Batch history needs review before retrying this file" %
+                                         (entry["job"], "finished" if outcome.state == DONE else "failed")))
+                self._save()
+                return not self.unsaved
             if outcome.job is not None and outcome.state not in SETTLED:
                 entry["job"] = outcome.job
             else:
@@ -891,9 +913,10 @@ class Ledger:
                                     (not e.get("review") or name is not None)]:
                         entry = services[service]
                         job = entry.get("job")
-                        if entry.get("review") and type(job) is int and job > 0:
+                        if service == "wdgwars" and entry.get("review") and type(job) is int and job > 0 and \
+                                entry.get("job_result") not in SETTLED:
                             # Even an explicit retry must retain an already accepted server job.
-                            entry.update(state=RETRY)
+                            entry.update(state=RETRY, job_review=True)
                             entry.pop("review", None)
                         else:
                             del services[service]
@@ -988,6 +1011,9 @@ class Uploader:
         self._with_rows = set()
         self._job_polls = {}
         self._polling = False
+        self._last_polled_job = None
+        self._job_waiting = False
+        self._ordinary_retry = False
         self.reporter = Reporter(cfg, clock)
 
     def start(self):
@@ -1031,12 +1057,13 @@ class Uploader:
             except Exception:
                 faults.note("Uploads")
                 retry, jobs = True, set()
-            self.failures = self.failures + 1 if retry else 0
+                self._ordinary_retry = True
+            self.failures = self.failures + 1 if retry and (self._ordinary_retry or not self._job_waiting) else 0
             delay = BACKOFF[min(self.failures, len(BACKOFF)) - 1] if retry else IDLE_CHECK
             self._polling = bool(jobs)
-            if jobs:
-                attempt = min(self._job_polls.get(job, 0) for job in jobs)
-                delay = min(delay, JOB_POLL_BACKOFF[min(attempt, len(JOB_POLL_BACKOFF) - 1)])
+            if jobs and self._job_waiting and not self._ordinary_retry:
+                attempt = self._job_polls.get(self._last_polled_job, 0)
+                delay = JOB_POLL_BACKOFF[min(attempt, len(JOB_POLL_BACKOFF) - 1)]
             self.next_try = self.clock() + delay if jobs or retry and self.cfg.get("auto_upload", True) else None
 
     def _pending_jobs(self):
@@ -1083,14 +1110,20 @@ class Uploader:
     def run_pass(self, pending_only=False):
         """Try missing uploads, or only finish previously accepted jobs. True means work remains unconfirmed."""
         with self._pass:
+            self._last_polled_job, self._job_waiting, self._ordinary_retry = None, False, False
             if not self.ledger.save():
+                self._ordinary_retry = True
                 return True
             accounts = self._accounts()
             services = [s for s in keys.ready(accounts) if s not in self.blocked]
-            pending = self._pending_jobs() if pending_only else None
+            pending = self._pending_jobs()
+            next_job = min(pending, key=lambda job: (self._job_polls.get(job, 0), job)) if pending else None
+            paths = self.logs()
+            if next_job is not None:
+                paths.sort(key=lambda path: (path.name != next_job[0], path.name))
             retry = False
             try:
-                for path in self.logs():
+                for path in paths:
                     waiting = [s for s in services if s in sites(path.name) and not self.ledger.settled(path.name, s)]
                     if not waiting:
                         continue
@@ -1107,7 +1140,11 @@ class Uploader:
                             extra["job"] = entry["job"]
                             if job_key is not None:
                                 self._job_polls[job_key] = self._job_polls.get(job_key, 0) + 1
-                        if mesh.is_mesh(path) or adsb.is_aircraft(path):
+                                self._last_polled_job = job_key
+                        if entry.get("job_review") is True and service == "wdgwars" and \
+                                job_key is not None and job_key[1] > 0:
+                            extra["job_only"] = True
+                        elif mesh.is_mesh(path) or adsb.is_aircraft(path):
                             extra.update({"sent": entry.get("sent", 0),
                                      "progress": lambda outcome: path.exists() and
                                      self.ledger.record(path.name, service, outcome, self.clock())})
@@ -1115,7 +1152,12 @@ class Uploader:
                                 extra["reporter"] = self.reporter
                             extra["counts"] = entry.get("counts")
                         outcome = self.sender(service, path, accounts, self.endpoints, **extra)
+                        if outcome.state == RETRY and not getattr(outcome, "pending", False):
+                            self._ordinary_retry = True
+                        if service == "wdgwars":
+                            self._job_waiting = getattr(outcome, "pending", False)
                         if self.ledger.unsaved:
+                            self._ordinary_retry = True
                             self.last[service] = (outcome.state, outcome.detail, self.clock())
                             return True
                         if not path.exists():
@@ -1127,6 +1169,7 @@ class Uploader:
                             self.last[service] = (RETRY, "WDGWars job still unconfirmed. Press Upload to check again; "
                                                   "the queued file will not be resent", self.clock())
                         if not saved:
+                            self._ordinary_retry = True
                             return True
                         if outcome.state == AUTH:
                             self.blocked[service] = True

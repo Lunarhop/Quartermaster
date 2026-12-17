@@ -103,6 +103,7 @@ def test_attempt_counters_recover_without_invalidating_success_or_pending_job(tm
 
 
 @pytest.mark.parametrize("fields", [
+    {"state": ""}, {"state": "", "sent": 3},
     {"sent": "broken"}, {"sent": []}, {"sent": True}, {"sent": -1},
     {"sent": 1, "counts": []}, {"sent": 1, "counts": {"new": "broken"}},
     {"job": []}, {"job": "7"}, {"job": True}, {"job": 0}, {"state": []},
@@ -115,6 +116,18 @@ def test_unsafe_progress_is_held_instead_of_resetting_and_reposting(tmp_path, fi
     assert up.run_pass() is False and calls == []
     entry = uploads.Ledger(path).entry(FIRST, "wdgwars")
     assert entry["state"] == uploads.REJECTED and entry["review"] is True
+
+
+@pytest.mark.parametrize("entry", [{}, {"ref": "receipt-44"}, {"state": "", "sent": 3}])
+def test_existing_receipt_without_a_recognized_state_is_not_an_absent_receipt(tmp_path, entry):
+    path = tmp_path / "uploads.json"
+    original = json.dumps({FIRST: {"wdgwars": entry}}).encode()
+    path.write_bytes(original)
+    calls = []
+    up = make_uploader(tmp_path, lambda *args, **kwargs: calls.append(args), names=(FIRST,))
+    assert up.run_pass() is False and not calls
+    assert up.ledger.entry(FIRST, "wdgwars")["review"] is True
+    assert list(tmp_path.glob(".uploads.json.recovery-*"))[0].read_bytes() == original
 
 
 @pytest.mark.parametrize("job", [[], "bad", "7", True, 0, -1])
@@ -137,6 +150,26 @@ def test_targeted_retry_keeps_a_valid_job_when_only_its_state_needed_review(tmp_
     ledger.reopen(FIRST)
     assert ledger.entry(FIRST, "wdgwars")["job"] == 7
     assert ledger.state(FIRST, "wdgwars") == uploads.RETRY
+
+
+@pytest.mark.parametrize("flag,job", [("bad", None), (True, None), (True, "bad"), (True, 0),
+                                     (False, 7), (1, 7), ([], 7), ("bad", 7)])
+def test_damaged_job_review_marker_cannot_start_status_checks(tmp_path, flag, job):
+    path = tmp_path / "uploads.json"
+    entry = dict(state=uploads.RETRY, job_review=flag)
+    if job is not None:
+        entry["job"] = job
+    path.write_text(json.dumps({FIRST: {"wdgwars": entry}}))
+    calls = []
+    up = make_uploader(tmp_path, lambda *args, **kwargs: calls.append(args), names=(FIRST,))
+    assert up.run_pass() is False and not calls
+    assert up.ledger.entry(FIRST, "wdgwars")["review"] is True
+    up.ledger.reopen(FIRST)
+    resumed = up.ledger.entry(FIRST, "wdgwars")
+    if type(job) is int and job > 0:
+        assert resumed["job_review"] is True and resumed["job"] == job
+    else:
+        assert resumed == {}
 
 
 @pytest.mark.parametrize("original", [b"[", b"[]", b"null", b'"broken"', b"\xff", b""])
@@ -213,7 +246,7 @@ def test_manual_upload_follows_accepted_job_without_sending_later_files(tmp_path
     def sender(service, path, *args, **kwargs):
         calls.append((service, path.name, kwargs.get("job")))
         if len(calls) < 3:
-            return uploads.Outcome(uploads.RETRY, "Queued / processing", job=7)
+            return uploads.Outcome(uploads.RETRY, "Queued / processing", job=7, pending=True)
         return uploads.Outcome(uploads.DONE, "Finished processing")
 
     up = make_uploader(tmp_path, sender)
@@ -242,7 +275,7 @@ def test_automatic_checks_of_manual_job_are_bounded_and_one_press_resumes_the_sa
 
     def queued(service, path, *args, **kwargs):
         calls.append(kwargs.get("job"))
-        return uploads.Outcome(uploads.RETRY, "Still processing", job=7)
+        return uploads.Outcome(uploads.RETRY, "Still processing", job=7, pending=True)
 
     up = make_uploader(tmp_path, queued, names=(FIRST,))
     up.kick(manual=True)
@@ -260,7 +293,8 @@ def test_turning_auto_off_keeps_polling_accepted_work_and_manual_offline_attempt
 
     def sender(service, path, *args, **kwargs):
         calls.append((path.name, kwargs.get("job")))
-        return uploads.Outcome(uploads.DONE) if kwargs.get("job") else uploads.Outcome(uploads.RETRY, job=7)
+        return uploads.Outcome(uploads.DONE) if kwargs.get("job") else \
+            uploads.Outcome(uploads.RETRY, job=7, pending=True)
 
     up = make_uploader(tmp_path, sender, cfg)
     loop_passes(up, 4, before=lambda step: cfg.update(auto_upload=False) if step == 2 else None)
@@ -295,3 +329,114 @@ def test_stopping_the_worker_does_not_drop_pending_job_or_start_a_request(tmp_pa
     up.ledger.record(FIRST, "wdgwars", uploads.Outcome(uploads.RETRY, job=7), 1)
     loop_passes(up, 0)
     assert not calls and uploads.Ledger(up.ledger.path).entry(FIRST, "wdgwars")["job"] == 7
+
+
+@pytest.mark.parametrize("auto", [False, True])
+def test_multiple_pending_jobs_are_polled_fairly_without_resetting_the_delay(tmp_path, auto):
+    calls = []
+
+    def sender(service, path, *args, **kwargs):
+        calls.append(kwargs["job"])
+        return uploads.Outcome(uploads.RETRY, "Processing", job=kwargs["job"], pending=True)
+
+    up = make_uploader(tmp_path, sender, cfg={"auto_upload": auto})
+    for name, job in ((FIRST, 7), (SECOND, 8)):
+        up.ledger.record(name, "wdgwars", uploads.Outcome(uploads.RETRY, job=job), 1)
+    delays = loop_passes(up, 8)
+    assert calls == [7, 8, 7, 8, 7, 8, 7, 8]
+    assert delays == [8, 10, 10, 20, 20, 30, 30, 60]
+
+
+@pytest.mark.parametrize("auto", [False, True])
+def test_second_job_can_finish_while_first_is_still_processing(tmp_path, auto):
+    calls = []
+
+    def sender(service, path, *args, **kwargs):
+        calls.append(kwargs["job"])
+        return uploads.Outcome(uploads.DONE) if kwargs["job"] == 8 else \
+            uploads.Outcome(uploads.RETRY, "Processing", job=7, pending=True)
+
+    up = make_uploader(tmp_path, sender, cfg={"auto_upload": auto})
+    for name, job in ((FIRST, 7), (SECOND, 8)):
+        up.ledger.record(name, "wdgwars", uploads.Outcome(uploads.RETRY, job=job), 1)
+    loop_passes(up, 4)
+    assert calls[:2] == [7, 8] and calls.count(8) == 1
+    assert up.ledger.state(SECOND, "wdgwars") == uploads.DONE
+    assert up.ledger.entry(FIRST, "wdgwars")["job"] == 7
+
+
+@pytest.mark.parametrize("auto", [False, True])
+def test_queued_jobs_use_network_backoff_when_status_checks_fail(tmp_path, auto):
+    calls = []
+
+    def sender(service, path, *args, **kwargs):
+        calls.append(kwargs["job"])
+        return uploads.Outcome(uploads.RETRY, "No internet connection", job=kwargs["job"])
+
+    up = make_uploader(tmp_path, sender, cfg={"auto_upload": auto})
+    for name, job in ((FIRST, 7), (SECOND, 8)):
+        up.ledger.record(name, "wdgwars", uploads.Outcome(uploads.RETRY, job=job), 1)
+    delays = loop_passes(up, 6)
+    assert calls == [7, 8, 7, 8, 7, 8]
+    assert delays == [8, *uploads.BACKOFF]
+
+
+@pytest.mark.parametrize("failing_service", ["wigle", "wardrift"])
+def test_healthy_job_does_not_accelerate_a_different_services_failure(tmp_path, failing_service):
+    calls = []
+
+    def sender(service, path, *args, **kwargs):
+        calls.append(service)
+        return uploads.Outcome(uploads.RETRY, "Processing", job=7, pending=True) if service == "wdgwars" else \
+            uploads.Outcome(uploads.RETRY, "Site temporarily unavailable")
+
+    up = make_uploader(tmp_path, sender, cfg={"auto_upload": True}, names=(FIRST,))
+    saved = {"wdgwars_key": "f" * 64}
+    saved.update({"wigle_name": "synthetic", "wigle_token": "synthetic"} if failing_service == "wigle" else
+                 {"wardrift_key": "wdk_synthetic"})
+    accounts.save(saved, up.accounts_path)
+    up.ledger.record(FIRST, "wdgwars", uploads.Outcome(uploads.RETRY, job=7), 1)
+    delays = loop_passes(up, 6)
+    assert calls.count("wdgwars") == calls.count(failing_service) == 6
+    assert delays == [8, *uploads.BACKOFF] and up.failures == 6
+
+
+@pytest.mark.parametrize("progress", [
+    {"sent": "damaged", "counts": dict(new=0, seen=0, unconfirmed=0, pending=1)},
+    {"sent": 0, "counts": []},
+    {"sent": 1, "counts": {"pending": "damaged"}},
+])
+@pytest.mark.parametrize("result", ["done", "failed"])
+def test_reviewed_job_with_damaged_aircraft_progress_gets_status_only_and_never_settles_file(
+        tmp_path, monkeypatch, progress, result):
+    name = "quartermaster_20261118-110640.aircraft.json.gz"
+    up = make_uploader(tmp_path, sender=uploads.upload, names=(name, SECOND))
+    entry = dict(state=uploads.RETRY, job=7, **progress)
+    original = json.dumps({name: {"wdgwars": entry}}).encode()
+    up.ledger.path.write_bytes(original)
+    up.ledger = uploads.Ledger(up.ledger.path)
+    assert up.ledger.entry(name, "wdgwars")["review"] is True
+    up.ledger.reopen(name)
+    up.ledger = uploads.Ledger(up.ledger.path)  # A restart must preserve status-only authorization.
+    requests = []
+
+    def request(method, url, headers, parts=(), **kwargs):
+        requests.append((method, url, parts))
+        reply = {"ok": True, "job_id": 7, "status": result, "result": {"aircraft_imported": 1}}
+        return 200, json.dumps(reply).encode()
+
+    monkeypatch.setattr(uploads, "_request", request)
+    monkeypatch.setattr(uploads.adsb, "load", lambda *a: pytest.fail("Damaged batch progress must not be used"))
+    assert up.run_pass(pending_only=True) is False
+    assert requests == [("GET", uploads.ENDPOINTS["wdgwars"] + "/api/v2/upload-job/7", ())]
+    saved = up.ledger.entry(name, "wdgwars")
+    assert saved["state"] == uploads.REJECTED and saved["review"] is True and saved["job"] == 7
+    assert saved["job_result"] == (uploads.DONE if result == "done" else uploads.REJECTED)
+    assert saved["sent"] == progress["sent"] and saved["counts"] == progress["counts"]
+    assert up.run_pass(pending_only=True) is False and len(requests) == 1
+    assert up.ledger.entry(SECOND, "wdgwars") == {}
+    up.ledger.reopen()
+    assert up.ledger.entry(name, "wdgwars")["review"] is True
+    up.ledger.reopen(name)  # A second deliberate file retry, after its completed job is reviewed.
+    assert up.ledger.entry(name, "wdgwars") == {}
+    assert list(tmp_path.glob(".uploads.json.recovery-*"))[0].read_bytes() == original
