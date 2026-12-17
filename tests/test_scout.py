@@ -122,19 +122,23 @@ def test_scout_hub_has_no_gpio_controls_and_relays_without_self_scanning(tmp_pat
     ("auto", "esp32c3", "scout", True, False),
     ("esp32c5", "esp32c5", "scout", False, False),
     ("esp32c5", "esp32c5", "scout", True, True),
+    ("auto", "esp32c3", "scout-gpio", True, False),
+    ("esp32c5", "esp32c5", "scout-gpio", False, False),
+    ("esp32c5", "esp32c5", "scout-gpio", True, True),
 ])
 def test_chip_and_profile_selection_is_checked_before_any_install(tmp_path, selected, actual, profile, native, accepted):
     rig = Rig(tmp_path, {})
     log = []
     fake = FakeFlasher(log)
     fake.chip = flasher.chip_named(actual)
-    target = dict(node=None, path=str(tmp_path / "ttyACM0"), native=native, expected_chip=selected, profile=profile)
+    target = dict(node=None, path=str(tmp_path / "ttyACM0"), native=native, expected_chip=selected, profile=profile,
+                  scout_detached=True)
     job = FlashJob(rig.manager, target, "first", fake, cardputer=True)
     job.run()
     assert (("install", "first") in log) is accepted
     assert job.state == ("done" if accepted else "failed")
-    if profile == "scout":
-        assert job.manifest == flasher.SCOUT_MANIFEST
+    if profile in flasher.SCOUT_PROFILES:
+        assert job.manifest == flasher.manifest_for(profile)
     assert hardware.port_holder(target["path"]) is None
 
 
@@ -278,7 +282,8 @@ def test_scout_reenumeration_ignores_new_nodes_with_another_profile(board):
 @pytest.mark.parametrize("profile", ["scout", "standard"])
 def test_boot_help_uses_the_selected_board_profile_without_guessed_scout_pins(tmp_path, drawn, profile):
     rig = Rig(tmp_path, {})
-    target = dict(node=None, path=str(tmp_path / "ttyACM0"), native=True, profile=profile, title="USB board")
+    target = dict(node=None, path=str(tmp_path / "ttyACM0"), native=True, profile=profile, title="USB board",
+                  scout_detached=True)
     job = FlashJob(rig.manager, target, "first", FakeFlasher([], error=flasher.NO_ANSWER), cardputer=True)
     job.run()
     screen = ui.Flashing(job)
@@ -308,7 +313,7 @@ def test_late_scout_discovery_preserves_its_identity_and_usb_profile(tmp_path, s
     rig.manager.scan()
     path = rig.manager.node(ONE)["port"]
     target = dict(node=selected_node, path=path, native=True, profile="standard", expected_chip="auto",
-                  title="ESP32", configured=False)
+                  title="ESP32", configured=False, scout_detached=True)
     log = []
     job = FlashJob(rig.manager, target, "update", FakeFlasher(log), cardputer=True)
     job.run()
@@ -359,7 +364,7 @@ def test_unknown_board_selected_as_scout_refuses_a_custom_standard_manifest_befo
     assert log == [] and hardware.port_holder(target["path"]) is None
 
 
-@pytest.mark.parametrize("profile", ["standard", "scout"])
+@pytest.mark.parametrize("profile", ["standard", "scout", "scout-gpio"])
 def test_known_native_c5_can_deliberately_select_a_first_install_profile(tmp_path, profile):
     from quartermaster.ui import screens
     from tests.test_ui import node_app, press
@@ -372,9 +377,9 @@ def test_known_native_c5_can_deliberately_select_a_first_install_profile(tmp_pat
     assert app.screen.options[app.screen.index][0] == "update"
     press(app, "DOWN", "ENTER")
     assert isinstance(app.screen, screens.Picker) and app.screen.title == "Node firmware"
-    assert [row[0] for row in app.screen.options] == ["standard", "scout"]
+    assert [row[0] for row in app.screen.options] == ["standard", "scout", "scout-gpio"]
     assert app.screen.options[app.screen.index][0] == "standard" and flashed == []
-    app.screen.index = 1 if profile == "scout" else 0
+    app.screen.index = [row[0] for row in app.screen.options].index(profile)
     press(app, "ENTER")
     assert isinstance(app.screen, screens.Confirm) and flashed == []
     press(app, "Y")
@@ -405,5 +410,7 @@ def test_known_scout_first_install_cannot_select_standard_firmware_even_from_a_s
     app.flash = lambda target, mode: flashed.append((target, mode))
     app.ask_flash(target)
     press(app, "DOWN", "ENTER")
+    assert [row[0] for row in app.screen.options] == ["scout", "scout-gpio"]
+    press(app, "ENTER", "Y")
     assert len(flashed) == 1 and flashed[0][1] == "first"
     assert flashed[0][0]["profile"] == "scout" and target["profile"] == "standard"

@@ -47,8 +47,9 @@ Every screen is rendered by the tests and compared with the committed pictures i
 the UI, redraw them and look at the difference before committing:
 
 ```sh
-.venv-13/bin/python tools/render_screens.py --out docs/screens          # CardputerZero
+.venv-13/bin/python tools/render_screens.py --out docs/screens --scale 2 # CardputerZero guide
 .venv-13/bin/python tools/render_screens.py --out docs/screens --diy    # both DIY HATs
+.venv-13/bin/python tools/render_screens.py --out screenshots           # native 320 x 170 store images
 ```
 
 ## Run it on a computer

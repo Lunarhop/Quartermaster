@@ -60,7 +60,8 @@ DIY = ("menu", "wardrive", "actions", "stop", "stop-no-save", "alert", "hardware
        "stats-wigle", "stats-wdgwars", "stats-wardrift", "keys", "phone-setup", "home-wifi", "keyboard", "aircraft",
        "aircraft-detail", "aircraft-route", "recon", "about", "node-menu", "biscuit", "biscuit-node", "jcmk",
        "jcmk-pairing", "jcmk-node", "nodes", "node-detail", "flashing", "flashed", "pairing",
-       "settings-monitor", "performance", "diagnostics", "logs-aircraft", "logs-mesh-filter")
+       "settings-monitor", "performance", "diagnostics", "diagnostics-audio", "radio-assignments", "radio-bands",
+       "radio-bluetooth", "logs-aircraft", "logs-mesh-filter")
 NODE_SECONDS = 754
 # What the three sites answer for the pictures of the Stats screens, and how much each main number grew in a week.
 SITES = {
@@ -376,6 +377,34 @@ def build(root, display=None, theme="dark"):
     return app
 
 
+def radio_assignment_screens(app, shot):
+    """Radio preference previews with sample identities and no device access."""
+    from quartermaster.system import radio_choices
+    from quartermaster.ui.screens.radio_assignments import RadioAssignments, choose_radio
+    depth = len(app.stack)
+    previous = app.cfg.get("radio_assignments", {})
+    adapters, bluetooth = app.hw.adapters, app.hw.bluetooth
+    try:
+        app.hw.adapters = [dict(ADAPTERS[0], radio_id="wifi:" + "1" * 32),
+                           dict(ADAPTERS[-1], radio_id="wifi:" + "2" * 32)]
+        app.hw.bluetooth = [{"name": "hci0", "external": False, "label": "Built-in Bluetooth",
+                             "radio_id": "bt:" + "3" * 32}]
+        app.cfg["radio_assignments"] = radio_choices.changed(app.cfg, app.hw.adapters[0], "5+6")
+        app.cfg["radio_assignments"] = radio_choices.changed(app.cfg, app.hw.bluetooth[0], "selected")
+        app.push(RadioAssignments())
+        shot("radio-assignments")
+        choose_radio(app, app.hw.adapters[0])
+        shot("radio-bands")
+        app.pop()
+        choose_radio(app, app.hw.bluetooth[0])
+        shot("radio-bluetooth")
+    finally:
+        while len(app.stack) > depth:
+            app.pop()
+        app.cfg["radio_assignments"] = previous
+        app.hw.adapters, app.hw.bluetooth = adapters, bluetooth
+
+
 def scout_status_pages(app, shot):
     """Sample status only: rendering these pages never calls the GPIO backend."""
     if not app.cardputer:
@@ -424,6 +453,50 @@ def scout_status_pages(app, shot):
         app._scout_gpio_last_check = original_check
         while len(app.stack) > depth:
             app.pop()
+
+
+def scout_managed_pages(app, shot):
+    """Rendered examples of the opt-in GPIO UI; never create a transport or radio worker."""
+    if not app.cardputer:
+        return
+    from quartermaster.nodes.scout_managed import FirmwareProfile
+    from quartermaster.ui.scout_link import ScoutLink, ScoutLinkStatus
+
+    manager, depth = app.nodes, len(app.stack)
+    saved = {name: getattr(manager, name) for name in ("node", "known", "found", "hub")}
+    profile = app._scout_profile
+    presence = getattr(app, "_scout_gpio_presence", None)
+    sample = manager.node("aabbccddeeff")
+    sample.update(name="Scout Cap", board="scout-c5", configured=True, connected=True, ready=True,
+                  firmware="1.3.2-scout-gpio-exp.3", state="run", transport="scout-gpio-poll-v2",
+                  top_port=True, wifi_band="5", ble=False, capabilities=["wifi24", "wifi5", "espnow", "gpio-flow2"],
+                  networks=42, devices=0, sweeps=8, error="", in_use=True,
+                  plan_channels=[36, 40, 44, 48], plan_bands=["5"],
+                  transport_status={"sampled_at": time.monotonic(), "queued": 0, "capacity_refusals": 0,
+                                    "abandoned": 0, "invalid": 0, "unplaced": 0, "rejected": 0, "reset_reason": 1})
+    try:
+        app._scout_profile = FirmwareProfile("1.3.2-scout-gpio-exp.3", accepted=True, baudrate=38400,
+                                            clock_rate_error_ppm=10000, allow_historical_placement=True)
+        app._scout_gpio_presence = (time.monotonic(), True)
+        app.push(ScoutLink())
+        shot("scout-connect")
+        app.pop()
+        manager.node = lambda _: sample
+        manager.known = lambda: [sample]
+        manager.found = lambda: []
+        manager.hub = lambda: None
+        app.push(screens.Nodes())
+        shot("scout-managed-nodes")
+        app.push(screens.NodeDetail(sample["id"]))
+        shot("scout-scanner")
+        app.push(ScoutLinkStatus(sample["id"]))
+        shot("scout-link")
+    finally:
+        while len(app.stack) > depth:
+            app.pop()
+        for name, method in saved.items():
+            setattr(manager, name, method)
+        app._scout_profile, app._scout_gpio_presence = profile, presence
 
 
 def plug_in_nodes(app, root):
@@ -608,6 +681,7 @@ def diy(root):
         shot("hardware")
         app.open("Settings")
         shot("settings")
+        radio_assignment_screens(app, shot)
         performance_screens(app, shot)
         app.open("Logs")
         shot("logs")
@@ -1015,11 +1089,24 @@ def performance_screens(app, shot):
     shot("performance")
     app.pop()
     collect = diagnostics.collect
-    diagnostics.collect = lambda *args: {"version": __version__, "peak_process_mib": 64.0,
-                                         "error_counts": {}, "drive": found}
+    diagnostics.collect = lambda *args, **kwargs: {"version": __version__, "peak_process_mib": 64.0,
+        "error_counts": {}, "drive": found,
+        "audio": {"pending": 2, "played": 24, "coalesced": 0, "expired": 0, "failures": 0}}
     try:
         app.push(Diagnostics())
         shot("diagnostics")
+        canvas = gfx.Canvas()
+        if app.square:
+            lines = []
+            for label, value, *_ in app.screen.rows(app):
+                line = "%s: %s" % (label, value) if label else str(value)
+                lines += canvas.wrap(line, app.square.size - 10, app.square.small)
+            offset = lines.index("Alert audio")
+        else:
+            rows = app.screen.layout(canvas, app)
+            offset = next(i for i, row in enumerate(rows) if row[1] == "Alert audio")
+        app.screen.top = app.screen.index = offset
+        shot("diagnostics-audio")
         app.pop()
     finally:
         diagnostics.collect = collect
@@ -1144,6 +1231,7 @@ def tour(app, root, shot):
     shot("phone-setup")
     press(app, "ESC", "ESC", "ESC", "H")
     shot("hardware")
+    radio_assignment_screens(app, shot)
     press(app, "ESC", "S")
     shot("settings")
     performance_screens(app, shot)
@@ -1177,6 +1265,7 @@ def tour(app, root, shot):
     app.cfg["top_board"] = previous_choice
     app.cfg["top_module"] = previous_module
     scout_status_pages(app, shot)
+    scout_managed_pages(app, shot)
     press(app, "ENTER")
     shot("picker")
     press(app, "ESC")
@@ -1203,6 +1292,14 @@ def tour(app, root, shot):
     flashing(app, shot)
     pair_wireless_nodes(app, root)
     shot("pairing")
+    app.pop()
+    app.push(screens.NodeDetail(HUB))
+    shot("node-hub")
+    app.screen.index = next(i for i, item in enumerate(app.screen.actions(app.screen.node(app)))
+                            if item[0] == "hub")
+    press(app, "ENTER")
+    shot("node-role")
+    press(app, "ESC")
     app.pop()
     app.nodes.detach(app)
     for device in app.bus.devices.values():

@@ -118,6 +118,8 @@ def test_verified_update_preserves_every_setting_and_saves_before_commands(tmp_p
 
     assert rig.manager.commit_identity(requests[0], save)
     expected = [dict(before[0], id=NEW), before[1]]
+    if board == "scout-c5":
+        expected[0]["board"] = "scout-c5"
     assert rig.manager.entries() == writes[0] == expected and rig.manager.key == KEY
     assert OLD not in rig.manager.identity_errors and NEW not in rig.manager.identity_errors
     rig.settle()

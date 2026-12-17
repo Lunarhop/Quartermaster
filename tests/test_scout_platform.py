@@ -1,6 +1,7 @@
 """Scout is opt-in for the CardputerZero host; ordinary ESP nodes remain available elsewhere."""
 
 import copy
+import builtins
 import json
 from pathlib import Path
 
@@ -63,7 +64,7 @@ def test_cardputer_keeps_scout_choice_and_discovery(tmp_path):
     assert {node["id"] for node in rig.manager.found()} == {ONE, TWO}
     assert {item["node"] for item in ui.flash_targets(app)} == {ONE, TWO}
     app.ask_flash(blank_target(tmp_path))
-    assert app.screen.options[-1][0] == "scout"
+    assert [option[0] for option in app.screen.options[-2:]] == ["scout", "scout-gpio"]
 
 
 @pytest.mark.parametrize("configured", [False, True])
@@ -118,15 +119,16 @@ def test_non_cardputer_saved_scout_hub_cannot_start_or_replace_key(tmp_path):
 
 
 @pytest.mark.parametrize("selection", ["profile", "path", "copied"])
-def test_flash_worker_rejects_scout_before_opening_port_without_explicit_host(tmp_path, selection):
+@pytest.mark.parametrize("profile", flasher.SCOUT_PROFILES)
+def test_flash_worker_rejects_scout_before_opening_port_without_explicit_host(tmp_path, selection, profile):
     rig = Rig(tmp_path, {})
     manifest = flasher.MANIFEST
-    target = blank_target(tmp_path, profile="scout" if selection == "profile" else "standard")
+    target = blank_target(tmp_path, profile=profile if selection == "profile" else "standard")
     if selection == "path":
-        manifest = flasher.SCOUT_MANIFEST
+        manifest = flasher.manifest_for(profile)
     elif selection == "copied":
         manifest = tmp_path / "custom.json"
-        manifest.write_text(json.dumps({"profile": "scout"}))
+        manifest.write_text(json.dumps({"profile": profile}))
     log = []
     job = FlashJob(rig.manager, target, "first", FakeFlasher(log), manifest=manifest)
     job.run()
@@ -160,3 +162,30 @@ def test_standard_flashing_still_works_without_cardputer_context(tmp_path, chip)
     job.run()
     assert job.state == "done" and ("install", "first") in log
     assert Path(job.manifest) == Path(flasher.MANIFEST)
+
+
+@pytest.mark.parametrize("profile", ["st7735-128", "st7789-240", "r36max"])
+def test_other_platforms_scan_and_stop_without_importing_excluded_scout_modules(tmp_path, monkeypatch, profile):
+    from tests.test_package_platform_assets import SCOUT_MODULES
+    excluded = {"quartermaster." + name[:-3].replace("/", ".") for name in SCOUT_MODULES}
+    original = builtins.__import__
+
+    def guarded(name, *args, **kwargs):
+        assert name not in excluded, "Other platform imported excluded Scout module: " + name
+        return original(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", guarded)
+    monkeypatch.setattr(Display, "profile", profile)
+    monkeypatch.setattr(Display, "width", 128 if profile == "st7735-128" else 240, raising=False)
+    app = make_app(tmp_path)
+    assert not app.cardputer and not app.scout_connecting()
+    assert app.flash_blocked() == ""
+    with pytest.raises(ValueError, match="only on CardputerZero"):
+        app.nodes.connect_scout(None)
+    app.start_wardrive(ask=False)
+    assert app.wardriving
+    app.drive.stop()
+    app.start_recon()
+    assert app.recon_running
+    app.recon.stop()
+    assert app.flash_blocked() == ""

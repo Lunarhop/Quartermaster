@@ -45,11 +45,14 @@ Plug in your radios and a GPS, press one key, and drive. Quartermaster finds you
 
 ## Which Quartermaster do I need?
 
-This page is for Quartermaster 1.5.6.
+This page is for Quartermaster 1.5.7.
+
+The screenshots use rendered sample data. Check the [changelog](CHANGELOG.md#157) for the changes
+and the hardware checks that remain open.
 
 Quartermaster runs on the M5Stack CardputerZero and on a Raspberry Pi with a Waveshare LCD HAT, a small screen with a joystick and three buttons. Find your device in the table below, or see the [experimental R36MAX port](#on-an-r36max-with-rocknix) for ROCKNIX.
 
-Each platform has its own package and release, so their version numbers can differ. [Quartermaster 1.5.6 for CardputerZero](https://github.com/valleytechsolutions/Quartermaster/releases/tag/v1.5.6) is the stable application release and keeps the **Latest** badge. The [1.5.6 Waveshare DIY release](https://github.com/valleytechsolutions/Quartermaster/releases/tag/pi-v1.5.6) is marked **Pre-release** while physical image acceptance continues. Scout Cap support is experimental and limited to CardputerZero. Its [hardware guide](docs/Scout-Cap.md) explains the available connection checks, USB node profile and GPIO setup limits.
+Each platform has its own package and release, so their version numbers can differ. [Quartermaster 1.5.7 for CardputerZero](https://github.com/valleytechsolutions/Quartermaster/releases/tag/v1.5.7) is the stable application release and keeps the **Latest** badge. The [1.5.7 Waveshare DIY release](https://github.com/valleytechsolutions/Quartermaster/releases/tag/pi-v1.5.7) is marked **Pre-release** while physical image acceptance continues. Scout Cap support is experimental and limited to CardputerZero. Its [hardware guide](docs/Scout-Cap.md) explains the available connection checks, USB node profile and GPIO setup limits.
 
 The **About** screen shows which version you have, and the [changelog](CHANGELOG.md) says what each version brought. About is the last line of **Settings**. In versions before 1.4.0 it is a tile on the menu.
 
@@ -88,13 +91,13 @@ The **About** screen shows which version you have, and the [changelog](CHANGELOG
   <tr><th colspan="3">What to download</th></tr>
   <tr>
     <td>Nothing with the AppStore. The one command fetches <code>quartermaster.deb</code> by itself.</td>
-    <td><code>quartermaster.rpi-imager-manifest</code>. Imager then downloads the image for this HAT, <code>quartermaster-pi-1.5.6-waveshare-1.44inch-lcd-hat.img.xz</code>.</td>
-    <td><code>quartermaster.rpi-imager-manifest</code>. Imager then downloads the image for this HAT, <code>quartermaster-pi-1.5.6-waveshare-1.3inch-lcd-hat.img.xz</code>.</td>
+    <td><code>quartermaster.rpi-imager-manifest</code>. Imager then downloads the image for this HAT, <code>quartermaster-pi-1.5.7-waveshare-1.44inch-lcd-hat.img.xz</code>.</td>
+    <td><code>quartermaster.rpi-imager-manifest</code>. Imager then downloads the image for this HAT, <code>quartermaster-pi-1.5.7-waveshare-1.3inch-lcd-hat.img.xz</code>.</td>
   </tr>
   <tr><th colspan="3">Where it comes from</th></tr>
   <tr>
     <td>The AppStore, or <a href="https://github.com/valleytechsolutions/Quartermaster/releases/latest">the GitHub release with the <b>Latest</b> badge</a>. Its tag starts with <code>v</code>. The package is <code>quartermaster</code>.</td>
-    <td colspan="2">The <a href="https://github.com/valleytechsolutions/Quartermaster/releases/tag/pi-v1.5.6">Raspberry Pi release pi-v1.5.6</a>. The names of Pi releases end in "for Raspberry Pi", and they never have the <b>Latest</b> badge. The package is <code>quartermaster-pi</code>.</td>
+    <td colspan="2">The <a href="https://github.com/valleytechsolutions/Quartermaster/releases/tag/pi-v1.5.7">Raspberry Pi release pi-v1.5.7</a>. The names of Pi releases end in "for Raspberry Pi", and they never have the <b>Latest</b> badge. The package is <code>quartermaster-pi</code>.</td>
   </tr>
   <tr><th colspan="3">How to update</th></tr>
   <tr>
@@ -187,17 +190,17 @@ Restart the Cardputer once after the first install, then open **Quartermaster** 
 
 **Settings > Check for updates** tells you when a newer version is out. It only asks the AppStore and GitHub, and never downloads anything.
 
-The AppStore and the one command above use stable CardputerZero builds. If you have an older version than 1.5.6, check **About** and refresh the store if an update has not appeared yet. GitHub's [1.5.6 release](https://github.com/valleytechsolutions/Quartermaster/releases/tag/v1.5.6) also provides the package and its checksum. Older releases may lack features such as **Power guard**, **Stop, don't save** or the aircraft viewer.
+The AppStore and the one command above use stable CardputerZero builds. If you have an older version than 1.5.7, check **About** and refresh the store if an update has not appeared yet. GitHub's [1.5.7 release](https://github.com/valleytechsolutions/Quartermaster/releases/tag/v1.5.7) also provides the package and its checksum. Older releases may lack features such as **Power guard**, **Stop, don't save** or the aircraft viewer.
 
 ### On a DIY Raspberry Pi
 
-The DIY version is not in the AppStore, and the one command above is not for it. It comes from the Raspberry Pi releases on GitHub. Their tags start with `pi-v`, their names end in "for Raspberry Pi", and they never have the **Latest** badge. Quartermaster 1.5.6 for the Pi is in the release called [Quartermaster 1.5.6 DIY for Raspberry Pi](https://github.com/valleytechsolutions/Quartermaster/releases/tag/pi-v1.5.6). A new Pi release is marked **Pre-release** until it has been tested.
+The DIY version is not in the AppStore, and the one command above is not for it. It comes from the Raspberry Pi releases on GitHub. Their tags start with `pi-v`, their names end in "for Raspberry Pi", and they never have the **Latest** badge. Quartermaster 1.5.7 for the Pi is in the release called [Quartermaster 1.5.7 DIY for Raspberry Pi](https://github.com/valleytechsolutions/Quartermaster/releases/tag/pi-v1.5.7). A new Pi release is marked **Pre-release** until it has been tested.
 
 It runs on a Raspberry Pi with one of the two Waveshare LCD HATs that Raspyjack uses. The easiest way is a ready SD card image for your HAT. The Pi then starts straight into Quartermaster, and you do not need to type any commands.
 
 1. Install the newest [Raspberry Pi Imager](https://www.raspberrypi.com/software/) on your computer.
-2. Download [quartermaster.rpi-imager-manifest](https://github.com/valleytechsolutions/Quartermaster/releases/download/pi-v1.5.6/quartermaster.rpi-imager-manifest) and open it. Imager starts with the Quartermaster images in its list.
-3. Choose your Pi model, then **Quartermaster 1.5.6**, then the image for your HAT: **Quartermaster 1.5.6 for the Waveshare 1.44inch LCD HAT (128×128)** or **Quartermaster 1.5.6 for the Waveshare 1.3inch LCD HAT (240×240)**.
+2. Download [quartermaster.rpi-imager-manifest](https://github.com/valleytechsolutions/Quartermaster/releases/download/pi-v1.5.7/quartermaster.rpi-imager-manifest) and open it. Imager starts with the Quartermaster images in its list.
+3. Choose your Pi model, then **Quartermaster 1.5.7**, then the image for your HAT: **Quartermaster 1.5.7 for the Waveshare 1.44inch LCD HAT (128×128)** or **Quartermaster 1.5.7 for the Waveshare 1.3inch LCD HAT (240×240)**.
 4. Choose your microSD card, 8 GB or more. Go through Imager's set-up pages. Give it your Wi-Fi network, and choose your capital city on **Localisation**. A Zero W, Zero 2 W or 3B can only join a 2.4 GHz network. Then write the card.
 5. With the Pi off, put the HAT on the 40-pin header and plug in the GPS. On a Zero, plug the GPS into the port marked **USB** and the power into **PWR IN**.
 6. Put the card in the Pi and switch it on. The first start takes a few minutes, and the Pi may restart once. Then the Quartermaster menu shows on the HAT.
@@ -210,8 +213,8 @@ The [DIY guide](docs/diy.md#easiest-way-flash-a-ready-image) has every step in m
 
 | Your HAT | Its image file |
 | --- | --- |
-| Waveshare 1.44inch LCD HAT (128×128) | `quartermaster-pi-1.5.6-waveshare-1.44inch-lcd-hat.img.xz` |
-| Waveshare 1.3inch LCD HAT (240×240) | `quartermaster-pi-1.5.6-waveshare-1.3inch-lcd-hat.img.xz` |
+| Waveshare 1.44inch LCD HAT (128×128) | `quartermaster-pi-1.5.7-waveshare-1.44inch-lcd-hat.img.xz` |
+| Waveshare 1.3inch LCD HAT (240×240) | `quartermaster-pi-1.5.7-waveshare-1.3inch-lcd-hat.img.xz` |
 
 A card written from one of these files has no Wi-Fi network and no Wi-Fi country, because Imager shows no set-up pages for a file you choose yourself. **Flashing an image file yourself** under [Good to know](docs/diy.md#good-to-know) in the DIY guide shows how to add them.
 
@@ -632,7 +635,7 @@ Power guard is on by default, under Settings > Scanning. During a wardrive it:
 - Only while it sees those signs, eases the extra adapters, one step at a time: first it undoes Radio tuning on them, then it spaces out their sweeps, then it pauses the adapter whose bands the others cover best. An adapter plugged in later gets the gentle steps first too. The adapter that keeps 6 GHz is never paused while another can be. The GPS, the built-in radio and the nodes are never touched.
 - After a few minutes of steady power, it tries a paused adapter once more. If trouble comes back, that adapter stays paused while it is plugged in. Unplug it, or move it to a powered hub, and it scans again.
 - Also treats two kinds of kernel log lines as power trouble, when the app may read the log. They are the USB port running out of channels, and USB errors on an adapter. The Hardware screen then shows "USB port at its limit". Some harmless lines, and lines from an adapter that was just unplugged, do not count.
-- When an adapter that worked earlier in the drive stays on USB but stops working, as after a power dip, the radio helper resets its USB port. It tries at most 3 times, and waits longer each time: 10, 30 and then 90 seconds. If the adapter still does not work after that, the Hardware screen says it needs power. The radio helper runs only when Deep scan, Direct scans or Radio tuning is on, so only then can a port be reset. Only the radio helper can reset a port, and only for the Wi-Fi adapters that the install knows.
+- When an adapter that worked earlier in the drive stays on USB but stops working, as after a power dip, the radio helper resets its USB port. It tries at most 3 times, and waits longer each time: 10, 30 and then 90 seconds. If the adapter still does not work after that, the Hardware screen says it needs power. The radio helper runs when Deep scan, Direct scans or Radio tuning is on, or an explicit Wi-Fi band assignment needs it. Only the radio helper can reset a port, and only for the Wi-Fi adapters that the install knows.
 - Tells you once on the Wardrive screen. The Hardware screen shows what it eased and why. When it could not ease anything, for example with only one USB adapter, it tells you to use a powered USB hub.
 
 During a wardrive the Hardware screen sums it up in one line, such as "Adapters: 4 active, est. 2.1 A, hub: unpowered" (or "hub: none" with no hub). In that line a listening adapter counts at about 60% of its typical draw, as it never transmits. The USB power estimate and Power guard count every adapter at its full draw.
@@ -705,15 +708,22 @@ The hub also takes nodes of JustCallMeKoko's [ESP32 Dual Band Wardriver](https:/
 
 ### Flashing a node
 
-The CardputerZero-only experimental [Scout Cap / Pro profile](docs/Scout-Cap.md) supplies a separate native-USB C5 image and a
-profile-aware app flasher. Select Scout explicitly for first installation. The general chip options use distinct
-C5, C3, C6 and S3 images; Auto-detect chooses by ROM identity. Quartermaster 1.5.6 also offers
-**Node > My nodes > Scout Cap** for original factory firmware over prepared top GPIO, with a separate
-detached USB check. The **Factory GPIO** entry reports explicit connection checks and the host GPS status.
-A seated GPIO
-identity check retained GPS lock and normal display/controls; full factory node data and hub support remain
-unimplemented. The [Scout guide](docs/Scout-Cap.md) describes the transport limits and power arrangement.
-The [Nodes guide](docs/guide/nodes.md) covers per-node Wi-Fi band choices.
+The CardputerZero-only experimental [Scout Cap profiles](docs/Scout-Cap.md) include separate USB and GPIO
+node images. **Node > Flash a node > Scout Cap GPIO (experimental)** installs the GPIO image over a USB data
+cable with the cap detached; the CardputerZero itself can perform the flash, without a PC. The existing
+**Scout Cap USB** image remains the detached USB profile. Select the correct Scout family explicitly for
+first installation. Generic C5/C3/C6/S3 Auto-detect cannot distinguish a blank Scout from another C5 board.
+
+The [GPIO setup guide](docs/Scout-GPIO-Flow.md#first-installation-on-cardputerzero) explains the explicit,
+reversible host setup and manual reboot. After setup, **Node > My nodes > Scout Cap > Connect C5** uses the
+top connector for C5 data alongside the separate GPS, with Scout USB unplugged. Factory PINGEQUA firmware
+still has its own identification-only check. GPIO flashing is not supported.
+
+A five-minute GPIO check and a short wardrive with one USB adapter replug passed on the tested exp.3 setup.
+Persistent normal-boot installation, wireless hub traffic, Recon and wider loads remain unverified.
+The [FLOW guide](docs/Scout-GPIO-Flow.md) describes those limits and GPS placement; the
+[Nodes guide](docs/guide/nodes.md) covers roles and per-node bands. Hub is a dedicated relay role and does not
+also scan locally.
 Credit to [PINGEQUA Lab](https://www.pingequa.com/products/cardputer-adv-scout-cap) for the Scout Cap hardware
 and its factory firmware adaptations. The Scout guide includes the original firmware authors and license.
 
@@ -773,7 +783,7 @@ It scans 6 GHz only, and goes back to 2.4 GHz channel 6 for a moment every secon
 
 With an RTL-SDR stick (RTL2832U) on USB, Quartermaster also logs the aircraft around you, on both versions, for WDGWars and Wardrift. WiGLE does not take aircraft, so they are never sent there.
 
-Quartermaster 1.5.6 also offers **Settings > Aircraft source > HackRF (experimental)** for compatible HackRF
+Quartermaster 1.5.7 also offers **Settings > Aircraft source > HackRF (experimental)** for compatible HackRF
 and PortaPack HRF-mode receivers. It requires optional `hackrf_transfer` and FlightAware `dump1090-fa` tools and
 adds CPU/USB load. Existing RTL/system reception remains the default. See the
 [HackRF setup and limits](docs/guide/aircraft-and-lora.md#hackrf-and-portapack-hrf-mode-experimental).
@@ -941,7 +951,7 @@ The line at the bottom of each DIY screen shows its controls too. [Where the Car
 
 A DIY Pi has the same settings, except **LoRa mesh**, **Cap and Grove power**, **Top port TX/RX** and **Top port USB**, which are for the Cap LoRa-1262 and the Grove port of the CardputerZero. On a Pi, **GPS source** has no **Cap / Grove** choice, **Alert me about** has no **LoRaWAN networks**, and **Check for updates** asks GitHub for a newer Pi release. [Settings on a Pi](docs/guide/settings.md#on-a-diy-raspberry-pi) shows how the settings screen of a Pi works.
 
-Quartermaster 1.5.6 adds an explicit **USB monitor mode > Off/On** label, saved drive measurements and
+Quartermaster 1.5.7 adds an explicit **USB monitor mode > Off/On** label, saved drive measurements and
 **Settings > Diagnostics**. See
 [Drive performance and diagnostics](docs/guide/performance.md) for controls, privacy and measurement limits.
 
@@ -950,6 +960,7 @@ Your nodes, flashing a node and the two node modes are not in Settings. They are
 | Section | Setting | Choices | Default |
 | --- | --- | --- | --- |
 | Scanning | Wi-Fi adapters | All, USB only, Built-in only | All |
+| | Radio assignments | Per-device Wi-Fi bands or Bluetooth controller | Auto for every radio |
 | | Wi-Fi bands kept | All, 2.4 GHz, 5 GHz, 6 GHz, 5 + 6 GHz | All |
 | | Pause between sweeps | None, 1 s, 3 s, 10 s | None |
 | | Power guard | On, Off | On |
@@ -1066,7 +1077,7 @@ On a very long drive, Quartermaster keeps at most 25,000 devices in memory, or 3
 Every log starts with a header that names the app:
 
 ```
-WigleWifi-1.6,appRelease=Quartermaster 1.5.6,model=CardputerZero,release=...,device=Quartermaster,display=320x170,board=M5Stack CardputerZero,brand=Valleytech Solutions,star=Sol,body=3,subBody=0
+WigleWifi-1.6,appRelease=Quartermaster 1.5.7,model=CardputerZero,release=...,device=Quartermaster,display=320x170,board=M5Stack CardputerZero,brand=Valleytech Solutions,star=Sol,body=3,subBody=0
 ```
 
 On a DIY Pi, `model` and `board` name the Pi, such as Raspberry Pi Zero 2 W Rev 1.0, and `display` is `128x128` or `240x240`.
@@ -1137,7 +1148,7 @@ While you wardrive, Quartermaster can warn you about the devices you pick, from 
 - **The banner.** A card at the bottom, just above the key hints, for 6 seconds, 10 for a body camera. **Alert position** can put it at the top instead; on the wardrive screen it then sits just under the counters. It never covers the counters, and **OK** still stops the wardrive. **Del** hides it at once; the alert stays in the list and the next new alert still shows. The icon pulses once a second for the first 3 seconds, then stays still. More of the same kind add to the card (×3) instead of replacing it. A more urgent kind takes its place at once; others wait their turn, and several waiting together show as one card, such as "3 new alerts". The wardrive screen counts the alerts, and **A** lists them.
 - **Not too many.** A device alerts once while it is around. Flock and other fixed cameras alert once per drive, however often you pass them; body cameras and other moving devices alert again after they have been gone for 15 minutes (**Alert again (moving devices)**). The log still notes every pass. One camera heard on Wi-Fi and Bluetooth, a Bluetooth device that changes its address, and a Dragon Detector line about a camera the scan just heard are each one alert. Weak hints are saved but do not alert. Most kinds need two sightings first; cameras, Meta glasses, drones, hacker hardware, LoRaWAN networks and My alerts alert at once. A LoRaWAN network alerts once per drive.
 - **Quiet for 10 minutes.** **Q** on the wardrive screen, on the alert list or while a banner shows: no tones and no banners for 10 minutes. Alerts are still listed and logged, and the wardrive screen shows how long is left, such as Q 9m, in place of the alert count. **Q** again ends it.
-- **Tones at once.** Every new device sounds its tone as soon as it is heard, from the start of the wardrive, however many there are: three body cameras give three sirens. Only the same device waits, for **Alert again (moving devices)**, and a fixed camera alerts once per drive. The tones of the kinds you picked are made ready when the wardrive starts. One tone plays at a time: a device heard while a tone plays sounds right after it, the most important kind first, and up to 3 tones of one kind wait their turn. A flood of new devices of one kind, such as a Flipper sending fake adverts, mutes that kind for 5 minutes; Flock cameras, body cameras, Meta glasses and My alerts are never muted, and a flood of them shows one card such as "30 flock cameras in 1 min". **Tone volume** sets the volume in Drive Alerts and Recon.
+- **Alert tones.** A new detection requests its tone immediately, with playback separate from detection and logging. One complete tone plays at a time. Ordinary categories take turns during bursts, with up to 3 waiting tones per kind and a 30-second deadline for a waiting batch. Further requests are counted when the queue is full; their detections remain logged. **Settings > Diagnostics** shows the backlog and expired or refused tone requests. The selected sounds are prepared ahead to reduce startup delay. **Tone volume** sets the level in Drive Alerts and Recon, together with the system speaker volume and mute. Repeat-device rules and flood suppression remain as described in [Drive Alerts](docs/guide/alerts.md#not-too-many-alerts).
 - **No alerts for this.** Open an alert from the list and press **N**: that device does not alert again, but it is still logged and uploaded, unlike an ignored network. Its address is kept, or its name when its Bluetooth address keeps changing; then anything with that name stops alerting. A device whose Bluetooth address keeps changing and that has no name, such as most Meta glasses, is silenced for this drive only. **Settings > No alerts for** lists the kept ones.
 - **My alerts.** Up to 8 Wi-Fi or Bluetooth names, patterns or addresses that always alert, whatever kind of device: `veh` catches every name that starts with veh, `*` and `?` match any text, and capitals do not matter.
 - **Dragon Detector.** Plug a [Dragon Detector](https://github.com/valleytechsolutions/dragon-detector) into USB and its alerts join in, graded the same way. Its radar hears what scanning cannot, such as Flock cameras that only send probe requests.
