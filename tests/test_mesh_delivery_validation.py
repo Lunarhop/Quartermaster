@@ -48,12 +48,32 @@ def test_explicit_mesh_refusal_is_not_hidden_by_success_fields(tmp_path, monkeyp
     assert outcome.sent == 0
 
 
-def test_explicit_zero_wdgwars_mesh_receipt_stays_refused(tmp_path, monkeypatch):
-    path = mesh_file(tmp_path)
-    reply = b'{"ok":true,"meshcore_imported":0,"meshcore_already_seen":0,"meshcore_rejected":0}'
-    monkeypatch.setattr(uploads, "_request", lambda *a, **k: (200, reply))
-    outcome = uploads.upload("wdgwars", path, KEYS)
-    assert outcome.state == uploads.REJECTED and "took none" in outcome.detail
+@pytest.mark.parametrize("merged", [False, True])
+def test_zero_wdgwars_mesh_counters_leave_delivery_unconfirmed_across_restart(tmp_path, monkeypatch, merged):
+    path = mesh_file(tmp_path / "logs")
+    before = path.read_bytes()
+    key_path = tmp_path / "accounts.json"
+    accounts.save({"wdgwars_key": KEYS["wdgwars_key"]}, key_path)
+    empty = dict(ok=True, meshcore_imported=0, meshcore_already_seen=0, meshcore_rejected=0)
+    if merged:
+        empty["meshcore_merged"] = 0
+    requests = []
+
+    def request(method, url, headers, parts, **kwargs):
+        requests.append(json.loads(base64.b64decode(json.loads(parts[0])["data"]))["meshcore_nodes"])
+        answer = empty if len(requests) == 1 else {"ok": True, "meshcore_imported": len(requests[-1])}
+        return 200, json.dumps(answer).encode()
+
+    monkeypatch.setattr(uploads, "_request", request)
+    up = uploads.Uploader(tmp_path, {}, accounts_path=key_path)
+    assert up.run_pass() is True
+    entry = up.ledger.entry(path.name, "wdgwars")
+    assert entry["state"] == uploads.RETRY and "unconfirmed" in entry["detail"]
+    assert entry.get("sent", 0) == 0 and up.marks(path.name)["wdgwars"] == "waiting"
+    restarted = uploads.Uploader(tmp_path, {}, accounts_path=key_path)
+    assert restarted.run_pass() is False and restarted.ledger.state(path.name, "wdgwars") == uploads.DONE
+    assert len(requests) == 2 and requests[0] == requests[1]
+    assert path.read_bytes() == before
 
 
 @pytest.mark.parametrize("service", ["wdgwars", "wardrift"])

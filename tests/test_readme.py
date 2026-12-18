@@ -389,7 +389,8 @@ def test_the_pi_words_in_the_readme_are_the_words_on_the_screen(label, source, k
     code = read(ROOT / source)
     assert '"%s"' % label in code
     if key:
-        assert re.search(r"\(\s*\"%s\"\s*,\s*\"%s\"\s*\)" % (re.escape(key), re.escape(label)), code)
+        assert re.search(r"\(\s*\"%s\"\s*,\s*(?:ui_message\(\s*)?\"%s\"\s*\)?\s*\)" %
+                         (re.escape(key), re.escape(label)), code)
 
 
 def test_what_the_readme_says_a_pi_lacks_is_what_the_pi_leaves_out():

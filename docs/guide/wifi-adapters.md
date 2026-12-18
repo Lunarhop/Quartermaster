@@ -36,36 +36,38 @@ The 6.18.60 Raspberry Pi OS arm64 kernel package contains the AU module with the
 
 For image builders keeping a vendor kernel, the community rtw89 backport built against the 6.18.39 CardputerZero kernel headers and matched the listed AU, CU and Wi-Fi 7 USB IDs. In an offline copy of the stock image, staging its USB modules also changed which shared driver components the existing BU USB and 8852CE PCI drivers would load. Integrate and test the whole driver family at the image level, including scans with the intended adapters. Quartermaster leaves the running kernel and its modules to the OS. [rtw89 driver source](https://github.com/morrownr/rtw89/tree/f2ce66eda6277e5505d5914a8a08454440518702)
 
-## Choose bands for each radio
+## Automatic Wi-Fi and radio choices
 
-**Auto remains the default for every radio.** With no assignments, Quartermaster keeps the existing behavior and
-saved Wi-Fi and Bluetooth preferences. These optional assignments apply to wardriving and Recon; ESP32 nodes
-keep their separate settings in **My nodes**.
+**Wi-Fi radios scan their supported bands automatically.** Manual per-adapter band selection is no longer
+offered in Hardware or Settings. Earlier saved per-adapter band limits return to **Auto** when settings load.
+This removes the optional frequency-restricted scan path from ordinary wardriving and Recon. It does not reset
+other saved settings or change the firmware or GPS connection of a Scout Cap.
 
-For a CardputerZero with a tri-band USB adapter:
+The **Hardware** screen shows the bands reported by each Wi-Fi adapter and its current scan status. Pressing
+**OK** on a Wi-Fi card does not open a band picker. A tri-band adapter can cover 2.4, 5 and 6 GHz, subject to the
+channels enabled by its driver and country settings. CardputerZero's built-in radio supports 2.4 GHz. A model
+name such as AC1200 does not grant 6 GHz support.
 
-1. Stop the wardrive or Recon. Leave **Settings > Wi-Fi adapters** on **All** and **Wi-Fi bands kept** on **All**
-   if you want to collect all three bands.
-2. Open **Hardware**, highlight the built-in Wi-Fi radio and press **OK**. Choose **2.4 GHz**. You can also open
-   **Settings > Scanning > Radio assignments** and select it there.
-3. Select the USB Wi-Fi adapter and choose **5 + 6 GHz**. Only combinations supported by that radio are offered.
-4. Select **Built-in Bluetooth** and choose **Use this radio** to keep host Bluetooth scanning on that controller.
-   Leave the main Bluetooth scan switch on. This does not change Bluetooth settings on external scanner nodes.
-5. Start the next wardrive. To restore the old automatic behavior, set each assignment back to **Auto**.
+**Settings > Scanning > Radio assignments** retains two Wi-Fi choices:
 
-An explicit Wi-Fi band assignment constrains the channels requested for a normal scan. **Wi-Fi bands kept** is
-still a separate filter on recorded results. Assigned radios use normal scans even when USB monitor mode is on.
-If a restricted scan cannot run through the radio helper or the driver's direct scan interface, the radio reports
-the problem instead of silently scanning all bands. Disabled or unavailable channels remain excluded by the kernel.
-Partial band limits are offered for USB adapters. Built-in radios offer their full supported band set, Auto and
-Disabled; CardputerZero's built-in set is 2.4 GHz. The helper's USB-only permission boundary is unchanged.
+| Choice | Meaning |
+| --- | --- |
+| **Auto** | Use the existing automatic scan path and supported bands. |
+| **Disabled** | Leave this adapter out of Quartermaster scanning without disconnecting its network. |
 
-Assignments follow the radio's permanent address, then its USB serial when available, rather than assuming that
-`wlan0`, `wlan1` or `hci0` always belongs to the same device. Without those identifiers, the preference follows its
-physical connection. Unplugged assignments stay listed and can be removed with **Auto**. A selected Bluetooth
-controller that is unplugged does not silently switch to another controller.
-If two physical devices report the same identity, an explicit assignment is refused until they can be distinguished.
-These choices govern Quartermaster's scan requests; other applications and OS background scanning remain separate.
+Bluetooth controllers retain **Auto**, **Use this radio**, and **Disabled**. These selections follow the
+radio's permanent address or USB serial when available, with a physical-connection fallback. Unplugged saved
+selections can be removed with Auto. A selected Bluetooth controller does not silently switch to another when
+it is unplugged. ESP32 nodes, including Scout Cap, keep their separate scan settings in **My nodes**.
+
+**Settings > USB monitor mode** still offers **Off**, **On**, and **Debug all USB**. Off uses normal scanning.
+On uses the saved monitor policy. Debug all USB tests every eligible USB monitor's enabled channels and can
+use more CPU and power. Changing monitor mode does not rewrite other saved monitor preferences. Connected
+radios and the internal internet connection stay protected. See the [monitor guide](deep-scan.md).
+
+**Wi-Fi bands kept** remains a filter on recorded results; it does not assign scanning channels to individual
+adapters. Leave it on All to retain observations from every band. Disabled or unavailable channels remain
+excluded by the kernel.
 
 ## 6 GHz
 
@@ -73,7 +75,9 @@ To scan 6 GHz, look for **6 GHz** in the adapter's supported bands on the Hardwa
 
 In the United States, 6 GHz may only be scanned by listening: the adapter waits to hear each network instead of calling out to it. Linux enforces this rule, and Quartermaster leaves it alone.
 
-[Deep scan](deep-scan.md) never takes the only 6 GHz adapter away from normal scans.
+With **All adapters listen > Auto** or **Off**, [Deep scan](deep-scan.md) retains ordinary coverage when
+there is only one 6 GHz adapter. **All USB** and **Debug all USB** can instead use that eligible,
+disconnected adapter for passive monitoring. These explicit choices still protect internet connections.
 
 ## "Driver CD" adapters
 

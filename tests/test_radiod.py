@@ -229,6 +229,7 @@ def test_unknown_commands_the_regulatory_domain_and_odd_messages_are_refused(rad
     assert not any(call[:3] == ["iw", "reg", "set"] for call in radios.calls)
     hello = ask(sess, cmd="hello")
     assert hello["ok"] and hello["regdom"] == "US" and sorted(hello["caps"]) == sorted(radiod.COMMANDS)
+    assert "scan_freqs" in hello["features"]
 
 
 def test_scans_only_on_usb_adapters_and_only_on_frequencies_the_radio_has(radios):

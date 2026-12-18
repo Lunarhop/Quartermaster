@@ -60,7 +60,7 @@ DIY = ("menu", "wardrive", "actions", "stop", "stop-no-save", "alert", "hardware
        "stats-wigle", "stats-wdgwars", "stats-wardrift", "keys", "phone-setup", "home-wifi", "keyboard", "aircraft",
        "aircraft-detail", "aircraft-route", "recon", "about", "node-menu", "biscuit", "biscuit-node", "jcmk",
        "jcmk-pairing", "jcmk-node", "nodes", "node-detail", "flashing", "flashed", "pairing",
-       "settings-monitor", "performance", "diagnostics", "diagnostics-audio", "radio-assignments", "radio-bands",
+       "settings-monitor", "settings-monitor-debug", "performance", "diagnostics", "diagnostics-audio", "radio-assignments", "radio-bands",
        "radio-bluetooth", "logs-aircraft", "logs-mesh-filter")
 NODE_SECONDS = 754
 # What the three sites answer for the pictures of the Stats screens, and how much each main number grew in a week.
@@ -389,7 +389,7 @@ def radio_assignment_screens(app, shot):
                            dict(ADAPTERS[-1], radio_id="wifi:" + "2" * 32)]
         app.hw.bluetooth = [{"name": "hci0", "external": False, "label": "Built-in Bluetooth",
                              "radio_id": "bt:" + "3" * 32}]
-        app.cfg["radio_assignments"] = radio_choices.changed(app.cfg, app.hw.adapters[0], "5+6")
+        app.cfg["radio_assignments"] = radio_choices.changed(app.cfg, app.hw.adapters[0], "auto")
         app.cfg["radio_assignments"] = radio_choices.changed(app.cfg, app.hw.bluetooth[0], "selected")
         app.push(RadioAssignments())
         shot("radio-assignments")
@@ -460,12 +460,14 @@ def scout_managed_pages(app, shot):
     if not app.cardputer:
         return
     from quartermaster.nodes.scout_managed import FirmwareProfile
+    from quartermaster.ui import scout_gpio
     from quartermaster.ui.scout_link import ScoutLink, ScoutLinkStatus
 
     manager, depth = app.nodes, len(app.stack)
     saved = {name: getattr(manager, name) for name in ("node", "known", "found", "hub")}
     profile = app._scout_profile
     presence = getattr(app, "_scout_gpio_presence", None)
+    recovery_required = scout_gpio.recovery_required
     sample = manager.node("aabbccddeeff")
     sample.update(name="Scout Cap", board="scout-c5", configured=True, connected=True, ready=True,
                   firmware="1.3.2-scout-gpio-exp.3", state="run", transport="scout-gpio-poll-v2",
@@ -491,7 +493,14 @@ def scout_managed_pages(app, shot):
         shot("scout-scanner")
         app.push(ScoutLinkStatus(sample["id"]))
         shot("scout-link")
+        sample.update(connected=False, ready=False, state="disconnected")
+        sample["transport_status"]["failure_reason"] = "write-timeout"
+        scout_gpio.recovery_required = lambda *args, **kwargs: True
+        shot("scout-interrupted")
+        app.push(ScoutLink())
+        shot("scout-recover")
     finally:
+        scout_gpio.recovery_required = recovery_required
         while len(app.stack) > depth:
             app.pop()
         for name, method in saved.items():
@@ -1072,11 +1081,16 @@ def listen(app, root, shot):
 def performance_screens(app, shot):
     """Deterministic new screens; no real process memory or fault counts in pictures."""
     from quartermaster.system import diagnostics
+    from quartermaster.system.language import message as ui_message
     from quartermaster.ui.screens.performance import Diagnostics, DrivePerformance
     settings = app.screen
     index, top = settings.index, settings.top
     settings.index = next(i for i, item in enumerate(settings.items) if item[0] == "deep_scan")
     shot("settings-monitor")
+    press(app, "ENTER")
+    app.screen.index = next(i for i, item in enumerate(app.screen.options) if item[0] == "debug")
+    shot("settings-monitor-debug")
+    app.pop()
     settings.index, settings.top = index, top
     found = {"schema": 1, "seconds": 1800, "gps_missing_seconds": 8, "gps_longest_gap_seconds": 5,
              "gps_losses": 1, "save_seconds": .18, "sync_max_seconds": .04, "radios": [
@@ -1101,10 +1115,10 @@ def performance_screens(app, shot):
             for label, value, *_ in app.screen.rows(app):
                 line = "%s: %s" % (label, value) if label else str(value)
                 lines += canvas.wrap(line, app.square.size - 10, app.square.small)
-            offset = lines.index("Alert audio")
+            offset = lines.index(str(ui_message("Alert audio")))
         else:
             rows = app.screen.layout(canvas, app)
-            offset = next(i for i, row in enumerate(rows) if row[1] == "Alert audio")
+            offset = next(i for i, row in enumerate(rows) if row[1] == str(ui_message("Alert audio")))
         app.screen.top = app.screen.index = offset
         shot("diagnostics-audio")
         app.pop()

@@ -1026,6 +1026,16 @@ def test_rtl_adsb_is_stopped_with_the_wardrive_and_when_quartermaster_exits(rtl,
     assert process.signals == [signal.SIGTERM] and process not in adsb._children
 
 
+def test_stop_saves_the_final_rtl_batch_before_the_next_tick(rtl):
+    rx = rtl()
+    rx._tick()
+    hear(rx, plane("a1b2c3", *NEAR))
+    assert rx.count == 0
+    rx.stop()
+    assert rx.decoder is None and rx.count == 1
+    assert adsb.load(rx.finish())["aircraft"][0]["hex"] == "a1b2c3"
+
+
 def test_a_readsb_that_already_runs_comes_first_and_readsb_of_our_own_only_without_rtl_adsb(rtl, tmp_path):
     clock = Clock()
     feed = tmp_path / "system" / "aircraft.json"

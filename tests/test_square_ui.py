@@ -72,7 +72,7 @@ def test_r36max_settings_list_uses_handheld_help_and_controls(handheld, monkeypa
     screen.index = next(index for index, (key, *_rest) in enumerate(screen.items) if key == "auto_upload")
     text = words(on_hat(handheld, monkeypatch))
     assert "Automatic sends finished logs whenever the R36MAX is online." in text
-    assert "↕ setting · A change" in text
+    assert "↕ move · A change" in text
 
 
 def test_r36max_recon_fits_and_uses_gamepad_actions(handheld, monkeypatch):

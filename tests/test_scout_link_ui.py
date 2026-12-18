@@ -14,6 +14,7 @@ from tests.test_ui import press, screen_text
 
 @pytest.fixture
 def rig(tmp_path, monkeypatch):
+    monkeypatch.setattr(hardware, "_marks", {})
     monkeypatch.setattr(scout_gpio.scout_gpio, "configured", lambda **kwargs: True)
     app, rig = app_with_nodes(tmp_path)
     return app, rig
@@ -63,9 +64,12 @@ def test_profile_acceptance_cannot_override_platform_scope(rig, accepted, cardpu
     assert not scout_link.available(app)
 
 
-def test_connection_returns_to_managed_nodes_and_preserves_gps(rig, monkeypatch):
+@pytest.mark.parametrize("recovery", [False, True])
+def test_connection_returns_to_managed_nodes_and_preserves_gps(rig, monkeypatch, recovery):
     app, _ = rig
     enable(app)
+    if recovery:
+        hardware.mark_port(scout_gpio.scout_gpio.PORT, RECOVERY_MARK)
     before = app.gps.snapshot()
     calls = []
     monkeypatch.setattr(app.nodes, "connect_scout", lambda connector: calls.append(connector) or "112233445566")
@@ -76,13 +80,17 @@ def test_connection_returns_to_managed_nodes_and_preserves_gps(rig, monkeypatch)
     settle(app, page)
     assert len(calls) == 1 and isinstance(app.screen, screens.Nodes)
     assert calls[0].rails is getattr(app.gps, "rails", None)
+    assert calls[0].recovery is recovery
     assert "top connector" in app.toast_text
     assert app.gps.snapshot() == before
 
 
-def test_pending_connection_blocks_scan_and_flash_then_cancels(rig, monkeypatch):
+@pytest.mark.parametrize("recovery", [False, True])
+def test_pending_connection_blocks_scan_and_flash_then_cancels(rig, monkeypatch, recovery):
     app, _ = rig
     enable(app)
+    if recovery:
+        hardware.mark_port(scout_gpio.scout_gpio.PORT, RECOVERY_MARK)
     entered, release = threading.Event(), threading.Event()
     disconnects = []
 
@@ -178,7 +186,7 @@ def test_terminal_link_status_never_claims_live_or_waiting(rig, monkeypatch, dra
     assert app.cfg == before and app.gps.snapshot() == gps and len(rig.bus.ports) == ports
 
 
-def test_terminal_placeholder_and_connection_page_do_not_offer_retry(rig, monkeypatch, drawn):
+def test_terminal_placeholder_offers_only_explicit_recovery_without_render_io(rig, monkeypatch, drawn):
     app, rig = rig
     enable(app)
     monkeypatch.setattr(hardware, "port_mark", lambda _: RECOVERY_MARK)
@@ -189,8 +197,21 @@ def test_terminal_placeholder_and_connection_page_do_not_offer_retry(rig, monkey
     press(app, "ENTER")
     assert isinstance(app.screen, scout_link.ScoutLink)
     assert "Interrupted" in screen_text(app, drawn)
-    press(app, "ENTER")
+    assert ("OK", "Recover C5") in app.screen.hints(app)
     assert app.screen.worker is None and not rig.bus.ports
+
+
+def test_recovery_remains_blocked_until_recording_and_other_work_finish(rig, monkeypatch, drawn):
+    app, _ = rig
+    enable(app)
+    hardware.mark_port(scout_gpio.scout_gpio.PORT, RECOVERY_MARK)
+    monkeypatch.setattr(app, "flash_blocked", lambda: "Stop + save first")
+    monkeypatch.setattr(app.nodes, "connect_scout", lambda _: pytest.fail("Recording owns the radios"))
+    app.push(scout_link.ScoutLink())
+    assert ("OK", "Recover C5") not in app.screen.hints(app)
+    assert "Stop + save first" in screen_text(app, drawn)
+    press(app, "ENTER")
+    assert app.screen.worker is None
 
 
 def test_terminal_status_labels_fit_cardputer_screen():
@@ -203,3 +224,23 @@ def test_terminal_status_labels_fit_cardputer_screen():
     assert canvas.text_width("Interrupted", font("bold", 10)) <= W - 105
     assert len(canvas.wrap("Connection stopped after a transport error. Recovery is required.",
                            W - 20, font("ui", 10))) <= 3
+    for label in scout_link._FAILURES.values():
+        assert canvas.text_width("Last fault · " + label, font("ui", 9)) <= W - 20
+
+
+@pytest.mark.parametrize("reason", ["write-timeout", "reply-timeout", "clock-timeout", "invalid-reply", "untrusted text"])
+def test_cached_failure_displays_only_fixed_labels_without_io(rig, monkeypatch, drawn, reason):
+    app, _ = rig
+    node = app.nodes.node("112233445566")
+    node.update(connected=False, board="scout-c5", transport="scout-gpio-poll-v2",
+                transport_status={"failure_reason": reason})
+    hardware.mark_port(scout_gpio.scout_gpio.PORT, RECOVERY_MARK)
+    monkeypatch.setattr(app.nodes, "node", lambda _: node)
+    monkeypatch.setattr(app.nodes, "connect_scout", lambda _: pytest.fail("Cached status cannot open a port"))
+    app.push(scout_link.ScoutLinkStatus(node["id"]))
+    text = screen_text(app, drawn)
+    assert "untrusted text" not in text
+    if reason in scout_link._FAILURES:
+        assert "Last fault · " + scout_link._FAILURES[reason] in text
+    else:
+        assert "No cached status is available." in text
