@@ -186,7 +186,7 @@ def test_keys_is_in_settings_directly_above_about_and_says_how_many_are_set(devi
     lines = said(app, drawn)
     assert "Keys" in lines and "2 of 3 set" in lines
     assert app.screen.hints(app) == [("OK", "Open"), ("F/X", "Move"), ("Esc", "Back")]
-    assert device == "cardputer" or "↕ setting · OK open" in lines
+    assert device == "cardputer" or "↕ move · OK open" in lines
     press(app, "ENTER")
     assert isinstance(app.screen, screens.Keys) and app.screen.index == 0 and len(app.stack) == 3
     app.save_key("wardrift_key", "wdk_live_1234567890")
@@ -200,7 +200,7 @@ def test_keys_is_in_settings_directly_above_about_and_says_how_many_are_set(devi
     press(app, "ESC", "DOWN")
     assert app.screen.items[app.screen.index][0] == "wifi_adapters"
     assert app.screen.hints(app) == [("OK", "Change"), ("Z/C", "Step"), ("F/X", "Move"), ("Esc", "Back")]
-    assert device == "cardputer" or "↕ setting · OK change" in said(app, drawn)
+    assert device == "cardputer" or "↕ move · OK change" in said(app, drawn)
     scanning = linked(tmp_path / "scanning")
     scanning.start_wardrive()
     scanning.open("Settings")

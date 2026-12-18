@@ -1,5 +1,6 @@
 """Navigation, the status bar and key hints, and the main loop."""
 
+
 from collections import deque
 import json
 import os
@@ -9,6 +10,7 @@ import time
 
 from PIL import Image
 
+from quartermaster.system.language import message as ui_message
 from quartermaster.aircraft import adsb, hackrf, skyview
 from quartermaster.alerts import drive_watch, tones
 from quartermaster.lora import mesh, radios, session as lora_session, sx1262, topusb
@@ -343,6 +345,13 @@ class App:
         self.display, self.keyboard, self.gps, self.cfg = display, keyboard, gps, cfg
         self._restored = cfg.pop("config_restored", None)
         set_theme(cfg.get("theme"))
+        from quartermaster.system import language
+        from quartermaster.ui.textlayout import language_available
+        try:
+            code = cfg.get("language", "en")
+            language.set_language(code if language_available(code) else "en")
+        except language.PackError:
+            language.set_language("en")
         self.square = None
         profile = getattr(display, "profile", "cardputer")
         self.cardputer = getattr(display, "profile", None) == "cardputer"
@@ -547,15 +556,15 @@ class App:
 
     def ask_quit(self):
         if self.flashing():
-            return self.toast("Wait until the board is flashed", AMBER)
+            return self.toast(ui_message("Wait until the board is flashed"), AMBER)
         said = self.drive.failed if self.wardriving else ""
-        detail = "Finished logs keep uploading next time."
+        detail = ui_message("Finished logs keep uploading next time.")
         if self.wardriving or self.recon_running:
-            detail = self.ending("The scan stops and its log is saved.", "The scan stops.")
+            detail = self.ending(ui_message("The scan stops and its log is saved."), ui_message("The scan stops."))
         elif self.fox_running:
-            detail = "The fox hunt stops."
+            detail = ui_message("The fox hunt stops.")
 
-        self.confirm("Quit Quartermaster?", detail, "Quit", lambda: self.leave(said), danger=True)
+        self.confirm(ui_message("Quit Quartermaster?"), detail, ui_message("Quit"), lambda: self.leave(said), danger=True)
 
     def leave(self, said=""):
         """Quit as asked. A wardrive that turns out not to be saved, when nothing has said so yet, shows why first."""
@@ -571,9 +580,9 @@ class App:
         if failed:
             return "%s %s." % (stops, failed)
         if self.wardriving and self.drive.waiting:
-            return "%s No GPS fix yet, so nothing is logged." % stops
+            return ui_message("%s No GPS fix yet, so nothing is logged.") % stops
         if self.wardriving and self.drive.log_path is None and not any(self.companions_heard()):
-            return "%s Nothing has been logged yet." % stops
+            return ui_message("%s Nothing has been logged yet.") % stops
         return saved
 
     def toast(self, text, color=GOLD, seconds=3.0):
@@ -614,7 +623,7 @@ class App:
             config.save(self.cfg, self.config_path or config.PATH)
             return True
         except OSError:
-            self.toast("The settings could not be saved", RED)
+            self.toast(ui_message("The settings could not be saved"), RED)
             return False
 
     def node_identity(self, request):
@@ -649,38 +658,56 @@ class App:
         self.confirm("Use saved node settings?", detail, "Use settings", lambda: self.node_identity(request))
 
     def change(self, key, value):
+        if key == "language":
+            from quartermaster.system import language
+            from quartermaster.ui.textlayout import language_available
+            previous = language.current()
+            old_setting = self.cfg.get(key, "en")
+            try:
+                if not language_available(value):
+                    raise language.PackError("Text shaping fonts are unavailable")
+                language.set_language(value)
+            except language.PackError:
+                return self.toast(ui_message("Language pack or text shaping is unavailable"), AMBER, 5)
+            self.cfg[key] = value
+            if not self.save():
+                self.cfg[key] = old_setting
+                language.set_language(previous)
+                return
+            self.stale()
+            return
         if key == "radio_assignments":
             from quartermaster.system.radio_choices import entries
             if self.wardriving or self.recon_running:
-                return self.toast("Stop scanning before changing radio assignments", AMBER, 5)
+                return self.toast(ui_message("Stop scanning before changing radio assignments"), AMBER, 5)
             previous = self.cfg.get(key, {})
             self.cfg[key] = entries(value)
             if not self.save():
                 self.cfg[key] = previous
                 return
             self.recon.cfg = dict(self.cfg)
-            self.toast("Radio assignment saved for the next scan", GOLD, 5)
+            self.toast(ui_message("Radio assignment saved for the next scan"), GOLD, 5)
             self.stale()
             return
         if key == "scout_scan_band":
             if not self.cardputer or value not in ("2.4", "5", "all"):
                 return
             if self.wardriving or self.recon_running or self.flashing():
-                return self.toast("Stop scanning and flashing before changing Scout bands", AMBER, 5)
+                return self.toast(ui_message("Stop scanning and flashing before changing Scout bands"), AMBER, 5)
             previous = self.cfg.get(key, "5")
             if not self.scout.set_band(value):
-                return self.toast("Wait for the Scout connection to close", AMBER, 5)
+                return self.toast(ui_message("Wait for the Scout connection to close"), AMBER, 5)
             self.cfg[key] = value
             if not self.save():
                 self.cfg[key] = previous
                 self.scout.set_band(previous)
                 return
-            self.toast("Scout preference saved; scanning requires a verified link", GOLD, 5)
+            self.toast(ui_message("Scout preference saved; scanning requires a verified link"), GOLD, 5)
             self.stale()
             return
         if key in ("adsb_source", "adsb_hackrf_serial"):
             if self.wardriving or self.sky is not None:
-                return self.toast("Stop the wardrive and close Aircraft before changing its receiver", AMBER, 5)
+                return self.toast(ui_message("Stop the wardrive and close Aircraft before changing its receiver"), AMBER, 5)
             if key == "adsb_source" and value not in ("auto", "hackrf"):
                 return
             if key == "adsb_hackrf_serial" and not isinstance(value, str):
@@ -689,39 +716,39 @@ class App:
                 try:
                     value = hackrf.serial_number(value)
                 except ValueError:
-                    return self.toast("Choose a connected HackRF receiver", AMBER, 5)
+                    return self.toast(ui_message("Choose a connected HackRF receiver"), AMBER, 5)
         if key in ("top_board", "top_module"):
             from quartermaster.system.topboard import BOARDS, MODULES
             options = BOARDS if key == "top_board" else MODULES
             if self.square or value not in dict(options):
                 return
             if key == "top_module" and self.cfg.get("top_board") == "palpack":
-                return self.toast("PALPack uses a USB scanner and GPIO GPS. No UART node module.", AMBER, 5)
+                return self.toast(ui_message("PALPack uses a USB scanner and GPIO GPS. No UART node module."), AMBER, 5)
             if self.wardriving or self.recon_running or self.node_mode() or self.flashing():
-                return self.toast("Stop recording or node work before changing boards", AMBER, 5)
+                return self.toast(ui_message("Stop recording or node work before changing boards"), AMBER, 5)
             old = self.cfg.get(key, options[0][0])
             self.cfg[key] = value
             if not self.save():
                 self.cfg[key] = old
                 return
-            self.toast("Saved for next launch. Power off before changing boards.", GOLD, 8)
+            self.toast(ui_message("Saved for next launch. Power off before changing boards."), GOLD, 8)
             self.stale()
             return
         if self.top_board.active and (key in ("top_usb", "top_port") or
                                       (key == "gps_power" and self.top_board.gps_enabled) or
                                       (key == "gps_source" and value == "/dev/ttyS0" and not self.top_board.gps_enabled)):
-            return self.toast("Paused by %s. See Top board status." % self.top_board.label, AMBER, 5)
+            return self.toast(ui_message("Paused by %s. See Top board status.") % self.top_board.label, AMBER, 5)
         if key == "pi_hat":
             if not self.waveshare or value not in ("none", "hg"):
                 return
             if self.wardriving or self.recon_running or self.flashing():
-                return self.toast("Stop scanning and flashing before changing the expansion board", AMBER, 5)
+                return self.toast(ui_message("Stop scanning and flashing before changing the expansion board"), AMBER, 5)
             previous = self.cfg.get(key, "none")
             self.cfg[key] = value
             if not self.save():
                 self.cfg[key] = previous
                 return
-            self.toast("Expansion board saved. Applies next launch.", GOLD, 5)
+            self.toast(ui_message("Expansion board saved. Applies next launch."), GOLD, 5)
             self.stale()
             return
         if key == "hat_rotation":
@@ -745,7 +772,7 @@ class App:
         if key == "top_usb":
             self.top_usb.set(value)
             if self.top_usb.held:
-                self.toast("A LoRa cap is fitted. It uses these pins.", AMBER, 5)
+                self.toast(ui_message("A LoRa cap is fitted. It uses these pins."), AMBER, 5)
         if key in ("top_port", "gps_source"):
             self.nodes.set_top_port(self.top_board.node_enabled if self.top_board.active else
                                     self.cfg.get("top_port") == "node")
@@ -1327,7 +1354,7 @@ class App:
     def start_wardrive(self, ask=True, lora_only=False):
         """lora_only: a LoRa wardrive, which logs mesh nodes with the LoRa cap and starts no other radio."""
         if self.scout_connecting():
-            self.toast("Wait for the Scout connection to finish", AMBER, 5)
+            self.toast(ui_message("Wait for the Scout connection to finish"), AMBER, 5)
             return False
         if self.node_mode_on():
             return False
@@ -1338,7 +1365,7 @@ class App:
             return True
         battery = self.hw.battery
         if not self.square and battery and not battery["charging"] and battery["percent"] <= SAVE_LEVEL:
-            self.toast("Low battery. Plug in to start a wardrive.", RED, 5)
+            self.toast(ui_message("Low battery. Plug in to start a wardrive."), RED, 5)
             return False
         if lora_only:
             quiet = lora_screens.why_quiet(self)
@@ -1350,20 +1377,20 @@ class App:
         self._drive_wants = (ask, lora_only)
         if self.stick_yields(lambda: self.start_wardrive(*self._drive_wants)):
             # A check of the stick is still running. It ends first: the wardrive starts by itself a moment later.
-            self.toast("Letting go of the RTL-SDR stick", GOLD, 3)
+            self.toast(ui_message("Letting go of the RTL-SDR stick"), GOLD, 3)
             return False
         if self.sky is not None:
             self.home()
         if self.recon_running:
-            self.confirm("Stop Recon first?", "Recon and a wardrive never run together. Recon stops and the "
-                         "wardrive starts.", "Start wardrive",
+            self.confirm(ui_message("Stop Recon first?"), ui_message("Recon and a wardrive never run together. Recon stops and the "
+                         "wardrive starts."), ui_message("Start wardrive"),
                          (lambda: self._swap_to_wardrive(True)) if lora_only else self._swap_to_wardrive, default=1)
             return False
         if not lora_only and ask and self.ask_country():
             return False
         drive = self.wardrive_factory(self.cfg, self.gps, **({"lora_only": True} if lora_only else {}))
         if drive.leftovers():
-            self.busy("Finishing the last wardrive…")
+            self.busy(ui_message("Finishing the last wardrive…"))
         self._lora_stop()       # the wardrive listens with the cap itself: the LoRa screen lets go of it first
         if self.lora_sender is not None or self.cfg.get("lora_tx") is True:
             # A relay may still repeat what this device sent a moment ago: that is not a node met on the drive.
@@ -1371,10 +1398,10 @@ class App:
         try:
             drive.start()
         except RuntimeError as exc:
-            self.toast(str(exc) or "The wardrive could not start", RED, 5)
+            self.toast(str(exc) or ui_message("The wardrive could not start"), RED, 5)
             return False
         except OSError as exc:
-            self.toast("The logs folder cannot be used: %s" % (exc.strerror or exc), RED, 5)
+            self.toast(ui_message("The logs folder cannot be used: %s") % (exc.strerror or exc), RED, 5)
             return False
         self.drive = drive
         self.recording_alerts = RecordingAlerts()
@@ -1384,7 +1411,7 @@ class App:
         self.push(screens.Wardrive(self))
         if self.hw.stalled and not lora_only:
             label = self.hw.stalled[0]["label"]
-            text = "%s is not starting. See Hardware" % label
+            text = ui_message("%s is not starting. See Hardware") % label
             if not (screens.Wardrive.warning(self, drive.status()) or ("",))[0].startswith(text):
                 if not self.square and font("bold", 10).getlength(text) > W - 32:
                     text = text.replace(label, label.split(" (")[0], 1)
@@ -1410,12 +1437,12 @@ class App:
         self.start_wardrive(lora_only=lora_only)
 
     def ask_stop_wardrive(self):
-        self.push(screens.Confirm("Stop the wardrive?",
-                                  self.ending("The log is saved and sent to your upload sites.",
-                                              "The wardrive stops."),
-                                  "Stop" if self.drive.waiting else "Stop + save", self.stop_wardrive, default=1,
-                                  extra=("Stop, don't save", self.ask_discard_wardrive,
-                                         "The wardrive stops and is thrown away. You are asked once more first.")))
+        self.push(screens.Confirm(ui_message("Stop the wardrive?"),
+                                  self.ending(ui_message("The log is saved and sent to your upload sites."),
+                                              ui_message("The wardrive stops.")),
+                                  ui_message("Stop") if self.drive.waiting else ui_message("Stop + save"), self.stop_wardrive, default=1,
+                                  extra=(ui_message("Stop, don't save"), self.ask_discard_wardrive,
+                                         ui_message("The wardrive stops and is thrown away. You are asked once more first."))))
 
     def sent_early(self, names):
         """Whether an upload site already has a part of a log, or is being sent one now. On a long drive finished
@@ -1431,19 +1458,19 @@ class App:
         aircraft, mesh_nodes = self.companions_heard()
         parts = [screens.plural(found["wifi"], "network")] if found["wifi"] or not (aircraft or mesh_nodes) else []
         if found["ble"]:
-            parts.append(screens.plural(found["ble"], "Bluetooth device"))
+            parts.append(screens.plural(found["ble"], ui_message("Bluetooth device")))
         if aircraft:
-            parts.append("{:,} aircraft".format(aircraft))
+            parts.append(ui_message("{:,} aircraft").format(aircraft))
         if mesh_nodes:
-            parts.append(screens.plural(mesh_nodes, "mesh node"))
-        lost = " and ".join(parts)
+            parts.append(screens.plural(mesh_nodes, ui_message("mesh node")))
+        lost = ui_message(" and ").join(parts)
         if getattr(self.drive, "lora_only", False):
-            lost = screens.plural(self.lora_drive_heard(), "mesh node")
+            lost = screens.plural(self.lora_drive_heard(), ui_message("mesh node"))
         if self.sent_early(path.name for path in self.drive.log_paths):
-            detail = "%s will be removed from this device. Parts already uploaded stay on the upload sites."
+            detail = ui_message("%s will be removed from this device. Parts already uploaded stay on the upload sites.")
         else:
-            detail = "%s will be lost. Nothing is saved or uploaded."
-        self.confirm("Throw away this wardrive?", detail % lost, "Throw away", self.discard_wardrive, danger=True)
+            detail = ui_message("%s will be lost. Nothing is saved or uploaded.")
+        self.confirm(ui_message("Throw away this wardrive?"), detail % lost, ui_message("Throw away"), self.discard_wardrive, danger=True)
 
     def discard_wardrive(self):
         """Stop the wardrive and remove everything it wrote. Nothing more of it is uploaded, and the toast says
@@ -1481,7 +1508,7 @@ class App:
             except Exception:
                 faults.note("Saving the wardrive on a low battery")
         else:
-            self.busy("Saving the wardrive…")
+            self.busy(ui_message("Saving the wardrive…"))
         self.drive.stop()
         self.recording_alerts.notice = None
         if not low_battery and self._closing is None:
@@ -1495,17 +1522,17 @@ class App:
             self.push(screens.Summary(status))
             counts = self.drive.watch.summary() if self.drive.watch is not None else {}
             if counts:
-                self.toast("Alerts on this drive: %s" % drive_watch.summary_text(counts), GOLD, 5)
+                self.toast(ui_message("Alerts on this drive: %s") % drive_watch.summary_text(counts), GOLD, 5)
 
     def toggle_recon(self):
         if self.recon_running:
             flagged = self.recon.summary()["flagged_total"]
             self.stop_recon()
-            return self.toast("Recon stopped. %s flagged" % screens.plural(flagged, "device"))
+            return self.toast(ui_message("Recon stopped. %s flagged") % screens.plural(flagged, "device"))
         if self.wardriving:
-            return self.confirm("Stop the wardrive first?", self.ending(
-                "Recon and a wardrive never run together. The wardrive is saved and Recon starts.",
-                "The wardrive stops and Recon starts."), "Start Recon", self._swap_to_recon, default=1)
+            return self.confirm(ui_message("Stop the wardrive first?"), self.ending(
+                ui_message("Recon and a wardrive never run together. The wardrive is saved and Recon starts."),
+                ui_message("The wardrive stops and Recon starts.")), ui_message("Start Recon"), self._swap_to_recon, default=1)
         self.start_recon()
 
     def _swap_to_recon(self):
@@ -1517,20 +1544,20 @@ class App:
 
     def start_recon(self):
         if self.scout_connecting():
-            return self.toast("Wait for the Scout connection to finish", AMBER, 5)
+            return self.toast(ui_message("Wait for the Scout connection to finish"), AMBER, 5)
         if self.node_mode_on():
             return
         self.recon.cfg = dict(self.cfg)
         try:
             self.recon.start()
         except RuntimeError as exc:
-            return self.toast(str(exc) or "Recon could not start", RED, 5)
+            return self.toast(str(exc) or ui_message("Recon could not start"), RED, 5)
         except OSError as exc:
-            return self.toast("Recon could not start: %s" % (exc.strerror or exc), RED, 5)
+            return self.toast(ui_message("Recon could not start: %s") % (exc.strerror or exc), RED, 5)
         if not isinstance(self.screen, recon_screens.Recon):
             self.home()
             self.push(recon_screens.Recon())
-        self.toast("Recon started", GREEN)
+        self.toast(ui_message("Recon started"), GREEN)
 
     def start_fox(self, device):
         """Stop Recon and hunt one device from its list with every radio that can hear it."""
@@ -1571,12 +1598,12 @@ class App:
 
     def upload_now(self, name=None):
         if not accounts.ready(self.accounts()):
-            return self.toast("Add a key first under Settings > Keys", AMBER, 4)
+            return self.toast(ui_message("Add a key first under Settings > Keys"), AMBER, 4)
         if not self.upload_status()["files"]:
-            return self.toast("There are no finished logs to send yet", AMBER)
+            return self.toast(ui_message("There are no finished logs to send yet"), AMBER)
         self.uploader.send_again(name)
         self.stale()
-        self.toast("Uploading now")
+        self.toast(ui_message("Uploading now"))
 
     def delete_log(self, entry):
         from quartermaster.system import performance
@@ -1584,7 +1611,7 @@ class App:
         try:
             path.unlink()
         except OSError:
-            return self.toast("The log could not be deleted", RED)
+            return self.toast(ui_message("The log could not be deleted"), RED)
         summary = adsb.summary_path(path) if entry.get("aircraft") else mesh.summary_path(path) if entry.get("mesh") \
             else path.with_name(path.name.replace(".wigle.csv", ".summary.csv"))
         try:
@@ -1599,7 +1626,7 @@ class App:
         self.uploader.ledger.forget(path.name)
         self.stale()
         self.pop()
-        self.toast("Log deleted")
+        self.toast(ui_message("Log deleted"))
 
     def compose(self):
         top = self.stack[-1]
@@ -1843,22 +1870,22 @@ class App:
                 self.player.play("battery", "high", priority=tones.BATTERY_PRIORITY)
             except Exception:
                 faults.note("Playing the low battery warning")
-        message = "Quartermaster closes at 3%."
+        message = ui_message("Quartermaster closes at 3%.")
         if self.wardriving:
-            self._battery_notice = ("Saving the wardrive…", time.monotonic() + CLOSING_SECONDS)
+            self._battery_notice = (ui_message("Saving the wardrive…"), time.monotonic() + CLOSING_SECONDS)
             try:
                 self.stop_wardrive(low_battery=True)
             except Exception:
                 # A still-running drive gets another attempt after the notice, without another alarm.
                 faults.note("Stopping the wardrive on a low battery")
-                message = "Could not confirm the save."
+                message = ui_message("Could not confirm the save.")
             else:
                 if self.drive.failed:
-                    message = "Stopped. Log may be incomplete."
+                    message = ui_message("Stopped. Log may be incomplete.")
                 elif self.screen.saved:
-                    message = "Wardrive stopped and saved."
+                    message = ui_message("Wardrive stopped and saved.")
                 else:
-                    message = "Stopped. Nothing to save."
+                    message = ui_message("Stopped. Nothing to save.")
         self._battery_notice = (message, time.monotonic() + CLOSING_SECONDS)
 
     def watch_low(self, level, charging, now):
@@ -1890,25 +1917,25 @@ class App:
         drive = self.drive
         told, self._low_saved = self._low_saved is drive, drive
         if not told:
-            self.busy("Saving the wardrive…")
+            self.busy(ui_message("Saving the wardrive…"))
         try:
             saved = drive.checkpoint(keep=True)
         except Exception:
             drive.low_battery = True
             faults.note("Saving the wardrive on a low battery")
             if not told:
-                self.toast("Battery %d%%. The wardrive could not be saved just now." % level, RED, 6)
+                self.toast(ui_message("Battery %d%%. The wardrive could not be saved just now.") % level, RED, 6)
             return
         if told:
             return
         if saved:
-            self.toast("Battery %d%%. Wardrive saved. Still recording." % level, GREEN, 6)
+            self.toast(ui_message("Battery %d%%. Wardrive saved. Still recording.") % level, GREEN, 6)
         elif drive.failed or drive.error:
             reason = drive.failed or drive.error
-            text = "Battery %d%%. %s" % (level, reason)
+            text = ui_message("Battery %d%%. %s") % (level, reason)
             self.toast(text if font("bold", 10).getlength(text) <= W - 32 else reason, RED, 6)
         else:
-            self.toast("Battery %d%%. Nothing to save yet. Still recording." % level, AMBER, 6)
+            self.toast(ui_message("Battery %d%%. Nothing to save yet. Still recording.") % level, AMBER, 6)
 
     def close_soon(self):
         """Save, say so, and after a moment leave the screen to the system."""

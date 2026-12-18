@@ -11,6 +11,7 @@ import re
 
 from PIL import Image, ImageDraw
 
+from quartermaster.system.language import message as ui_message
 from quartermaster.online import stats
 from quartermaster.ui.gfx import (AMBER, BG, CONTENT_BOTTOM, CYAN, FAINT, GOLD, GOLD_DIM, GOLD_INK, GREEN, LINE, MUTED,
                                   RED, SURFACE, SURFACE_2, TEXT, VIOLET, W, font)
@@ -19,7 +20,7 @@ from quartermaster.ui.screens import TOP, WHITE, Keys, Screen, TextInput
 PAGES = ("all",) + stats.SERVICES
 TABS = {"all": "ALL", "wigle": "WiGLE", "wdgwars": "WDGWars", "wardrift": "Wardrift"}
 COLORS = {"wigle": CYAN, "wdgwars": GREEN, "wardrift": VIOLET}
-WHAT = {"wigle": "Wi-Fi networks", "wdgwars": "Total found", "wardrift": "Networks"}
+WHAT = {"wigle": ui_message("Wi-Fi networks"), "wdgwars": "Total found", "wardrift": "Networks"}
 BRIEF = {"wigle": "Wi-Fi", "wdgwars": "found", "wardrift": "networks"}
 WHY = {stats.OFFLINE: "no internet", stats.BUSY: "no answer", stats.ERROR: "site error"}
 KEY_ROW = {"wigle": 1, "wdgwars": 3}
@@ -86,12 +87,12 @@ def ago(seconds):
 def tiles(service, n):
     """The six smaller numbers of a site: (name, text)."""
     if service == "wigle":
-        return [("Bluetooth", fmt(n.get("bluetooth"))), ("Cell towers", fmt(n.get("cell"))),
+        return [(ui_message("Bluetooth"), fmt(n.get("bluetooth"))), ("Cell towers", fmt(n.get("cell"))),
                 ("This month", fmt(n.get("month"))), ("Last month", fmt(n.get("last_month"))),
                 ("Sightings", short(n.get("locations"))), ("All Wi-Fi", fmt(n.get("wifi_all")))]
     if service == "wdgwars":
-        return [("Wi-Fi", fmt(n.get("wifi"))), ("Bluetooth", fmt(n.get("ble"))),
-                ("Aircraft", fmt(n.get("aircraft"))), ("Mesh nodes", fmt(n.get("mesh"))),
+        return [("Wi-Fi", fmt(n.get("wifi"))), (ui_message("Bluetooth"), fmt(n.get("ble"))),
+                (ui_message("Aircraft"), fmt(n.get("aircraft"))), (ui_message("Mesh nodes"), fmt(n.get("mesh"))),
                 ("Badges", fmt(n.get("badges"))), ("Rank", rank(n.get("rank")))]
     streak = n.get("streak")
     return [("Routes", fmt(n.get("routes"))), ("Threats", fmt(n.get("threats"))),
@@ -196,9 +197,9 @@ def chip(view):
     if view["busy"]:
         return ("READING" if view["ready"] else "SIGNING IN"), MUTED, SURFACE_2
     if state == stats.AUTH:
-        return "KEY REFUSED", WHITE, REFUSED
+        return ui_message("KEY REFUSED"), WHITE, REFUSED
     if state == stats.NO_KEY:
-        return "NO KEY", MUTED, SURFACE_2
+        return ui_message("NO KEY"), MUTED, SURFACE_2
     if state == stats.SIGN_IN:
         return "SIGN IN", GOLD, GOLD_DIM
     if state == stats.OK and numbers:
@@ -350,26 +351,26 @@ class StatsPages(Screen):
         if not view["ready"]:
             return "Add key", "Press OK to add your key", lambda: self.open_keys(app, service)
         if view["state"] == stats.AUTH:
-            return "Keys", "Press OK to open Keys", lambda: self.open_keys(app, service)
+            return ui_message("Keys"), "Press OK to open Keys", lambda: self.open_keys(app, service)
         return None
 
     def hints(self, app):
         saved = app.accounts()
         if not self.page:
-            hints = [("Z/C", "Page"), ("F/X", "Move"), ("OK", "Open")]
-            return hints + ([("R", "Refresh")] if app.stats.linked(saved) else []) + [("Esc", "Back")]
+            hints = [("Z/C", "Page"), ("F/X", ui_message("Move")), ("OK", ui_message("Open"))]
+            return hints + ([("R", "Refresh")] if app.stats.linked(saved) else []) + [("Esc", ui_message("Back"))]
         view = app.stats.view(self.service, saved)
         hints = [("Z/C", "Page")]
         action = self.action(app, view)
         if action:
             hints.append(("OK", action[0]))
-        return hints + self.more(app, view) + [("Esc", "Back")]
+        return hints + self.more(app, view) + [("Esc", ui_message("Back"))]
 
     def more(self, app, view):
         """What the page of a site offers beside OK."""
         hints = [("R", "Refresh")] if view["ready"] else []
         if view["service"] == "wardrift" and app.stats.kept():
-            hints.append(("D", "Sign out") if app.stats.signed_in() else ("D", "Erase"))
+            hints.append(("D", "Sign out") if app.stats.signed_in() else ("D", ui_message("Erase")))
         return hints
 
     def open_keys(self, app, service):
@@ -408,7 +409,7 @@ class StatsPages(Screen):
                         danger=True)
         else:
             app.confirm("Erase Wardrift?", "Your Wardrift name and the saved Wardrift stats are erased from this "
-                        "device.", "Erase", gone, danger=True)
+                        "device.", ui_message("Erase"), gone, danger=True)
 
     def ask(self, app):
         """Refresh, by hand. When no site is asked, say why."""

@@ -2,6 +2,7 @@
 
 import threading
 
+from quartermaster.system.language import message as ui_message
 from quartermaster.nodes import scout_usb
 from quartermaster.ui.gfx import GOLD, GREEN, MUTED, TEXT, W, font
 from quartermaster.ui.screens import TOP, ListMixin, Screen, empty_state
@@ -27,11 +28,11 @@ class ScoutUSB(Screen, ListMixin):
 
     def hints(self, app):
         if self.worker:
-            return [("Esc", "Cancel")]
+            return [("Esc", ui_message("Cancel"))]
         if self.selected or self.error:
-            return [("OK", "Ports"), ("Esc", "Back")]
+            return [("OK", "Ports"), ("Esc", ui_message("Back"))]
         if self.ports:
-            return [("OK", "Select"), ("F/X", "Move"), ("Esc", "Back")]
+            return [("OK", ui_message("Select")), ("F/X", ui_message("Move")), ("Esc", ui_message("Back"))]
         return super().hints(app)
 
     def handle(self, key, app):
@@ -125,7 +126,7 @@ class ScoutUSB(Screen, ListMixin):
     @staticmethod
     def _no_port(c, fix):
         # A host fix may come from any receiver. It cannot identify a Scout.
-        gps = "Locked" if fix.get("valid") else "No fix"
+        gps = "Locked" if fix.get("valid") else ui_message("No fix")
         c.text((10, TOP + 3), "GPS and C5 use separate links", font("bold", 12), TEXT)
         c.text((10, TOP + 29), "Host GPS", font("ui", 11), MUTED)
         c.text((112, TOP + 29), gps, font("bold", 11), GREEN if fix.get("valid") else MUTED)
@@ -145,7 +146,7 @@ class ScoutUSB(Screen, ListMixin):
             rows = [("Firmware", "Quartermaster Node"), ("Version", target.version), ("Link", "USB node")]
             note = "Read from the existing node connection."
         else:
-            rows = [("Firmware", "Pingequa " + status.version), ("Hardware", status.hardware)]
+            rows = [("Firmware", "Pingequa " + status.version), (ui_message("Hardware"), status.hardware)]
             if status.revision:
                 rows.append(("Revision", status.revision))
             if status.uart:

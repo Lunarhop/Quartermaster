@@ -145,6 +145,7 @@ Most of this page is the same for both versions. Where it says "the Cardputer", 
 New to Quartermaster? The [user guide](docs/guide/README.md) explains everything step by step, in plain words:
 
 - [Install and update](docs/guide/install.md) · [First start and the GPS](docs/guide/first-start.md) · [The wardrive screen and keys](docs/guide/wardrive.md) · [Settings](docs/guide/settings.md)
+- [Languages](docs/guide/languages.md): separate regional packs, English fallback and translation review.
 - [Wi-Fi adapters](docs/guide/wifi-adapters.md) · [Power and USB hubs](docs/guide/power.md) · [Getting the most networks](docs/guide/more-networks.md) · [Deep scan](docs/guide/deep-scan.md)
 - [Drive performance and diagnostics](docs/guide/performance.md): drive measurements, monitor controls and support export.
 - [Recording durability and recovery](docs/guide/recording-recovery.md): recording protections, interrupted logs and responsive log details.
@@ -1021,6 +1022,7 @@ Your nodes, flashing a node and the two node modes are not in Settings. They are
 | | Alert sound | On, Off | On |
 | | Watch list | The kinds of device Recon looks for. Deauth floods, evil twin APs, LoRaWAN networks and My alerts are Wardrive only | All but proximity beacons, smart speakers and adult devices |
 | | Fox hunt sound | Medium, Loud, Quiet, Off. **V** changes it during a fox hunt | Medium |
+| Screen | Language | Separate interface packs. [Languages and review status](docs/guide/languages.md) | English |
 | Screen | Theme | Dark, Light, BWM, WDGWars. See [Themes](#themes) | Dark |
 | | Live list shows | Wi-Fi + BLE, Wi-Fi, Bluetooth | Wi-Fi + BLE |
 | | Start wardrive on launch | No, Yes | No |

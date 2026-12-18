@@ -1,10 +1,12 @@
 """CardputerZero Scout status pages. Checks run only after an explicit action."""
 
+
 from dataclasses import dataclass
 import re
 import threading
 import time
 
+from quartermaster.system.language import message as ui_message
 from quartermaster.nodes import scout_gpio
 from quartermaster.ui.gfx import AMBER, GOLD, GREEN, MUTED, TEXT, W, font
 from quartermaster.ui.screens.base import TOP, ListMixin, Screen, empty_state
@@ -140,7 +142,7 @@ def scan_word(app):
     if status.get("scanning") is True:
         return "Scanning", GREEN
     if status.get("state") == "ready":
-        return "Ready", GOLD
+        return ui_message("Ready"), GOLD
     return "Unavailable", AMBER
 
 
@@ -235,7 +237,7 @@ class ScoutMenu(Screen, ListMixin):
     def hints(self, app):
         if not supported(app):
             return super().hints(app)
-        return [("OK", "Open"), ("F/X", "Move"), ("Esc", "Back")]
+        return [("OK", ui_message("Open")), ("F/X", ui_message("Move")), ("Esc", ui_message("Back"))]
 
     def handle(self, key, app):
         if not supported(app):
@@ -288,16 +290,16 @@ class ScoutGPIO(Screen):
     def hints(self, app):
         self._restore(app)
         if self.worker:
-            return [("Esc", "Cancel")]
+            return [("Esc", ui_message("Cancel"))]
         if blocked(app):
             return super().hints(app)
         return [("OK", "Check again" if self.checked_at is not None else "Check"),
-                ("B", "Bands"), ("Esc", "Back")]
+                ("B", "Bands"), ("Esc", ui_message("Back"))]
 
     def handle(self, key, app):
         if key == "B" and not key.repeat and supported(app) and not self.worker:
             if app.wardriving or app.recon_running or app.flashing():
-                app.toast("Stop scanning and flashing before changing Scout bands", AMBER, 5)
+                app.toast(ui_message("Stop scanning and flashing before changing Scout bands"), AMBER, 5)
                 return True
             from quartermaster.system.config import SCOUT_SCAN_SETTING
             from quartermaster.ui.screens.dialogs import Picker

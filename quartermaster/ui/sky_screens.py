@@ -2,6 +2,7 @@
 
 import math
 
+from quartermaster.system.language import message as ui_message
 from quartermaster.aircraft import skyview
 from quartermaster.ui.gfx import (AMBER, CONTENT_BOTTOM, CYAN, FAINT, GOLD, GREEN, LINE, MUTED, RED, SURFACE, TEXT, W,
                                   ago, compass, font)
@@ -228,9 +229,9 @@ class AircraftList(Screen, ListMixin):
                 ("End" if recording else "Capture"))
         upload = ("U", "Upload logs" if app.square else "Uploads")
         if self.chosen is None:
-            return [save, ("L", "Captures"), upload, ("Esc", "Back")]
+            return [save, ("L", "Captures"), upload, ("Esc", ui_message("Back"))]
         sorting = [("Tab", "Sort")] if app.square else []  # Cardputer labels Tab in the list header.
-        return [("OK", "Details"), save] + sorting + [("L", "Captures"), upload, ("Esc", "Back")]
+        return [("OK", ui_message("Details")), save] + sorting + [("L", "Captures"), upload, ("Esc", ui_message("Back"))]
 
     def rows(self, app):
         """The aircraft in view, with the one chosen kept under the cursor as the list changes order."""
@@ -330,7 +331,7 @@ class AircraftDetail(Details):
     title = property(lambda self: "AIRCRAFT " + shown_name(self.viewer, self.code), lambda self, value: None)
 
     def hints(self, app):
-        return [("OK", "Route"), ("F/X", "Scroll"), ("Esc", "Back")]
+        return [("OK", "Route"), ("F/X", ui_message("Scroll")), ("Esc", ui_message("Back"))]
 
     def rows(self, app):
         seen = self.viewer.find(self.code)
@@ -356,7 +357,7 @@ class AircraftRoute(Screen):
     title = property(lambda self: "TRACK " + shown_name(self.viewer, self.code))
 
     def hints(self, app):
-        return [("F/X", "Points"), ("Esc", "Back")]
+        return [("F/X", "Points"), ("Esc", ui_message("Back"))]
 
     def recent(self, here):
         """The positions heard, newest first, as (age in seconds, altitude, km from the user or None)."""
@@ -416,8 +417,8 @@ class Captures(Screen, ListMixin):
 
     def hints(self, app):
         if not self.entries():
-            return [("U", "Upload logs"), ("Esc", "Back")]
-        return [("U", "Upload logs"), ("D", "Delete"), ("F/X", "Move"), ("Esc", "Back")]
+            return [("U", "Upload logs"), ("Esc", ui_message("Back"))]
+        return [("U", "Upload logs"), ("D", ui_message("Delete")), ("F/X", ui_message("Move")), ("Esc", ui_message("Back"))]
 
     def entries(self):
         return skyview.captures(self.viewer.folder)
@@ -462,7 +463,7 @@ class Captures(Screen, ListMixin):
             return True
         if key == "D" and entries and not key.repeat:
             entry = entries[self.index]
-            app.confirm("Delete this capture?", "%s is removed from the device." % when(entry["epoch"]), "Delete",
+            app.confirm("Delete this capture?", "%s is removed from the device." % when(entry["epoch"]), ui_message("Delete"),
                         lambda: self.delete(app, entry), danger=True)
             return True
         return super().handle(key, app)

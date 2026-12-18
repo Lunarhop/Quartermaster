@@ -2,6 +2,7 @@
 
 import threading
 
+from quartermaster.system.language import message as ui_message
 from quartermaster.system import diagnostics, faults, performance
 from quartermaster.ui.gfx import AMBER, GOLD, MUTED
 from quartermaster.ui.screens.base import Details
@@ -18,7 +19,7 @@ def drive_rows(found, *, include_monitor=True):
             ("GPS gaps", seconds(found.get("gps_missing_seconds"))),
             ("Longest gap", seconds(found.get("gps_longest_gap_seconds"))),
             ("Fix losses", str(found.get("gps_losses", 0))),
-            ("Stop + save", seconds(found.get("save_seconds"))),
+            (ui_message("Stop + save"), seconds(found.get("save_seconds"))),
             ("Sync max", seconds(found.get("sync_max_seconds")))]
     for radio in found.get("radios", ()):
         sweeps = radio.get("sweeps", 0)
@@ -28,7 +29,7 @@ def drive_rows(found, *, include_monitor=True):
                  ("Heard", str(radio.get("observations", 0))),
                  ("New entries", str(radio.get("new", 0))),
                  ("With fix", str(radio.get("with_fix", 0))),
-                 ("No fix", str(radio.get("without_fix", 0))),
+                 (ui_message("No fix"), str(radio.get("without_fix", 0))),
                  ("Waiting", str(radio.get("waiting", 0))),
                  ("Filtered", str(radio.get("filtered", 0))),
                  ("Before fix", str(radio.get("late", 0))),
@@ -46,7 +47,7 @@ def drive_rows(found, *, include_monitor=True):
 
 
 def monitor_rows(monitor):
-    rows = [("USB monitor", "Debug all USB", GOLD)] if monitor.get("debug") else []
+    rows = [("USB monitor", ui_message("Debug all USB"), GOLD)] if monitor.get("debug") else []
     for index, item in enumerate(monitor.get("coverage") or ()):
         rows += [("", "Monitor %d" % (index + 1), GOLD),
                  ("Tune errors", str(item.get("tune_failures", 0))),
@@ -87,7 +88,7 @@ class Diagnostics(Details):
         self.result = ""
 
     def hints(self, app):
-        return [("E", "Export"), ("F/X", "Scroll"), ("Esc", "Back")]
+        return [("E", "Export"), ("F/X", ui_message("Scroll")), ("Esc", ui_message("Back"))]
 
     def rows(self, app):
         found = diagnostics.collect(app.cfg, app.hw.adapters, app.drive, app.clock_health,

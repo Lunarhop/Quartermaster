@@ -7,6 +7,7 @@ rendering this page never opens a port, changes boot configuration or modifies G
 import threading
 import time
 
+from quartermaster.system.language import message as ui_message
 from quartermaster.nodes.scout_managed import FirmwareProfile, ScoutConnector
 from quartermaster.ui import scout_gpio
 from quartermaster.ui.gfx import AMBER, GOLD, MUTED, TEXT, W, font
@@ -51,10 +52,10 @@ class ScoutLink(Screen):
 
     def hints(self, app):
         if self.worker:
-            return [("Esc", "Cancel")]
+            return [("Esc", ui_message("Cancel"))]
         recovery = scout_gpio.recovery_required(app)
         if available(app) and not scout_gpio.blocked(app, recovery=recovery):
-            return [("OK", "Recover C5" if recovery else "Connect C5"), ("Esc", "Back")]
+            return [("OK", "Recover C5" if recovery else "Connect C5"), ("Esc", ui_message("Back"))]
         return super().hints(app)
 
     def handle(self, key, app):

@@ -1,5 +1,7 @@
 """A short, explicit spectrum check. Recording and existing receiver sessions take priority."""
 
+
+from quartermaster.system.language import message as ui_message
 from quartermaster.aircraft import hackrf
 from quartermaster.sdr import runner, spectrum
 from quartermaster.ui import stick_screens
@@ -19,14 +21,14 @@ class Spectrum(Details):
         self._peaks = []
 
     def hints(self, app):
-        return [("OK", "Actions"), ("F/X", "Scroll"), ("Esc", "Back")]
+        return [("OK", "Actions"), ("F/X", ui_message("Scroll")), ("Esc", ui_message("Back"))]
 
     def actions(self, app):
         if self.job is not None and not self.job.over:
             return app.push(Picker("Spectrum", [("stop", "Stop scan", "")], None,
                                    lambda _: app.stick_tool().stop()))
         return app.push(Picker("Spectrum", [("scan", "Scan once", "Receive only, up to 8 s"),
-                                            ("device", "Receiver", self.device["label"] if self.device else "Choose"),
+                                            ("device", "Receiver", self.device["label"] if self.device else ui_message("Choose")),
                                             ("band", "Band", self.band)], None,
                                lambda key: self.choose(app, key)))
 

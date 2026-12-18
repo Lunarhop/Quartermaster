@@ -138,6 +138,7 @@ On CardputerZero, the 5% battery alarm and save-and-stop protection remain activ
 | Setting | Choices | What it does |
 | --- | --- | --- |
 | Theme | **Dark**, Light, BWM, WDGWars | The colors of every screen. Dark is the classic black and gold. See [Themes](#themes). |
+| Language | **English** and separate translation preview packs | Changes interface text. Recordings, radio choices, GPS and upload data keep their original values. Press **L** anywhere in Settings to open the language list. See [Languages](languages.md). |
 | Live list shows | **Wi-Fi + BLE**, Wi-Fi, Bluetooth | What scrolls on the wardrive screen. |
 | Start wardrive on launch | **No**, Yes | Skip the menu and start scanning. |
 | Boot animation | **On**, Off | Show the ship at launch. |

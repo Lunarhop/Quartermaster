@@ -2,6 +2,8 @@
 measurement of how far off its clock runs. The check and the measurement open the stick, so they only run while
 nothing else has it and no scan is running: a wardrive, Recon and a fox hunt come first."""
 
+
+from quartermaster.system.language import message as ui_message
 from quartermaster.aircraft import adsb
 from quartermaster.sdr import check, runner
 from quartermaster.system import sticks
@@ -10,8 +12,8 @@ from quartermaster.ui.screens import Details, Picker
 
 CHECK, MEASURE = "check", "measure"
 COLORS = {check.OK: GREEN, check.WARN: AMBER, check.BAD: RED, "": TEXT}
-LETTING_GO = "One moment. The stick is still being let go"       # the words of sky_ready, for the same wait
-NO_STICK = "No RTL-SDR stick is plugged in"
+LETTING_GO = ui_message("One moment. The stick is still being let go")       # the words of sky_ready, for the same wait
+NO_STICK = ui_message("No RTL-SDR stick is plugged in")
 
 
 def plugged(app):
@@ -24,7 +26,7 @@ def scanning(app):
     if app.wardriving:
         return "The wardrive"
     if app.recon_running:
-        return "Recon"
+        return ui_message("Recon")
     return "The fox hunt" if app.fox_running else ""
 
 
@@ -179,15 +181,15 @@ class StickScreen(Details):
         found = plugged(app)
         hints = []
         if self.running():
-            hints.append(("T" if self.kind == CHECK else "M", "Stop"))
+            hints.append(("T" if self.kind == CHECK else "M", ui_message("Stop")))
         elif found and not why_not(app):
             hints += [("T", "Check"), ("M", "Measure")]
         if not self.running():
             hints.append(("S", "Correct"))
             if len(found) > 1:
                 # With this many keys the footer has no room left for the scroll keys, which work all the same.
-                return hints + [("Z/C", "Stick"), ("Esc", "Back")]
-        return hints + [("F/X", "Scroll"), ("Esc", "Back")]
+                return hints + [("Z/C", "Stick"), ("Esc", ui_message("Back"))]
+        return hints + [("F/X", ui_message("Scroll")), ("Esc", ui_message("Back"))]
 
     def handle(self, key, app):
         if key.repeat and key.name in ("T", "M", "S", "LEFT", "RIGHT"):
@@ -236,7 +238,7 @@ class StickScreen(Details):
         ppm = app.cfg.get("sdr_ppm", 0)
         saved = ("Correction", "%+d ppm" % ppm if ppm else "None", TEXT if ppm else MUTED)
         if item is None:
-            return [("Stick", "Not plugged in", MUTED),
+            return [("Stick", ui_message("Not plugged in"), MUTED),
                     ("", "Plug an RTL-SDR stick into USB. It shows here within a few seconds.", MUTED), saved]
         many = len(plugged(app))
         name = sticks.model(known) if known is not None else item.get("label") or "RTL-SDR"

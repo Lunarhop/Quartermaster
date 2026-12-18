@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Separate interface language packs.** Add an English-default language selector with independent Simplified Chinese, Traditional Chinese (Taiwan), Traditional Chinese (Hong Kong), Arabic, French, Spanish, German, Polish, Hindi, Bengali, Persian and Italian catalogs. The first translation preview covers the main menu, Settings, Wardrive, Hardware, Logs, Uploads and dialogs. Shared navigation is also translated; advanced screens and system diagnostics retain English fallbacks. Translations require fluent-speaker review before being described as complete or reviewed.
+- **Script rendering.** Add bundled, lazily loaded Noto-derived fonts, regional Chinese glyph selection, Arabic and Persian text direction, Indic shaping and truncation at combining-character boundaries. Language changes preserve radio defaults, saved data and protocol fields. English remains available from the fixed language menu.
+- **Final aircraft batch.** Stop + save retains the final accepted HackRF or RTL aircraft batch before finishing the recording. The receive-only HackRF pipeline and its physical acceptance limits remain documented in the aircraft guide.
+
 ## 1.5.9~rc2
 
 - Local test preview. The published stable release remains 1.5.8.

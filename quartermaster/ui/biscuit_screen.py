@@ -1,6 +1,8 @@
 """Biscuit node, under Node in the menu: run as the 6 GHz node of a Biscuit, Biscuit Pro or Biscuit Ultra, added from
 a node search on the Biscuit."""
 
+
+from quartermaster.system.language import message as ui_message
 from quartermaster.nodes import biscuit
 from quartermaster.ui.gfx import (AMBER, CONTENT_BOTTOM, CYAN, FAINT, GOLD, GREEN, MUTED, RED, SURFACE, TEXT, W, clock,
                                   font)
@@ -10,13 +12,13 @@ WORDS = {
     biscuit.STARTING: ("Starting", "Putting the 6 GHz adapter in node mode.", GOLD),
     biscuit.SEARCHING: ("Waiting", "Search for nodes in the Biscuit manager app and add this one. It shows as a "
                         "Pager.", AMBER),
-    biscuit.JOINED: ("Joined", "Start a wardrive on the Biscuit to scan 6 GHz for it.", GOLD),
+    biscuit.JOINED: (ui_message("Joined"), "Start a wardrive on the Biscuit to scan 6 GHz for it.", GOLD),
     biscuit.SCANNING: ("Scanning", "Scanning 6 GHz for the Biscuit.", GREEN),
     biscuit.SECURE: ("Secure mode", "Set the Biscuit to Extended node mode.", RED),
     biscuit.OLD: ("Old firmware", "This Biscuit takes no 6 GHz nodes. Update it to v1.7.0 or newer.", AMBER),
     biscuit.STOPPING: ("Stopping", "Putting the adapter back.", GOLD),
     biscuit.FAILED: ("Stopped", "Node mode stopped.", RED),
-    biscuit.OFF: ("Off", "", MUTED),
+    biscuit.OFF: (ui_message("Off"), "", MUTED),
 }
 LOGO = "biscuitshop-logo.png"
 BUSY = "Stop %s first: node mode scans 6 GHz only."
@@ -34,7 +36,7 @@ def summary(app, link=None, words=WORDS):
     if link.running:
         word, _, color = words.get(link.state, words[biscuit.FAILED])
         return word, color
-    return ("Stopped", AMBER) if link.state == biscuit.FAILED else ("Off", MUTED)
+    return ("Stopped", AMBER) if link.state == biscuit.FAILED else (ui_message("Off"), MUTED)
 
 
 def reports_as(app):
@@ -51,8 +53,8 @@ class BiscuitNode(Screen):
 
     def hints(self, app):
         if app.biscuit.running:
-            return [("OK", "Stop node"), ("Esc", "Back")]
-        return [("OK", "Start node"), ("N", "Name"), ("Esc", "Back")]
+            return [("OK", "Stop node"), ("Esc", ui_message("Back"))]
+        return [("OK", "Start node"), ("N", "Name"), ("Esc", ui_message("Back"))]
 
     def ready(self, app):
         link = app.biscuit
@@ -62,7 +64,7 @@ class BiscuitNode(Screen):
             app.toast(OTHER % "JCMK", AMBER, 4)
             return False
         if app.wardriving or app.recon_running:
-            app.toast(BUSY % ("the wardrive" if app.wardriving else "Recon"), AMBER, 4)
+            app.toast(BUSY % (ui_message("the wardrive") if app.wardriving else ui_message("Recon")), AMBER, 4)
             return False
         return True
 
@@ -122,7 +124,7 @@ class BiscuitNode(Screen):
                 y = whole(link.name, y, TEXT, 0)
             if not scanning:
                 y = whole(detail, y, MUTED)
-            counts = [(label, s.get(key) or 0) for label, key in (("6 GHz heard", "heard"), ("Sent", "sent"),
+            counts = [(label, s.get(key) or 0) for label, key in (("6 GHz heard", "heard"), (ui_message("Sent"), "sent"),
                                                                   ("Waiting", "queued"))]
             if (scanning or any(count for _, count in counts)) and \
                     y + len(counts) * (ui.body.size + 4) <= ui.bottom:
@@ -158,7 +160,7 @@ class BiscuitNode(Screen):
 
     def render_node(self, c, app, s):
         word, detail, color = WORDS.get(s["state"], WORDS[biscuit.FAILED])
-        tiles = [("6 GHz heard", s.get("heard", 0), GOLD), ("Sent", s.get("sent", 0), GREEN),
+        tiles = [("6 GHz heard", s.get("heard", 0), GOLD), (ui_message("Sent"), s.get("sent", 0), GREEN),
                  ("Updates", s.get("updates", 0), CYAN), ("Waiting", s.get("queued", 0), MUTED)]
         tw, th = 76, (CONTENT_BOTTOM - TOP - 8) // 2
         for i, (label, value, tint) in enumerate(tiles):

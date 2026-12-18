@@ -6,6 +6,7 @@ import os
 import re
 import time
 
+from quartermaster.system.language import message as ui_message
 from quartermaster.nodes import flasher
 from quartermaster.nodes.esp32 import (CHIP_NAMES, IDENTITY_REVIEW, IDENTITY_SAVE_FAILED, IDENTITY_SAVING,
                                        NEWER, NO_HUB, NOT_ON_HUB, NOT_PLUGGED, OLDER, PAIR_SECONDS,
@@ -88,7 +89,7 @@ def light_name(node):
     if foreign(node):
         return "Its own"
     if not node["led"]:
-        return "Not set"
+        return ui_message("Not set")
     return next((short for value, _, short in lights_of(node) if value == node["led"]), node["led"])
 
 
@@ -166,7 +167,7 @@ def node_word(node):
     if not node["connected"] and node.get("wireless"):
         return ("Waiting", FAINT) if node["error"] == NO_HUB else ("Not heard", FAINT)
     if not node["connected"]:
-        return "Not plugged in", FAINT
+        return ui_message("Not plugged in"), FAINT
     if node["error"] == OLDER:
         return "Old firmware", AMBER
     if node["error"] == NEWER:
@@ -177,7 +178,7 @@ def node_word(node):
         return "Scanning", GREEN
     if old_firmware(node):
         return "Old firmware", AMBER
-    return "Ready", MUTED
+    return ui_message("Ready"), MUTED
 
 
 def channels_text(node):
@@ -254,13 +255,13 @@ class Nodes(Screen, ListMixin):
     def hints(self, app):
         rows = self.rows(app)
         if not rows:
-            return [("OK", "Flash a node"), *self.scout_hint(app), ("Esc", "Back")]
+            return [("OK", "Flash a node"), *self.scout_hint(app), ("Esc", ui_message("Back"))]
         self.clamp(len(rows), self.VISIBLE)
-        word = {"new": "Add", "pair": "Pair"}.get(rows[self.index][0], "Open")
+        word = {"new": ui_message("Add"), "pair": "Pair"}.get(rows[self.index][0], "Open")
         selected = rows[self.index][1]
         if selected and selected.get("error") in (IDENTITY_REVIEW, IDENTITY_SAVE_FAILED, IDENTITY_SAVING):
-            word = "Review" if rows[self.index][0] == "new" else "Open"
-        return [("OK", word), ("F/X", "Move"), *self.scout_hint(app), ("Esc", "Back")]
+            word = "Review" if rows[self.index][0] == "new" else ui_message("Open")
+        return [("OK", word), ("F/X", ui_message("Move")), *self.scout_hint(app), ("Esc", ui_message("Back"))]
 
     def render(self, c, app):
         rows = self.rows(app)
@@ -437,7 +438,7 @@ class NodeDetail(Screen, ListMixin):
     @staticmethod
     def actions(node, app=None):
         if node.get("error") == SCOUT_PLATFORM:
-            return [("forget" if node["wireless"] else "remove", "Remove", "")]
+            return [("forget" if node["wireless"] else "remove", ui_message("Remove"), "")]
         air = node["wireless"] and not node["port"]
         actions = [("name", "Name", node["name"])]
         if app is not None and getattr(app, "cardputer", False) is True:
@@ -453,17 +454,17 @@ class NodeDetail(Screen, ListMixin):
         if node.get("transport", "").startswith("scout-gpio-"):
             actions.append(("transport", "GPIO link", "Status"))
         if not node["hub"] and not foreign(node):
-            actions.append(("ble", "Bluetooth", "On" if node["ble"] else "Off"))
+            actions.append(("ble", ui_message("Bluetooth"), ui_message("On") if node["ble"] else ui_message("Off")))
             actions.append(("band", "Wi-Fi bands", BAND_NAMES.get(node.get("wifi_band"), "All supported")))
         if not foreign(node) and node.get("board") != "scout-c5":
-            actions.append(("light", "Light", light_name(node)))
+            actions.append(("light", ui_message("Light"), light_name(node)))
             actions.append(("identify", "Identify", "Blink its light"))
         if old_firmware(node) and not air:
             actions.append(("update", "Update firmware", "%s to %s" % (node["firmware"], node_firmware(node))))
-        return actions + [("forget" if node["wireless"] else "remove", "Remove", "")]
+        return actions + [("forget" if node["wireless"] else "remove", ui_message("Remove"), "")]
 
     def hints(self, app):
-        return [("OK", "Change"), ("F/X", "Move"), ("Esc", "Back")]
+        return [("OK", ui_message("Change")), ("F/X", ui_message("Move")), ("Esc", ui_message("Back"))]
 
     def render(self, c, app):
         node = self.node(app)
@@ -545,7 +546,7 @@ class NodeDetail(Screen, ListMixin):
         """On a square HAT: the name and state, what it heard or what is wrong, then its settings as a list."""
         node = self.node(app)
         if node is None:
-            return "K2 back"
+            return ui_message("K2 back")
         actions = self.actions(node, app)
         self.clamp(len(actions), len(actions))
         word, color = node_word(node)
@@ -641,10 +642,10 @@ class NodeDetail(Screen, ListMixin):
             waiting = app.nodes.wireless() if node["hub"] else 0
             app.confirm("Remove this node?", "%s is no longer used. Press OK on it in My nodes to add it back.%s"
                         % (node["name"], " " + self.stops(waiting) if waiting else ""),
-                        "Remove", lambda: app.remove_node(node_id), danger=True)
+                        ui_message("Remove"), lambda: app.remove_node(node_id), danger=True)
         elif action == "forget":
             again = self.AGAIN if foreign(node) else "Hold BOOT on it for 2 seconds to add it again."
-            app.confirm("Remove this node?", "The hub forgets %s. %s" % (node["name"], again), "Remove",
+            app.confirm("Remove this node?", "The hub forgets %s. %s" % (node["name"], again), ui_message("Remove"),
                         lambda: app.remove_node(node_id), danger=True)
         return True
 
@@ -694,9 +695,9 @@ class NodeDetail(Screen, ListMixin):
         apply = lambda: NodeDetail.make_hub(app, node_id, on, expected=context)
         if stranded:
             app.confirm("Move the hub here?", "Your %s must be added again. Hold BOOT on each one for 2 seconds."
-                        % plural(stranded, "wireless node"), "Move", apply)
+                        % plural(stranded, "wireless node"), ui_message("Move"), apply)
         elif waiting:
-            app.confirm("Stop the hub?", NodeDetail.stops(waiting), "Stop", apply)
+            app.confirm("Stop the hub?", NodeDetail.stops(waiting), ui_message("Stop"), apply)
         else:
             apply()
 
@@ -771,7 +772,7 @@ class Pairing(Screen, ListMixin):
     def hints(self, app):
         rows = self.rows(app)
         if rows and rows[min(self.index, len(rows) - 1)][0] == "join":
-            return [("OK", "Add"), ("F/X", "Move"), ("Esc", "Done")]
+            return [("OK", ui_message("Add")), ("F/X", ui_message("Move")), ("Esc", "Done")]
         hub = self.hub(app)
         if hub is not None and hub["ready"] and not hub["pairing"]:
             return [("OK", "Pair again"), ("Esc", "Done")]
@@ -941,8 +942,8 @@ class FlashTargets(Screen, ListMixin):
 
     def hints(self, app):
         if app.flash_blocked() or not flash_targets(app):
-            return [("Esc", "Back")]
-        return [("OK", "Flash"), ("F/X", "Move"), ("Esc", "Back")]
+            return [("Esc", ui_message("Back"))]
+        return [("OK", "Flash"), ("F/X", ui_message("Move")), ("Esc", ui_message("Back"))]
 
     def render(self, c, app):
         blocked = app.flash_blocked()
@@ -989,13 +990,13 @@ class FlashTargets(Screen, ListMixin):
             y = ui.paragraph(c, blocked, ui.top + 3, AMBER, face=ui.bold)
             ui.paragraph(c, "Flashing restarts the board, so it waits until the scan stops.", y + 3, MUTED,
                          face=ui.small)
-            return "K2 back"
+            return ui_message("K2 back")
         targets = flash_targets(app)
         if not targets:
             y = ui.paragraph(c, "No board found", ui.top + 3, TEXT, face=ui.bold)
             ui.paragraph(c, "Plug in an ESP32 board. If it does not show up: " + " ".join(BOOT_HELP), y + 3, MUTED,
                          face=ui.small)
-            return "K2 back"
+            return ui_message("K2 back")
         self.clamp(len(targets), self.VISIBLE)
         band = ui.row + 2
         ui.rows(c, [target["title"] for target in targets], self.index, bottom=ui.bottom - band)
@@ -1073,17 +1074,17 @@ class Flashing(Screen):
 
     def hints(self, app):
         if self.job.state == "failed" and self.job.error == flasher.LAYOUT and self.job.mode != "first":
-            return [("OK", "First install"), ("Esc", "Back")]
+            return [("OK", "First install"), ("Esc", ui_message("Back"))]
         if self.job.state == "failed" and self.permanent():
-            return [("Esc", "Back")]
+            return [("Esc", ui_message("Back"))]
         if self.job.state == "failed":
-            return [("OK", "Try again"), ("Esc", "Back")]
+            return [("OK", "Try again"), ("Esc", ui_message("Back"))]
         if self.job.state == "done":
             kind, _ = self.offer(app)
             if kind == "add":
                 return [("OK", "Add it"), ("Esc", "Not now")]
             if kind:
-                return [("OK", "Back")] if self.job.target["configured"] else [("OK", "My nodes"), ("Esc", "Back")]
+                return [("OK", ui_message("Back"))] if self.job.target["configured"] else [("OK", "My nodes"), ("Esc", ui_message("Back"))]
             return [("OK", "Done")]
         return []
 

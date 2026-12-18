@@ -26,6 +26,7 @@ A few words used everywhere in this guide:
 ## Everything else
 
 - [Settings](settings.md): every setting, what it does and its default, and the four themes.
+- [Languages](languages.md): separate packs, regional Chinese variants, text rendering, English fallback and translation review.
 - [Wi-Fi adapters](wifi-adapters.md): which ones work, 6 GHz, "driver CD" adapters and firmware.
 - [Power and USB hubs](power.md): how much power radios need, signs of trouble, Power guard.
 - [Valleytech top-port USB board](top-port-usb.md): wiring, the 10 µF capacitor and how Quartermaster enables the extra socket.

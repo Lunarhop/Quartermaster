@@ -1,6 +1,8 @@
 """JCMK node, under Node in the menu: run as an external 6 GHz node of justcallmekoko's ESP32 Dual Band Wardriver,
 as his Pager node does. The first start lists the cores that answer, and the one picked is kept."""
 
+
+from quartermaster.system.language import message as ui_message
 from quartermaster.nodes import biscuit, jcmk
 from quartermaster.ui.biscuit_screen import BUSY, OTHER, summary
 from quartermaster.ui.gfx import (AMBER, CONTENT_BOTTOM, CYAN, FAINT, GOLD, GREEN, MUTED, RED, SURFACE, TEXT, W, clock,
@@ -17,7 +19,7 @@ WORDS = {
                        "newer.", AMBER),
     biscuit.STOPPING: ("Stopping", "Putting the adapter back.", GOLD),
     biscuit.FAILED: ("Stopped", "Node mode stopped.", RED),
-    biscuit.OFF: ("Off", "", MUTED),
+    biscuit.OFF: (ui_message("Off"), "", MUTED),
 }
 LOGO = "jcmk-logo.png"
 HELP = ("Set your Dual Band Wardriver to Core mode with ESP-NOW encryption off and press OK here. Quartermaster "
@@ -51,13 +53,13 @@ class JcmkNode(Screen):
         link = app.jcmk
         if link.state == jcmk.PAIRING:
             if link.cores():
-                return [("OK", "Pair"), ("F/X", "Pick"), ("S", "Stop node"), ("Esc", "Back")]
-            return [("S", "Stop node"), ("Esc", "Back")]
+                return [("OK", "Pair"), ("F/X", "Pick"), ("S", "Stop node"), ("Esc", ui_message("Back"))]
+            return [("S", "Stop node"), ("Esc", ui_message("Back"))]
         if link.running:
-            return [("OK", "Stop node"), ("Esc", "Back")]
+            return [("OK", "Stop node"), ("Esc", ui_message("Back"))]
         if app.cfg.get("jcmk_core"):
-            return [("OK", "Start node"), ("P", "New core"), ("Esc", "Back")]
-        return [("OK", "Start node"), ("Esc", "Back")]
+            return [("OK", "Start node"), ("P", "New core"), ("Esc", ui_message("Back"))]
+        return [("OK", "Start node"), ("Esc", ui_message("Back"))]
 
     def ready(self, app):
         link = app.jcmk
@@ -67,7 +69,7 @@ class JcmkNode(Screen):
             app.toast(OTHER % "Biscuit", AMBER, 4)
             return False
         if app.wardriving or app.recon_running:
-            app.toast(BUSY % ("the wardrive" if app.wardriving else "Recon"), AMBER, 4)
+            app.toast(BUSY % (ui_message("the wardrive") if app.wardriving else ui_message("Recon")), AMBER, 4)
             return False
         return True
 
@@ -175,7 +177,7 @@ class JcmkNode(Screen):
 
     def render_node(self, c, app, s):
         word, detail, color = WORDS.get(s["state"], WORDS[biscuit.FAILED])
-        tiles = [("6 GHz heard", s.get("heard", 0), GOLD), ("Sent", s.get("sent", 0), GREEN),
+        tiles = [("6 GHz heard", s.get("heard", 0), GOLD), (ui_message("Sent"), s.get("sent", 0), GREEN),
                  ("Updates", s.get("updates", 0), CYAN), ("Waiting", s.get("queued", 0), MUTED)]
         tw, th = 76, (CONTENT_BOTTOM - TOP - 8) // 2
         for i, (label, value, tint) in enumerate(tiles):
@@ -224,7 +226,7 @@ class JcmkNode(Screen):
             if not cores:
                 self.chosen = None
                 whole(LOOKING, y, TEXT, 3)
-                return "K3 actions · K2 back"
+                return ui_message("K3 actions · K2 back")
             addresses = [address for address, _ in cores]
             ui.rows(c, addresses, addresses.index(self.picked(cores)), start=y + 3)
             return "OK pair · K3 actions"
@@ -236,7 +238,7 @@ class JcmkNode(Screen):
                 y = whole("Core " + link.core.upper(), y, TEXT, 0)
             if not scanning:
                 y = whole(detail, y, MUTED)
-            counts = [(label, s.get(key) or 0) for label, key in (("6 GHz heard", "heard"), ("Sent", "sent"),
+            counts = [(label, s.get(key) or 0) for label, key in (("6 GHz heard", "heard"), (ui_message("Sent"), "sent"),
                                                                   ("Waiting", "queued"))]
             if (scanning or any(count for _, count in counts)) and \
                     y + len(counts) * (ui.body.size + 4) <= ui.bottom:

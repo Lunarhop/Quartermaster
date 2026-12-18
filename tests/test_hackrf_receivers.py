@@ -153,6 +153,36 @@ def test_counting_gate_still_protects_wardrive_records(native):
     assert receiver.count == 1
 
 
+@pytest.mark.parametrize("waiting", ["decoded", "pipe"])
+@pytest.mark.parametrize("counting", [True, False])
+def test_stop_keeps_the_final_accepted_batch_without_bypassing_the_gate(native, monkeypatch, waiting, counting):
+    receiver = native.make(gate=lambda: counting)
+    receiver._tick()
+    proc = receiver.proc
+    frames = frames_for(plane("a1b2c3", 25.1, -77.34))
+    if waiting == "decoded":
+        proc.send(frames)
+        wait_for(lambda: receiver.decoder.frames == len(frames))
+    else:
+        stop = proc.stop
+
+        def last_batch():
+            if not proc.writer.closed:
+                proc.send(frames)
+            stop()
+
+        monkeypatch.setattr(proc, "stop", last_batch)
+    assert receiver.count == 0
+    receiver.stop()
+    path = receiver.finish()
+    assert receiver.proc is None and receiver.decoder is None and proc.stdout.closed
+    if counting:
+        assert receiver.count == 1
+        assert adsb.load(path)["aircraft"][0]["hex"] == "a1b2c3"
+    else:
+        assert receiver.count == 0 and path is None
+
+
 @pytest.mark.parametrize("kind", ["receiver", "viewer"])
 def test_explicit_hackrf_never_reads_an_unrelated_fresh_system_feed(native, tmp_path, kind):
     feed = tmp_path / "system-aircraft.json"

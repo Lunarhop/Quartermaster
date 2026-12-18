@@ -1,5 +1,7 @@
 """Choose a physical host radio, then an optional scan assignment."""
 
+
+from quartermaster.system.language import message as ui_message
 from quartermaster.system import radio_choices
 from quartermaster.ui.gfx import AMBER, FAINT, GOLD, MUTED, TEXT, W, font
 from quartermaster.ui.screens.base import TOP, ListMixin, Screen, empty_state
@@ -12,24 +14,24 @@ def locked(app):
 
 def choose_radio(app, radio):
     if locked(app):
-        app.toast("Stop scanning before changing radio assignments", AMBER)
+        app.toast(ui_message("Stop scanning before changing radio assignments"), AMBER)
         return
     identity = radio.get("radio_id", "")
     if not identity:
         app.toast("This radio has no stable identity yet", AMBER)
         return
     if radio.get("unplugged"):
-        choices = [("auto", "Auto", "Remove this saved assignment")]
+        choices = [("auto", ui_message("Auto"), "Remove this saved assignment")]
     elif identity.startswith("wifi:"):
         choices = radio_choices.wifi_options(radio)
     else:
-        choices = [("auto", "Auto", "Keep the existing Bluetooth radio setting"),
+        choices = [("auto", ui_message("Auto"), "Keep the existing Bluetooth radio setting"),
                    ("selected", "Use this radio", "Use only this host controller; nodes keep their settings"),
                    ("off", "Disabled", "Leave this controller out of host Bluetooth scans")]
 
     def save(value):
         if locked(app):
-            return app.toast("Stop scanning before changing radio assignments", AMBER)
+            return app.toast(ui_message("Stop scanning before changing radio assignments"), AMBER)
         try:
             updated = radio_choices.changed(app.cfg, radio, value)
         except ValueError as exc:
@@ -60,11 +62,11 @@ class RadioAssignments(Screen, ListMixin):
     @staticmethod
     def title_of(radio):
         if radio.get("unplugged"):
-            return radio["label"] + " (unplugged)"
+            return radio["label"] + ui_message(" (unplugged)")
         return "%s  %s" % (radio.get("interface") or radio.get("name", "Radio"), radio.get("label", ""))
 
     def hints(self, app):
-        return [("OK", "Choose"), ("F/X", "Move"), ("Esc", "Back")]
+        return [("OK", ui_message("Choose")), ("F/X", ui_message("Move")), ("Esc", ui_message("Back"))]
 
     def help(self, app, radio):
         if locked(app):
@@ -90,7 +92,7 @@ class RadioAssignments(Screen, ListMixin):
             c.text((11, y), self.title_of(radio), font("ui", 10), TEXT, width=W - 25)
             detail = radio_choices.label(radio_choices.choice(app.cfg, radio))
             c.text((11, y + 11), detail, font("mono", 8), GOLD)
-            c.text_right(W - 14, y + 10, "Wi-Fi" if "interface" in radio else "Bluetooth"
+            c.text_right(W - 14, y + 10, "Wi-Fi" if "interface" in radio else ui_message("Bluetooth")
                          if "name" in radio else "Saved", font("ui", 8), FAINT)
         self.scrollbar(c, len(radios), self.VISIBLE, y1=TOP + self.VISIBLE * 22)
         for row, line in enumerate(c.wrap(self.help(app, radios[self.index]), W - 20, font("ui", 9))[:3]):
@@ -110,7 +112,7 @@ class RadioAssignments(Screen, ListMixin):
         radios = self.radios(app)
         if not radios:
             ui.paragraph(c, "No host radios found", ui.top + 4, AMBER)
-            return "K2 back"
+            return ui_message("K2 back")
         self.clamp(len(radios), len(radios))
         help_height = (ui.small.size + 3) * 3
         ui.rows(c, [(self.title_of(radio), radio_choices.label(radio_choices.choice(app.cfg, radio)), GOLD)

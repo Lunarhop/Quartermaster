@@ -2,13 +2,15 @@
 plays a frequency through the speaker, the Cap LoRa-1262 shows the mesh nodes around, and Stick says how the stick
 itself is doing."""
 
+
+from quartermaster.system.language import message as ui_message
 from quartermaster.aircraft import adsb
 from quartermaster.ui import icons, listen_screens, lora_screens, stick_screens
 from quartermaster.ui.gfx import AMBER, FAINT, GOLD, GREEN, MUTED, TEXT, W, font
 from quartermaster.ui.screens import TOP, ListMixin, Screen, sky_ready
 
 ENTRIES = (
-    ("aircraft", "Aircraft", "plane", "Aircraft in range, heard with an RTL-SDR stick"),
+    ("aircraft", ui_message("Aircraft"), "plane", "Aircraft in range, heard with an RTL-SDR stick"),
     ("lora", "LoRa", "mesh", "Messaging, nodes and packets with a cap or USB radio"),
     ("listen", "Listen", "speaker", "A frequency, heard through the speaker"),
     ("stick", "Stick", "chip", "The RTL-SDR stick itself, and a check of it"),
@@ -62,7 +64,7 @@ def stick(app):
             return "No stick", MUTED
         return ("Restarting", AMBER) if state == adsb.FAILED else ("Unavailable", AMBER)
     if sky_ready(app)[0]:
-        return "Ready", GOLD
+        return ui_message("Ready"), GOLD
     return ("Unavailable", AMBER) if plugged else ("No stick", MUTED)
 
 
@@ -81,7 +83,7 @@ def tile(app):
     """What the menu says under Radio, in the words of the aircraft entry."""
     count = heard(app)
     if count is not None:
-        return "%d aircraft" % count, GREEN
+        return ui_message("%d aircraft") % count, GREEN
     text, color = stick(app)
     return {"Ready": ("SDR ready", MUTED), "No stick": ("No SDR", MUTED), "Off in this wardrive": ("SDR off", MUTED),
             "Restarting": ("SDR restarting", AMBER), "Unavailable": ("SDR unavailable", AMBER)}.get(text, (text, color))
@@ -112,7 +114,7 @@ class RadioMenu(Screen, ListMixin):
         self.index = self.top = 0
 
     def hints(self, app):
-        return [("OK", "Open"), ("Esc", "Back")]
+        return [("OK", ui_message("Open")), ("Esc", ui_message("Back"))]
 
     def handle(self, key, app):
         shown = entries(app)

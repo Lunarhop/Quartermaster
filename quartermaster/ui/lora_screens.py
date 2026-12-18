@@ -8,6 +8,7 @@ sends a public message, and only then: nothing is ever sent by itself.
 
 import time
 
+from quartermaster.system.language import message as ui_message
 from quartermaster.lora import mesh, session, sx1262
 from quartermaster.ui.gfx import AMBER, CYAN, FAINT, GOLD, GREEN, MUTED, RED, TEXT, VIOLET, W, ago, font
 from quartermaster.ui.screens import TOP, Details, ListMixin, Picker, Screen, TextInput, empty_state, plural
@@ -27,7 +28,7 @@ SEND_ON = ("Messages go out by radio on public channels that anyone can read, un
            "device. Nothing is sent by itself, and a wardrive never sends.")
 NAME_FIELDS = (("long_name", "Meshtastic name", 39), ("short_name", "Short name", 4),
                ("meshcore_name", "MeshCore name", 31))
-SOURCES = (("auto", "Auto", "Cap first, then USB"), ("cap", "LoRa cap only", "Keep USB sticks free"),
+SOURCES = (("auto", ui_message("Auto"), "Cap first, then USB"), ("cap", "LoRa cap only", "Keep USB sticks free"),
            ("usb", "USB LoRa only", "MeshStick, MeshToad, Glytch"))
 
 
@@ -35,7 +36,7 @@ class LoraMenu(Picker):
     """Make messaging and the active hardware discoverable without keyboard shortcuts."""
 
     def __init__(self, app):
-        options = [("chat", "Messaging", "Meshtastic / MeshCore"), ("nodes", "Mesh nodes", "Discover nearby nodes"),
+        options = [("chat", "Messaging", "Meshtastic / MeshCore"), ("nodes", ui_message("Mesh nodes"), "Discover nearby nodes"),
                    ("packets", "Packets", "Live receive feed"), ("radio", "Radio device", radio_name(app)),
                    ("logs", "Saved mesh logs", "Upload to WDGWars / Wardrift")]
         super().__init__("LoRa", options, None, lambda choice: self.open(app, choice))
@@ -140,7 +141,7 @@ def why_quiet(app):
 def value(app):
     """What the Radio list says beside LoRa: (text, color)."""
     if app.cfg.get("lora", "auto") is False:
-        return "Off", MUTED
+        return ui_message("Off"), MUTED
     live = app.drive.mesh if app.wardriving else app.lora
     if live is not None:
         status = live.status()
@@ -153,7 +154,7 @@ def value(app):
     if state == sx1262.FOUND:
         if not sx1262.plan(app.cfg.get("country", "US")):
             return "No band", MUTED
-        return ("Starting", MUTED) if app.wardriving else ("Ready", GOLD)
+        return ("Starting", MUTED) if app.wardriving else (ui_message("Ready"), GOLD)
     if state == sx1262.CHECKING:
         return "Checking", MUTED
     if getattr(app.cap, "source", "auto") == "usb" and state in (sx1262.ABSENT, sx1262.OFF):
@@ -195,10 +196,10 @@ class LoraScreen(Screen, ListMixin):
             elif self.view == "chat":
                 other.append(("S", "Send"))
         if self.view == "nodes" and self._rows:
-            return [("OK", "Details")] + other + [("Esc", "Back")]
+            return [("OK", ui_message("Details"))] + other + [("Esc", ui_message("Back"))]
         if self.view == "chat" and self._rows:
-            return [("OK", "Read")] + other + [("Esc", "Back")]
-        return other + [("Esc", "Back")]
+            return [("OK", "Read")] + other + [("Esc", ui_message("Back"))]
+        return other + [("Esc", ui_message("Back"))]
 
     @staticmethod
     def listen(app):
@@ -268,7 +269,7 @@ class LoraScreen(Screen, ListMixin):
         sender, live = app.lora_sending(), app.lora
         if live is None:
             return None
-        off = [("off", "Sending", "On")]
+        off = [("off", ui_message("Sending"), ui_message("On"))]
 
         def chosen(choice):
             if choice == "off":
@@ -335,7 +336,7 @@ class LoraScreen(Screen, ListMixin):
         options = [(field, label, names[field]) for field, label, _ in NAME_FIELDS]
         options.append(("power", "Power", next("%s, %s" % (word, dbm) for value, word, dbm in sending.POWERS
                                                if value == sending.power(app.cfg))))
-        options.append(("off", "Sending", "On"))
+        options.append(("off", ui_message("Sending"), ui_message("On")))
 
         def chosen(what):
             if what == "off":
@@ -552,7 +553,7 @@ class MessageDetail(Details):
             status = app.lora_feed.status(said.id)
             words, trouble = sent_words(app.lora_feed, said, app.lora_feed.clock())
             rows = [("From", "You, as %s" % said.sender, GOLD),
-                    ("On", "%s, public" % NETWORK_NAME.get(said.network, said.network),
+                    (ui_message("On"), "%s, public" % NETWORK_NAME.get(said.network, said.network),
                      NETWORK_COLOR.get(said.network, TEXT)),
                     ("Status", words, AMBER if trouble else TEXT)]
             if trouble and status is not None and status[1]:
@@ -564,7 +565,7 @@ class MessageDetail(Details):
             rows.append(("", said.text))
             return rows
         rows = [("From", said.sender, CYAN),
-                ("On", "%s, public" % NETWORK_NAME.get(said.network, said.network),
+                (ui_message("On"), "%s, public" % NETWORK_NAME.get(said.network, said.network),
                  NETWORK_COLOR.get(said.network, TEXT))]
         if said.to:
             rows.append(("To", "!" + said.to))

@@ -5,6 +5,8 @@ import time
 
 from PIL import Image
 
+from quartermaster.system.language import message as ui_message
+from quartermaster.system.language import join_messages
 from quartermaster import __version__
 from quartermaster.alerts import recon
 from quartermaster.online import accounts, qr
@@ -76,7 +78,7 @@ class SquareUI:
         c.rect((0, self.bottom, self.size - 1, self.size - 1), fill=SURFACE)
         c.line((0, self.bottom, self.size - 1, self.bottom))
         if not self.handheld and isinstance(self.screen, screens.Home) and not self.mode:
-            labels = ("Open", "Quit", "Actions") if self.large else ("Go", "Quit", "")
+            labels = (ui_message("Open"), ui_message("Quit"), "Actions") if self.large else ("Go", ui_message("Quit"), "")
             x = 5 if self.large else 2
             center = (self.bottom + self.size) // 2
             for key, action in zip(("OK", "K2", "Hold K3"), labels):
@@ -186,7 +188,7 @@ class SquareUI:
         if not self.handheld and name == "HAT_HOME":
             if not key.repeat and not isinstance(screen, screens.Splash):
                 if app.flashing():
-                    app.toast("Wait until the board is flashed", AMBER)
+                    app.toast(ui_message("Wait until the board is flashed"), AMBER)
                 else:
                     self.mode = ""
                     app.home()
@@ -355,6 +357,7 @@ class SquareUI:
         band = self.row + 2
         self.rows(c, labels, screen.index, bottom=self.bottom - band)
         if detail:
+            detail = str(detail)
             c.text((5, self.bottom - band + 3), detail[:1].upper() + detail[1:], self.small, MUTED,
                    width=self.size - 10)
 
@@ -438,8 +441,8 @@ class SquareUI:
                     bottom -= height + 1
                     self.notice_box(c, lines, color, bottom + 1)
         if s["waiting_for_fix"]:
-            y = self.paragraph(c, "Waiting for GPS fix", y, AMBER, end=bottom)
-            self.paragraph(c, " ".join(screens.gps_wait(app, s)), y + 2, MUTED, end=bottom, face=self.small)
+            y = self.paragraph(c, ui_message("Waiting for GPS fix"), y, AMBER, end=bottom)
+            self.paragraph(c, join_messages(" ", screens.gps_wait(app, s)), y + 2, MUTED, end=bottom, face=self.small)
             return
         extras = []
         if s.get("aircraft") is not None:
@@ -453,9 +456,9 @@ class SquareUI:
         face = self.small if row < 16 else self.body
         c.text((5, y), clock(s["elapsed"]), face, GOLD)
         fix = s["gps"].get("valid")
-        c.text_right(self.size - 5, y, "GPS fix" if fix else "No fix", self.small, GREEN if fix else AMBER)
+        c.text_right(self.size - 5, y, ui_message("GPS fix") if fix else ui_message("No fix"), self.small, GREEN if fix else AMBER)
         y += row
-        counts = [("Wi-Fi", s["wifi"], GOLD), ("Bluetooth", s["ble"], CYAN), ("Rows", s["rows"], GREEN)]
+        counts = [("Wi-Fi", s["wifi"], GOLD), (ui_message("Bluetooth"), s["ble"], CYAN), (ui_message("Rows"), s["rows"], GREEN)]
         for label, value, color in counts:
             if self.handheld:
                 c.text((5, y), label, self.body, MUTED)
@@ -478,7 +481,7 @@ class SquareUI:
             self.paragraph(c, warning[0], y, warning[1], end=bottom, face=self.small)
             return
         if extras:
-            y = self.paragraph(c, " · ".join(extras), y, GOLD, end=bottom, face=self.small)
+            y = self.paragraph(c, join_messages(" · ", extras), y, GOLD, end=bottom, face=self.small)
         limit = (bottom - y) // (self.small.size + 3)
         if limit > 0:
             for device in app.drive.tracker.recent(limit, screen.KINDS[screen.filter]):
@@ -498,7 +501,7 @@ class SquareUI:
             c.rect((2, y1, self.size - 3, self.bottom - 3), fill=fill, radius=3)
             c.text((5, y1 + 1), "‹ " + action + " ›", self.body, GOLD_INK, width=self.size - 10)
             return
-        for i, label in enumerate(("Cancel", screen.action)):
+        for i, label in enumerate((ui_message("Cancel"), screen.action)):
             x = i * self.size // 2 + 2
             selected = i == screen.choice
             fill = RED if selected and i and screen.danger else GOLD if selected else SURFACE_2
@@ -569,12 +572,12 @@ class SquareUI:
         list: up and down move through them, so nothing takes the whole screen."""
         screen.skip_headers(1)
         key, _, _, detail = screen.items[screen.index]
-        self.heading(c, "Settings", app.hw.battery)
+        self.heading(c, ui_message("Settings"), app.hw.battery)
         color = MUTED
         if locked := screen.locked(app, key):
             detail, color = "Stop %s to change this." % locked, AMBER
         elif helper := screen.helper_words(app, key):
-            detail, color = "Helper: " + helper, AMBER
+            detail, color = ui_message("Helper: ") + helper, AMBER
         if self.handheld and key == "auto_upload":
             detail = detail.replace("the Pi", "the R36MAX")
         detail = self.control_words(detail)
@@ -610,7 +613,7 @@ class SquareUI:
                              GOLD if selected else MUTED)
                 room -= int(c.text_width(value, self.small)) + 5
             tint = FAINT if screen.locked(app, item_key) else TEXT if selected else MUTED
-            c.text((6, y + (row - face.size) // 2 - 1), item_label, face, tint, width=room)
+            c.ui_text((6, y + (row - face.size) // 2 - 1), item_label, face, tint, width=room)
             y += row
         top = self.bottom - band
         c.line((0, top, self.size - 1, top), fill=LINE)
@@ -643,11 +646,11 @@ class SquareUI:
         self.rows(c, ["Phone / PC setup"] + [label for _, label, _ in accounts.FIELDS], screen.index, bottom=y)
         c.line((0, y - 2, self.size - 1, y - 2))
         if screen.index == 0:
-            self.paragraph(c, "Scan a QR code, then paste all your keys in a web page.", y, MUTED, face=self.small)
+            self.paragraph(c, ui_message("Scan a QR code, then paste all your keys in a web page."), y, MUTED, face=self.small)
             return
         field = accounts.FIELDS[screen.index - 1][0]
         value = app.accounts().get(field, "")
-        c.text((5, y), accounts.masked(value) if value else "Not set", self.small, GREEN if value else MUTED)
+        c.text((5, y), accounts.masked(value) if value else ui_message("Not set"), self.small, GREEN if value else MUTED)
         test = screens.test_line(app, screens.FIELD_SERVICE[field])
         text, color = test or (self.control_words("Hold K3 and choose Test to check it."), MUTED)
         self.paragraph(c, text, y + line, color, face=self.small)
@@ -741,7 +744,7 @@ class SquareUI:
         else:
             words = "No position heard yet"
         c.text((4, self.bottom - line - 1), words, self.small, AMBER if stale else MUTED, width=self.size - 8)
-        return "↓ positions · K2 back" if points else "K2 back"
+        return "↓ positions · K2 back" if points else ui_message("K2 back")
 
     def captures(self, c, app, screen):
         entries = screen.entries()
@@ -864,7 +867,7 @@ class SquareUI:
         elif isinstance(screen, screens.Confirm):
             c.rect((0, 0, self.size, self.bottom), fill=BG)
             self.confirm(c, screen)
-            foot = "↔ choose · OK confirm"
+            foot = "↔ " + ui_message("Choose").lower() + " · OK " + ui_message("Confirm").lower()
         elif isinstance(screen, screens.Picker):
             self.picker(c, screen)
         elif isinstance(screen, screens.TextInput):
@@ -874,7 +877,8 @@ class SquareUI:
             foot = "K2 back · K3 actions"
         elif isinstance(screen, screens.Settings):
             self.settings(c, app, screen)
-            foot = "↕ setting · OK %s" % ("open" if screen.items[screen.index][2] is None else "change")
+            action = ui_message("Open") if screen.items[screen.index][2] is None else ui_message("Change")
+            foot = "↕ " + ui_message("Move").lower() + " · OK " + action.lower()
         elif isinstance(screen, screens.Hardware):
             self.hardware(c, app, screen)
             foot = "↕ device" if self.handheld else "↔ device"

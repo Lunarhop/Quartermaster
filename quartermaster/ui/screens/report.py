@@ -3,6 +3,7 @@
 import os
 import threading
 
+from quartermaster.system.language import message as ui_message
 from quartermaster.modes import report
 from quartermaster.system import faults
 from quartermaster.ui.gfx import (AMBER, BAND_COLOR, CONTENT_BOTTOM, CYAN, FAINT, GOLD, GOLD_INK, GREEN, MUTED,
@@ -58,10 +59,10 @@ class LogReport(Details):
 
     def hints(self, app):
         if self.report is None:
-            return [("Esc", "Back")]
+            return [("Esc", ui_message("Back"))]
         if self.page == FINDINGS:
-            return [("Z/C", "Page"), ("F/X", "Scroll"), ("Esc", "Back")]
-        return [("Z/C", "Page"), ("Esc", "Back")]
+            return [("Z/C", "Page"), ("F/X", ui_message("Scroll")), ("Esc", ui_message("Back"))]
+        return [("Z/C", "Page"), ("Esc", ui_message("Back"))]
 
     def closed(self, app):
         self.gone = True
@@ -80,7 +81,7 @@ class LogReport(Details):
             if app.wardriving or app.recon_running:
                 # Reading a log takes the processor for a few seconds, and the scan comes first.
                 return "The scan comes first", ("The report is read when no %s is running, so that nothing slows it."
-                                                % ("wardrive" if app.wardriving else "Recon"))
+                                                % ("wardrive" if app.wardriving else ui_message("Recon")))
             try:
                 key = stamp(path)
             except OSError as exc:
@@ -132,7 +133,7 @@ class LogReport(Details):
             letter, verdict = r["grade"]
             rows += [("Grade", "%s, %d of 100" % (letter, r["score"]), GRADE_COLOR[letter]),
                      ("", verdict, GRADE_COLOR[letter])]
-        rows += [("Wi-Fi", number(r["wifi"]), GOLD), ("Bluetooth", number(r["bluetooth"]), CYAN)]
+        rows += [("Wi-Fi", number(r["wifi"]), GOLD), (ui_message("Bluetooth"), number(r["bluetooth"]), CYAN)]
         rows += [(name, value) for name, value in self.drive(r)]
         for label in report.SECURITY_ORDER:
             count = r["security"][label]
@@ -157,7 +158,7 @@ class LogReport(Details):
     def drive(r):
         """The drive in (name, value) pairs, leaving out what a short or still log cannot say."""
         rows = [("Started", when(r["started"]))] if r["started"] else []
-        rows.append(("Time", clock(r["duration"])))
+        rows.append((ui_message("Time"), clock(r["duration"])))
         if r["distance_m"] >= 1:
             rows += [("Distance", human_distance(r["distance_m"])), ("Average speed", speed(r["avg_kmh"]))]
             if r["top_kmh"]:
@@ -198,7 +199,7 @@ class LogReport(Details):
             verdict, color = "No Wi-Fi networks in this log.", MUTED
             c.put((53.5, BODY + 42), "—", font("display", 40), FAINT, "mm")
             c.text_center(53, BODY + 62, "No Wi-Fi", font("bold", 10), MUTED)
-        tiles = (("WI-FI", number(r["wifi"]), GOLD), ("BLUETOOTH", number(r["bluetooth"]), CYAN),
+        tiles = ((ui_message("WI-FI"), number(r["wifi"]), GOLD), (ui_message("BLUETOOTH"), number(r["bluetooth"]), CYAN),
                  ("DISTANCE", human_distance(r["distance_m"]) if r["distance_m"] >= 1 else "—", TEXT),
                  ("TIME", clock(r["duration"]), TEXT))
         for i, (name, value, tint) in enumerate(tiles):

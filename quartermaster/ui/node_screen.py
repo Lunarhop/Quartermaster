@@ -1,6 +1,8 @@
 """Node, in the menu: Quartermaster's own ESP32 nodes and their flasher, and the two modes in which Quartermaster is
 itself a 6 GHz node, for a Biscuit or for justcallmekoko's Dual Band Wardriver."""
 
+
+from quartermaster.system.language import message as ui_message
 from quartermaster.nodes import biscuit
 from quartermaster.ui import icons
 from quartermaster.ui.biscuit_screen import BiscuitNode, summary
@@ -89,7 +91,7 @@ class NodeMenu(Screen, ListMixin):
 
     def hints(self, app):
         scout = [("S", "Scout Cap")] if getattr(app, "cardputer", False) is True else []
-        return [("OK", "Open"), ("F/X", "Move"), *scout, ("Esc", "Back")]
+        return [("OK", ui_message("Open")), ("F/X", ui_message("Move")), *scout, ("Esc", ui_message("Back"))]
 
     def handle(self, key, app):
         if key == "S" and not key.repeat and getattr(app, "cardputer", False) is True:

@@ -8,6 +8,7 @@ still read hotter or colder.
 
 import math
 
+from quartermaster.system.language import message as ui_message
 from quartermaster.modes import foxhunt
 from quartermaster.radio.wifi import band_of
 from quartermaster.system import config
@@ -90,7 +91,7 @@ class FoxHunt(Screen):
     def hints(self, app):
         volume = app.cfg.get("fox_volume", "medium")
         return [("V", "Sound " + SOUND.get(volume, "Medium")), ("R", "Reset peak"), ("M", "Map"), ("D", "Radios"),
-                ("Esc", "Back")]
+                ("Esc", ui_message("Back"))]
 
     def render(self, c, app):
         hunt = app.fox
@@ -129,7 +130,7 @@ class FoxHunt(Screen):
         elif wifi:
             where = "Wi-Fi"
         else:
-            where = "Bluetooth"
+            where = ui_message("Bluetooth")
         right = font("mono", 8)
         c.text_right(W - 6, y + 2, where, right, MUTED)
         room = W - 12 - x - int(c.text_width(where, right))
@@ -372,7 +373,7 @@ class FoxMap(Screen):
         self.target = target
 
     def hints(self, app):
-        return [("R", "Reset trail"), ("Esc", "Back")]
+        return [("R", "Reset trail"), ("Esc", ui_message("Back"))]
 
     def render(self, c, app):
         hunt = app.fox
@@ -525,7 +526,7 @@ class FoxRadios(Details):
                          "quiet.", FAINT))
         steps = reading.get("steps")
         if steps:
-            kind = "Wi-Fi" if hunt.target["transport"] == "wifi" else "Bluetooth"
+            kind = "Wi-Fi" if hunt.target["transport"] == "wifi" else ui_message("Bluetooth")
             how = "from the power it says it sends" if reading.get("calibrated") else "usual for %s" % kind
             lift, trim = reading.get("lift", 0.0), reading.get("trim", 0.0)
             moved = lift >= 0.5 or bool(trim)

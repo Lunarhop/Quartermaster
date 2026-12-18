@@ -4,6 +4,7 @@ only plays while nothing else has it and no scan is running: a wardrive, Recon a
 
 import time
 
+from quartermaster.system.language import message as ui_message
 from quartermaster.sdr import listen, runner
 from quartermaster.system import sticks
 from quartermaster.ui import stick_screens
@@ -32,7 +33,7 @@ def value(app):
     if tool is not None and tool.holder:
         # Listen only plays while its own screen is open, so whatever has the stick here is on its way out.
         return "Letting go", AMBER
-    return ("Unavailable", AMBER) if why_not(app) else ("Ready", GOLD)
+    return ("Unavailable", AMBER) if why_not(app) else (ui_message("Ready"), GOLD)
 
 
 def open_listen(app):
@@ -182,8 +183,8 @@ class ListenScreen(Screen):
     # Keys
     def hints(self, app):
         if self.playing():
-            return [("Z/C", "Tune"), ("F/X", "Squelch"), ("R", "Rec"), ("O", "More"), ("Esc", "Back")]
-        return [("OK", "Listen"), ("P", "Presets"), ("O", "More"), ("Esc", "Back")]
+            return [("Z/C", "Tune"), ("F/X", "Squelch"), ("R", "Rec"), ("O", "More"), ("Esc", ui_message("Back"))]
+        return [("OK", "Listen"), ("P", "Presets"), ("O", "More"), ("Esc", ui_message("Back"))]
 
     def handle(self, key, app):
         name = key.name
@@ -237,9 +238,9 @@ class ListenScreen(Screen):
                 app.toast("This preset goes by channels", MUTED, 3)
             else:
                 options = [(size, listen.STEP_WORDS[size], "") for size in listen.STEPS]
-                app.push(Picker("Step", options, self.size, lambda size: setattr(self, "size", size)))
+                app.push(Picker(ui_message("Step"), options, self.size, lambda size: setattr(self, "size", size)))
         elif action == "gain":
-            options = [(gain, "Automatic" if gain < 0 else "%g dB" % (gain / 10.0),
+            options = [(gain, ui_message("Automatic") if gain < 0 else "%g dB" % (gain / 10.0),
                         "The tuner chooses" if gain < 0 else "") for gain in listen.GAINS]
             app.push(Picker("Gain", options, self.gain, lambda gain: self.set_gain(app, gain)))
         elif action == "volume":
@@ -263,11 +264,11 @@ class ListenScreen(Screen):
     def more(self, app):
         """Every command in one list, for a device without the letter keys."""
         recording = self.playing() and self.session.recording
-        options = [("stop", "Stop", "") if self.playing() else ("listen", "Listen", ""),
+        options = [("stop", ui_message("Stop"), "") if self.playing() else ("listen", "Listen", ""),
                    ("presets", "Presets", self.band.name if self.band else ""),
                    ("type", "Type a frequency", ""),
                    ("mode", "Mode", listen.MODE_WORDS[self.mode]),
-                   ("step", "Step", listen.STEP_WORDS.get(self.size, "")),
+                   ("step", ui_message("Step"), listen.STEP_WORDS.get(self.size, "")),
                    ("gain", "Gain", listen.gain_words(self.gain)),
                    ("volume", "Volume", self.volume.capitalize()),
                    ("record_off", "Stop recording", "") if recording else ("record_on", "Record", ""),
@@ -436,8 +437,8 @@ class Recordings(Screen, ListMixin):
 
     def hints(self, app):
         if not self.entries():
-            return [("Esc", "Back")]
-        return [("D", "Delete"), ("F/X", "Move"), ("Esc", "Back")]
+            return [("Esc", ui_message("Back"))]
+        return [("D", ui_message("Delete")), ("F/X", ui_message("Move")), ("Esc", ui_message("Back"))]
 
     def entries(self):
         return listen.recordings(self.folder)
@@ -481,7 +482,7 @@ class Recordings(Screen, ListMixin):
             if entry["path"] == self.live():
                 app.toast("Stop the recording first", MUTED, 3)
                 return True
-            app.confirm("Delete this recording?", "%s is removed from the device." % when(entry["epoch"]), "Delete",
+            app.confirm("Delete this recording?", "%s is removed from the device." % when(entry["epoch"]), ui_message("Delete"),
                         lambda: self.delete(app, entry), danger=True)
             return True
         return super().handle(key, app)
