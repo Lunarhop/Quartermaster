@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Selected-band scan timing.** Wait for the selected USB adapter's own scan to finish before requesting another sweep. If the scan command returns when a different adapter finishes, read the selected adapter's final results after its remaining channels complete. Busy retries use a readable status, retain the selected bands and remain bounded and cancellable. Monitor Off, automatic radio selection, saved settings, Scout and GPS behavior are retained.
+
 ## 1.5.8
 
 - **Clearer Wi-Fi band choices.** Single-band options say “only,” combined-band options explain that both bands scan, and Auto is labeled “Auto (no limit).” Saved assignments, supported choices and scanning behavior are unchanged.

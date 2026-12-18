@@ -73,7 +73,7 @@ rounds, including non-preferred 6 GHz channels. A connected radio or one carryin
 in normal scanning mode. The built-in Wi-Fi connection and Scout/GPS settings are unchanged.
 
 When USB monitoring is off, unavailable, or using the older balanced Deep scan policy, assigned radios use
-normal scans restricted to those bands. A busy NetworkManager scan is given a short chance to finish; Quartermaster
+normal scans restricted to those bands. A scan already in progress is given a bounded chance to finish; Quartermaster
 does not disconnect the network or change NetworkManager ownership to enforce the assignment. If the helper or
 driver cannot perform the bounded scan, its reason appears instead of silently scanning all bands.
 **Wi-Fi bands kept** is still a separate filter on recorded results. Disabled or unavailable channels remain
@@ -86,6 +86,13 @@ other Quartermaster sessions, then install the current package and reopen it. Th
 the same package. If it still reports an old helper, restart the device after saving and closing the apps.
 **Radio busy; retrying the selected bands** means another scan is in flight; it retries without changing the
 assignment. A missing-helper or permission message identifies the install/restart action that is needed.
+
+With several adapters scanning together, one adapter's completion must not end another adapter's sweep.
+Selected-band scans wait for their own interface's kernel event before the next request. If the scan command
+returns early, Quartermaster reads the final results after that adapter finishes its remaining channels.
+Waiting respects Stop and does not change monitor mode, network connections or the selected bands. A radio
+that remains busy past the bounded wait still reports its status. Overall network totals can keep growing
+from other radios, so use the individual adapter's sweep count when checking whether it is progressing.
 
 Assignments follow the radio's permanent address, then its USB serial when available, rather than assuming that
 `wlan0`, `wlan1` or `hci0` always belongs to the same device. Without those identifiers, the preference follows its
