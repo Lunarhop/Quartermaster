@@ -389,7 +389,7 @@ def radio_assignment_screens(app, shot):
                            dict(ADAPTERS[-1], radio_id="wifi:" + "2" * 32)]
         app.hw.bluetooth = [{"name": "hci0", "external": False, "label": "Built-in Bluetooth",
                              "radio_id": "bt:" + "3" * 32}]
-        app.cfg["radio_assignments"] = radio_choices.changed(app.cfg, app.hw.adapters[0], "5+6")
+        app.cfg["radio_assignments"] = radio_choices.changed(app.cfg, app.hw.adapters[0], "auto")
         app.cfg["radio_assignments"] = radio_choices.changed(app.cfg, app.hw.bluetooth[0], "selected")
         app.push(RadioAssignments())
         shot("radio-assignments")

@@ -877,7 +877,8 @@ class SquareUI:
             foot = "↕ setting · OK %s" % ("open" if screen.items[screen.index][2] is None else "change")
         elif isinstance(screen, screens.Hardware):
             self.hardware(c, app, screen)
-            foot = "↕ device · OK choose" if self.handheld else "↔ device · OK choose"
+            foot = "↕ device" if self.handheld else "↔ device"
+            foot += " · OK choose" if screen.selectable_radio(app) is not None else " · K2 back"
         elif isinstance(screen, screens.Keys):
             self.keys(c, app, screen)
         elif isinstance(screen, screens.Logs):

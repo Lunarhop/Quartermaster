@@ -58,7 +58,7 @@ SECTIONS = [
         ("usb_warn_ma", "USB load warning", [(1000, "1,000 mA"), (1500, "1,500 mA")],
          "Warn above this estimated USB load. Port capacity and Power guard protections stay the same."),
         ("radio_assignments", "Radio assignments", None,
-         "Wardrive and Recon: choose a radio, then its bands or Bluetooth role. Auto keeps the existing behavior."),
+         "Enable Wi-Fi radios or choose a Bluetooth controller. Wi-Fi scans supported bands automatically."),
     ]),
     ("DEEP SCAN", [
         ("deep_scan", "USB monitor mode", [(False, "Off"), (True, "On"), ("debug", "Debug all USB")],

@@ -522,17 +522,17 @@ def test_normal_stop_saves_records_and_closes_helper_after_worker_cleanup_error(
 
 
 @pytest.mark.parametrize("kind", ["drive", "recon"])
-def test_missing_helper_reason_survives_mode_start_for_an_explicit_band_assignment(tmp_path, kind):
+def test_retired_band_assignment_does_not_require_helper_at_mode_start(tmp_path, kind):
     adapter = dict(ADAPTERS[0], bands=["2.4", "5"], freqs=[2412, 5180], radio_id="wifi:" + "1" * 32)
     mode = make(kind, tmp_path)
     mode.adapters = [adapter]
-    mode.cfg["radio_assignments"] = radio_choices.changed({}, adapter, "5")
+    mode.cfg["radio_assignments"] = {adapter["radio_id"]: {"mode": "5", "label": "USB"}}
     mode.deep_class = lambda cfg: deepscan.DeepScan(cfg, connect=lambda: (None, "no_group", ""))
     mode.start()
     try:
         selected = mode.fleet.adapters[0]
-        assert selected["scan_freqs"] == [5180]
-        assert "permission" in selected["scan_helper_error"]
+        assert "scan_freqs" not in selected and "scan_helper_error" not in selected
+        assert radio_choices.choice(mode.cfg, adapter) == "auto"
     finally:
         mode.stop()
     check_released(mode, kind)

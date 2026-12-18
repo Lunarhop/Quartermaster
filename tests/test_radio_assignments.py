@@ -1,4 +1,4 @@
-"""Optional host-radio assignments preserve Auto and enforce explicit limits on ordinary scans."""
+"""Automatic host Wi-Fi, retained Bluetooth selection and bounded legacy helper protocol."""
 
 from copy import deepcopy
 import multiprocessing
@@ -37,6 +37,13 @@ def assigned(*choices):
     return cfg
 
 
+def bounded(radios):
+    """Exercise the retained helper protocol directly, outside user-facing radio settings."""
+    return [dict(radio, scan_bands=["5", "6"], bands=["5", "6"],
+                 scan_freqs=[f for f in radio.get("freqs", []) if radio_choices.frequency_band(f) in ("5", "6")])
+            if radio.get("external") else radio for radio in radios]
+
+
 def test_auto_keeps_existing_settings_and_adapter_objects(tmp_path):
     cfg = config.load(tmp_path / "absent.json")
     assert cfg["wifi_adapters"] == "all" and cfg["wifi_bands"] == "all" and cfg["ble_source"] == "auto"
@@ -44,7 +51,7 @@ def test_auto_keeps_existing_settings_and_adapter_objects(tmp_path):
     radios = [USB, INTERNAL]
     selected = radio_choices.wifi_adapters(radios, cfg)
     assert all(a is b for a, b in zip(radios, selected))
-    assert not radio_choices.needs_helper(cfg)
+    assert not helper_client.wanted(cfg)
     cfg.update(wifi_adapters="external", wifi_bands="5+6", ble_source="internal", drive_alert_volume="high")
     config.save(cfg, tmp_path / "config.json")
     assert config.load(tmp_path / "config.json") == cfg
@@ -52,7 +59,7 @@ def test_auto_keeps_existing_settings_and_adapter_objects(tmp_path):
 
 def test_assignments_are_validated_persisted_and_auto_removes_only_one(tmp_path):
     cfg = config.load(tmp_path / "absent.json")
-    cfg.update(assigned((USB, "5+6"), (INTERNAL, "2.4"), (BLUETOOTH, "selected")))
+    cfg.update(assigned((USB, "off"), (BLUETOOTH, "selected")))
     config.save(cfg, tmp_path / "config.json")
     kept = config.load(tmp_path / "config.json")
     assert kept["radio_assignments"] == cfg["radio_assignments"]
@@ -61,7 +68,7 @@ def test_assignments_are_validated_persisted_and_auto_removes_only_one(tmp_path)
     assert USB_ID in kept["radio_assignments"]
     assert radio_choices.entries({"wlan0": {"mode": "5"}, USB_ID: {"mode": ["5"]},
                                   BT_ID: {"mode": "5"}}) == {}
-    with pytest.raises(ValueError, match="supports"):
+    with pytest.raises(ValueError, match="Auto or Disabled"):
         radio_choices.changed(cfg, INTERNAL, "6")
 
 
@@ -91,41 +98,38 @@ def test_duplicate_usb_serials_do_not_override_unique_permanent_macs_or_apply_to
     radios = [dict(USB, _identity_port="port1"), dict(USB, interface="wlan8", _identity_port="port2")]
     hardware._mark_radio_identity_collisions(radios)
     assert all(radio["identity_ambiguous"] for radio in radios)
-    cfg = assigned((USB, "5+6"))
-    assert all(radio["scan_error"] for radio in radio_choices.wifi_adapters(radios, cfg))
+    cfg = {"radio_assignments": {USB_ID: {"mode": "5+6"}}}
+    assert radio_choices.wifi_adapters(radios, cfg) == radios
     with pytest.raises(ValueError, match="share this identity"):
         radio_choices.changed({}, radios[0], "5")
     duplicate_bt = [dict(BLUETOOTH, identity_ambiguous=True), dict(BLUETOOTH, name="hci0", identity_ambiguous=True)]
     assert not radio_choices.bluetooth_names(duplicate_bt, "auto", {BT_ID: "selected"})
 
 
-def test_internal_radio_choices_do_not_offer_partial_bands_without_a_supported_control_path():
-    dual = dict(INTERNAL, bands=["2.4", "5"], freqs=[2412, 5180])
-    assert [choice[0] for choice in radio_choices.wifi_options(dual)] == ["auto", "2.4+5", "off"]
-    assert [choice[0] for choice in radio_choices.wifi_options(INTERNAL)] == ["auto", "2.4", "off"]
+@pytest.mark.parametrize("radio", [USB, INTERNAL, dict(USB, bands=["2.4", "5"]), dict(USB, freqs=[])])
+def test_wifi_choices_offer_automatic_scanning_or_disable_only(radio):
+    assert [item[0] for item in radio_choices.wifi_options(radio)] == ["auto", "off"]
+    for mode in ("2.4", "5", "6", "2.4+5", "2.4+6", "5+6"):
+        with pytest.raises(ValueError, match="Auto or Disabled"):
+            radio_choices.changed({}, radio, mode)
 
 
-def test_band_split_uses_identity_and_capability_not_wlan_number():
-    before = deepcopy([USB, INTERNAL])
-    cfg = assigned((USB, "5+6"), (INTERNAL, "2.4"))
-    external, internal = radio_choices.wifi_adapters([USB, INTERNAL], cfg)
-    assert external["scan_freqs"] == [5180, 5745, 5955, 6115]
-    assert external["bands"] == ["5", "6"] and internal["bands"] == ["2.4"]
-    assert internal["scan_freqs"] is None  # No privileged path needed for the 2.4-only built-in radio.
-    assert [USB, INTERNAL] == before
-    renamed = dict(USB, interface="wlx000000000001", phy="phy8")
-    assert radio_choices.wifi_adapters([renamed], cfg)[0]["scan_freqs"] == external["scan_freqs"]
-    assert radio_choices.wifi_adapters([USB, INTERNAL], assigned((USB, "off"))) == [INTERNAL]
+@pytest.mark.parametrize("old_band", ["2.4", "5", "6", "2.4+5", "2.4+6", "5+6"])
+def test_retired_band_preferences_restore_auto_and_preserve_other_settings(tmp_path, old_band):
+    cfg = config.load(tmp_path / "absent.json")
+    cfg.update(assigned((BLUETOOTH, "selected")))
+    cfg.update(deep_scan=False, direct_scan=False, scout_scan_band="5", wifi_bands="all")
+    expected = deepcopy(cfg)
+    cfg["radio_assignments"][USB_ID] = {"mode": old_band, "label": USB["label"]}
+    config.save(cfg, tmp_path / "config.json")
+    loaded = config.load(tmp_path / "config.json")
+    assert loaded == expected
+    assert not helper_client.wanted(cfg)
+    radios = [USB, INTERNAL]
+    assert all(a is b for a, b in zip(radio_choices.wifi_adapters(radios, cfg), radios))
+    assert radio_choices.wifi_adapters(radios, assigned((USB, "off"))) == [INTERNAL]
 
 
-def test_unsupported_or_unknown_channels_do_not_widen_a_saved_assignment():
-    cfg = assigned((USB, "6"))
-    for adapter in (dict(USB, bands=["2.4", "5"], freqs=[2412, 5180]), dict(USB, freqs=[])):
-        chosen = radio_choices.wifi_adapters([adapter], cfg)[0]
-        assert chosen["scan_freqs"] == [] and chosen["scan_error"]
-        scanner = wifi.AdapterScanner(chosen, runner=lambda *a, **k: pytest.fail("must not scan another band"))
-        with pytest.raises(wifi.ScanUnavailable, match="No enabled channels"):
-            scanner.scan()
 
 
 def test_direct_scan_asks_only_the_selected_frequencies_and_discards_cached_other_bands(monkeypatch):
@@ -134,7 +138,7 @@ def test_direct_scan_asks_only_the_selected_frequencies_and_discards_cached_othe
     def run(args, **kwargs):
         calls.append(args)
         return SimpleNamespace(returncode=0, stdout=SCAN, stderr="")
-    adapter = radio_choices.wifi_adapters([USB], assigned((USB, "5+6")))[0]
+    adapter = bounded([USB])[0]
     scanner = wifi.AdapterScanner(adapter, runner=run, clock=lambda: 1.0)
     found = scanner.scan()
     assert calls == [["iw", "dev", "wlan0", "scan", "freq", "5180", "5745", "5955", "6115"]]
@@ -151,7 +155,7 @@ def test_helper_refusal_never_falls_back_to_an_all_band_networkmanager_sweep(mon
     def run(args, **kwargs):
         calls.append(args)
         return SimpleNamespace(returncode=1, stdout="", stderr="Operation not permitted (-1)")
-    adapter = radio_choices.wifi_adapters([USB], assigned((USB, "5+6")))[0]
+    adapter = bounded([USB])[0]
     scanner = wifi.AdapterScanner(dict(adapter, helper=Refusing()), runner=run)
     for _ in range(2):
         with pytest.raises(wifi.ScanUnavailable, match="frequency no longer enabled"):
@@ -161,48 +165,34 @@ def test_helper_refusal_never_falls_back_to_an_all_band_networkmanager_sweep(mon
     assert all("nmcli" not in call for call in calls)
 
 
-def test_explicit_assignments_get_helper_and_preserve_the_selected_monitor_policy():
-    cfg = assigned((USB, "5+6"))
-    adapters = radio_choices.wifi_adapters([USB, INTERNAL], cfg)
-    helper = [{"interface": "wlan0", "monitor": True}]
-    assert deepscan.assign(adapters, helper=helper)["monitor"] is None
-    assert deepscan.assign_all(adapters, helper)["monitors"] == []
-    assert deepscan.assign_all(adapters, helper, usb=True)["monitors"] == [adapters[0]]
-    assert helper_client.wanted(cfg) and not cfg.get("deep_scan")
-    deep = deepscan.DeepScan(cfg)
-    deep.client = object()
-    assert deep.scanners(adapters)[0]["helper"] is deep.client
-    assert "helper" not in deep.scanners(adapters)[1]
+@pytest.mark.parametrize("monitor", [False, True, "debug"])
+def test_monitor_mode_choices_remain_separate_from_automatic_wifi_bands(tmp_path, monitor):
+    cfg = config.load(tmp_path / "absent.json")
+    cfg.update(deep_scan=monitor, scout_scan_band="5")
+    cfg["radio_assignments"] = {USB_ID: {"mode": "5+6", "label": USB["label"]}}
+    config.save(cfg, tmp_path / "config.json")
+    loaded = config.load(tmp_path / "config.json")
+    assert loaded["deep_scan"] == monitor and loaded["scout_scan_band"] == "5"
+    assert loaded["radio_assignments"] == {}
+    assert helper_client.wanted(loaded) is (monitor is True or monitor == "debug")
+    choices = next(row[2] for _, rows in config.SECTIONS for row in rows if row[0] == "deep_scan")
+    assert choices == [(False, "Off"), (True, "On"), ("debug", "Debug all USB")]
 
 
-def test_assignment_menu_uses_enabled_capabilities_and_keeps_wifi_and_bluetooth_separate():
-    dual = dict(USB, bands=["2.4", "5"], freqs=[2412, 5180])
-    assert [item[0] for item in radio_choices.wifi_options(dual)] == ["auto", "2.4", "5", "2.4+5", "off"]
-    for requested in ("6", "5+6", "selected"):
-        with pytest.raises(ValueError, match="supports"):
-            radio_choices.changed({}, dual, requested)
-    assert [item[0] for item in radio_choices.wifi_options(dict(USB, freqs=[]))] == ["auto", "off"]
-    cfg = assigned((USB, "5+6"))
-    assert radio_choices.bluetooth_options(cfg) == {}
+def test_automatic_wifi_keeps_bluetooth_selection_and_kernel_capabilities_separate():
+    cfg = assigned((USB, "off"), (BLUETOOTH, "selected"))
+    assert radio_choices.bluetooth_options(cfg) == {BT_ID: "selected"}
     assert radio_choices.bluetooth_names([BLUETOOTH], "auto", radio_choices.bluetooth_options(cfg)) == {"hci9"}
     report = hardware.parse_iw_phy("Band 1:\n * 900 MHz [1] (20 dBm)\n * 3000 MHz [2] (20 dBm)\n"
                                    " * 5180 MHz [36] (20 dBm)\n * 5955 MHz [1] (disabled)\n")
     assert report["bands"] == ["5"] and report["freqs"] == [5180]
 
 
-def test_empty_full_band_assignment_and_stale_internal_subset_never_run_an_unbounded_scan():
-    full_cfg = assigned((INTERNAL, "2.4"))
-    empty = radio_choices.wifi_adapters([dict(INTERNAL, freqs=[])], full_cfg)[0]
-    stale = radio_choices.wifi_adapters([dict(INTERNAL, bands=["2.4", "5"], freqs=[2412, 5180])], full_cfg)[0]
-    for adapter in (empty, stale):
-        scanner = wifi.AdapterScanner(adapter, runner=lambda *a, **k: pytest.fail("assignment must stay bounded"))
-        with pytest.raises(wifi.ScanUnavailable):
-            scanner.scan()
 
 
 @pytest.mark.parametrize("state", [{"connected": True}, {"default_route": True}])
 def test_assigned_usb_monitor_never_takes_a_connected_or_default_route_radio(state):
-    assigned_usb = radio_choices.wifi_adapters([USB], assigned((USB, "5+6")))[0]
+    assigned_usb = bounded([USB])[0]
     helper = [dict(interface=USB["interface"], monitor=True, **state)]
     roles = deepscan.assign_all([assigned_usb, INTERNAL], helper, usb=True)
     assert roles["monitors"] == []
@@ -212,8 +202,8 @@ def test_assigned_usb_monitor_never_takes_a_connected_or_default_route_radio(sta
 def test_assigned_usb_monitor_plan_covers_only_selected_enabled_channels_including_overflow():
     frequencies = [2412, 2437] + list(range(5180, 5721, 20)) + list(range(5955, 7116, 20))
     adapter = dict(USB, freqs=frequencies)
-    cfg = dict(assigned((adapter, "5+6")), deep_scan=True, deep_scan_all="usb")
-    chosen = radio_choices.wifi_adapters([adapter], cfg)[0]
+    cfg = dict(deep_scan=True, deep_scan_all="usb")
+    chosen = bounded([adapter])[0]
     deep = deepscan.DeepScan(cfg)
     deep.helper_adapters = [dict(interface=adapter["interface"], freqs=frequencies)]
     deep._add("qmmon0", chosen)
@@ -234,11 +224,10 @@ def test_assigned_usb_monitor_replug_keeps_bands_with_a_new_interface_and_restor
     from tests.test_all_listen import ALL_24, ALL_5, SIX, MultiClient, channels, started
     from tests.test_powerguard import Clock
     radio = dict(USB, freqs=ALL_24 + ALL_5 + SIX)
-    cfg = assigned((radio, "5+6"))
     clock = Clock()
     physical = [radio, INTERNAL]
     client = MultiClient(physical)
-    deep, managed = started(client, radio_choices.wifi_adapters(physical, cfg), clock, deep_scan_all="usb")
+    deep, managed = started(client, bounded(physical), clock, deep_scan_all="usb")
     try:
         assert managed == [INTERNAL] and len(deep.listeners) == 1
         assert set(channels(client.plans)) == set(ALL_5 + SIX)
@@ -248,7 +237,7 @@ def test_assigned_usb_monitor_replug_keeps_bands_with_a_new_interface_and_restor
         moved = dict(radio, interface="wlan8", phy="phy9")
         physical = [moved, INTERNAL]
         client.adapters = physical
-        selected = radio_choices.wifi_adapters(physical, cfg)
+        selected = bounded(physical)
         deep.follow(selected, physical)
         clock.tick(deepscan.STAGGER)
         assert deep.follow(selected, physical) == [INTERNAL]
@@ -262,9 +251,8 @@ def test_assigned_usb_monitor_replug_keeps_bands_with_a_new_interface_and_restor
 
 def test_failed_assigned_monitor_returns_only_to_the_same_bounded_scan():
     from tests.test_all_listen import MultiClient, started
-    cfg = assigned((USB, "5+6"))
     physical = [USB, INTERNAL]
-    selected = radio_choices.wifi_adapters(physical, cfg)
+    selected = bounded(physical)
     client = MultiClient(physical, fail=["monitor_start"])
     deep, managed = started(client, selected, deep_scan_all="usb")
     try:
@@ -286,7 +274,7 @@ def test_selected_scan_waits_for_networkmanager_busy_without_changing_ownership(
             if len(calls) < 3:
                 raise helper_client.HelperError("Device or resource busy (-16)")
             return {"text": SCAN}
-    adapter = radio_choices.wifi_adapters([USB], assigned((USB, "5+6")))[0]
+    adapter = bounded([USB])[0]
     scanner = wifi.AdapterScanner(dict(adapter, helper=BusyThenReady()),
                                   runner=lambda *a, **k: pytest.fail("no unprivileged or NM fallback"))
     scanner.sleep = waits.append
@@ -304,7 +292,7 @@ def test_selected_busy_scan_has_bounded_retries_and_obeys_stop(stop_early):
         def request(self, cmd, **args):
             calls.append(cmd)
             raise helper_client.HelperError("Device or resource busy (-16)")
-    adapter = radio_choices.wifi_adapters([USB], assigned((USB, "5+6")))[0]
+    adapter = bounded([USB])[0]
     scanner = wifi.AdapterScanner(dict(adapter, helper=Busy()), runner=lambda *a, **k: pytest.fail("no fallback"))
     scanner.sleep = (lambda delay: scanner.halt.set()) if stop_early else (lambda delay: None)
     with pytest.raises(wifi.ScanUnavailable, match="Radio busy"):
@@ -322,7 +310,7 @@ def test_old_helper_cannot_silently_ignore_the_requested_frequencies(monkeypatch
     def denied(args, **kwargs):
         calls.append(args)
         return SimpleNamespace(returncode=1, stdout="", stderr="Operation not permitted (-1)")
-    adapter = radio_choices.wifi_adapters([USB], assigned((USB, "5+6")))[0]
+    adapter = bounded([USB])[0]
     scanner = wifi.AdapterScanner(dict(adapter, helper=Old()), runner=denied)
     with pytest.raises(wifi.ScanUnavailable, match="helper needs updating"):
         scanner.scan()
@@ -346,10 +334,10 @@ def test_old_helper_keeps_auto_direct_scans_working():
                                                   ("error", "connection refused", "connection refused")])
 def test_missing_helper_reason_reaches_selected_scanner_without_unbounded_fallback(monkeypatch, state, detail, expected):
     monkeypatch.setattr(wifi.shutil, "which", lambda name: name)
-    cfg = assigned((USB, "5+6"))
+    cfg = {}
     deep = deepscan.DeepScan(cfg)
     deep.state, deep.detail = state, detail
-    adapter = deep.scanners(radio_choices.wifi_adapters([USB], cfg))[0]
+    adapter = deep.scanners(bounded([USB]))[0]
     scanner = wifi.AdapterScanner(adapter, runner=lambda args, **k:
                                   SimpleNamespace(returncode=1, stdout="", stderr="Operation not permitted (-1)"))
     with pytest.raises(wifi.ScanUnavailable, match=expected):
@@ -461,24 +449,25 @@ def test_only_explicit_bluetooth_assignments_open_and_close_a_private_discovery_
 
 
 @pytest.mark.parametrize("kind", ["wardrive", "recon"])
-def test_modes_apply_and_keep_assignments_after_hotplug(tmp_path, monkeypatch, kind):
-    cfg = assigned((USB, "5+6"), (INTERNAL, "2.4"))
+def test_modes_ignore_retired_band_limits_and_keep_auto_after_hotplug(tmp_path, monkeypatch, kind):
+    cfg = {"radio_assignments": {USB_ID: {"mode": "5+6", "label": USB["label"]}}}
     kwargs = dict(root=tmp_path, adapters=[USB, INTERNAL], fleet=QuietFleet, deep=None)
     mode = engine.Wardrive(cfg, FakeGPS(FIX), **kwargs) if kind == "wardrive" else \
         recon_engine.Recon(cfg, FakeGPS(FIX), sound=Silent(), **kwargs)
     choose = mode._chosen_adapters if kind == "wardrive" else mode._usable
-    assert choose()[0]["scan_freqs"] == [5180, 5745, 5955, 6115]
+    assert choose()[0] is USB and "scan_freqs" not in choose()[0]
     mode._hotplug = True
     mode.fleet = QuietFleet([], lambda *args: None, 0)
     mode.deep = None
     monkeypatch.setattr(hardware, "wifi_adapters", lambda: [dict(USB, interface="wlan8", phy="phy9"), INTERNAL])
     mode._follow_adapters()
     assert mode.fleet.adapters[0]["interface"] == "wlan8"
-    assert mode.fleet.adapters[0]["scan_freqs"] == [5180, 5745, 5955, 6115]
+    assert "scan_freqs" not in mode.fleet.adapters[0]
+    assert mode.fleet.adapters[0]["bands"] == ["2.4", "5", "6"]
 
 
 @pytest.mark.parametrize("profile,size", [("cardputer", 0), ("st7735-128", 128), ("st7789-240", 240)])
-def test_radio_ui_selects_hardware_then_saves_bands_and_renders_all_picker_rows(tmp_path, monkeypatch, profile, size):
+def test_hardware_wifi_is_read_only_and_settings_assignments_still_render(tmp_path, monkeypatch, profile, size):
     monkeypatch.setattr(Display, "profile", profile, raising=False)
     if size:
         monkeypatch.setattr(Display, "width", size, raising=False)
@@ -488,11 +477,19 @@ def test_radio_ui_selects_hardware_then_saves_bands_and_renders_all_picker_rows(
     app = make_app(tmp_path, hw=hw)
     app.recon.adapters = [USB, INTERNAL]
     app.open("Hardware")
+    hardware_screen = app.screen
+    before = deepcopy(app.cfg)
     app.screen.top = next(i for i, card in enumerate(app.screen.cards(app)) if card.get("radio") == USB)
     press(app, "ENTER")
+    assert app.screen is hardware_screen and app.cfg == before
+    assert ("OK", "Choose") not in hardware_screen.hints(app)
+    press(app, "SPACE")
+    assert app.screen is hardware_screen and app.cfg == before
+    app.push(RadioAssignments())
+    choose_radio(app, USB)
     assert isinstance(app.screen, screens.Picker)
     options = app.screen.options
-    assert [option[0] for option in options] == ["auto", "2.4", "5", "6", "2.4+5", "2.4+6", "5+6", "off"]
+    assert [option[0] for option in options] == ["auto", "off"]
     for index in range(len(options)):
         app.screen.index = index
         app.screen.clamp(len(options), app.screen.VISIBLE)
@@ -500,10 +497,10 @@ def test_radio_ui_selects_hardware_then_saves_bands_and_renders_all_picker_rows(
         if size:
             from tests.test_square_ui import on_hat
             on_hat(app, monkeypatch)
-    app.screen.index = 6
+    app.screen.index = 1
     press(app, "ENTER")
-    assert config.load(tmp_path / "config.json")["radio_assignments"][USB_ID]["mode"] == "5+6"
-    assert app.recon._usable()[0]["scan_freqs"] == [5180, 5745, 5955, 6115]
+    assert config.load(tmp_path / "config.json")["radio_assignments"][USB_ID]["mode"] == "off"
+    assert app.recon._usable() == [INTERNAL]
     app.push(RadioAssignments())
     app.compose()
     if size:
@@ -520,7 +517,7 @@ def test_radio_ui_selects_hardware_then_saves_bands_and_renders_all_picker_rows(
 
 def test_failed_assignment_save_preserves_app_and_existing_recon_preferences(tmp_path, monkeypatch):
     app = make_app(tmp_path)
-    app.change("radio_assignments", assigned((USB, "5+6"))["radio_assignments"])
+    app.change("radio_assignments", assigned((BLUETOOTH, "selected"))["radio_assignments"])
     before = deepcopy(app.cfg["radio_assignments"])
     monkeypatch.setattr(app, "save", lambda: False)
     app.change("radio_assignments", assigned((USB, "off"))["radio_assignments"])

@@ -30,8 +30,8 @@ class Settings(Screen, ListMixin):
     DEBUG_OVERRIDES = {"deep_scan_all": "All USB (debug)", "deep_scan_adapter": "Auto (debug)",
                        "deep_scan_plan": "All bands (debug)"}
     MONITOR_HELP = {False: "Normal scans; restore USB interfaces at stop.",
-                    True: "Use your saved monitor policy and radio band assignments.",
-                    "debug": "Each eligible USB sweeps all enabled bands; saved band limits pause. More CPU/power."}
+                    True: "Use your saved monitor adapter and listen pattern.",
+                    "debug": "Each eligible USB sweeps all enabled bands. More CPU/power."}
     PI_HELP = {"gps_source": "Auto finds a USB receiver or uses gpsd.",
                "country": "Nodes use the Wi-Fi channels allowed in this country.",
                "check_updates": "Checks GitHub for a newer DIY package.",

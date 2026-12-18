@@ -45,9 +45,9 @@ Plug in your radios and a GPS, press one key, and drive. Quartermaster finds you
 
 ## Which Quartermaster do I need?
 
-This page is for Quartermaster 1.5.9~rc1. This is a **local test preview**; published downloads below remain on [1.5.8](https://github.com/valleytechsolutions/Quartermaster/releases/tag/v1.5.8).
+This page is for Quartermaster 1.5.9~rc2. This is a **local test preview**; published downloads below remain on [1.5.8](https://github.com/valleytechsolutions/Quartermaster/releases/tag/v1.5.8).
 
-This candidate fixes selected-band scan timing when several adapters scan together.
+This candidate restores automatic Wi-Fi band scanning and removes per-adapter band selection.
 USB monitor mode stays Off by default, and upgrades preserve saved settings.
 See the [changelog](CHANGELOG.md) for the changes and validation limits.
 
@@ -639,7 +639,7 @@ Power guard is on by default, under Settings > Scanning. During a wardrive it:
 - Only while it sees those signs, eases the extra adapters, one step at a time: first it undoes Radio tuning on them, then it spaces out their sweeps, then it pauses the adapter whose bands the others cover best. An adapter plugged in later gets the gentle steps first too. The adapter that keeps 6 GHz is never paused while another can be. The GPS, the built-in radio and the nodes are never touched.
 - After a few minutes of steady power, it tries a paused adapter once more. If trouble comes back, that adapter stays paused while it is plugged in. Unplug it, or move it to a powered hub, and it scans again.
 - Also treats two kinds of kernel log lines as power trouble, when the app may read the log. They are the USB port running out of channels, and USB errors on an adapter. The Hardware screen then shows "USB port at its limit". Some harmless lines, and lines from an adapter that was just unplugged, do not count.
-- When an adapter that worked earlier in the drive stays on USB but stops working, as after a power dip, the radio helper resets its USB port. It tries at most 3 times, and waits longer each time: 10, 30 and then 90 seconds. If the adapter still does not work after that, the Hardware screen says it needs power. The radio helper runs when Deep scan, Direct scans or Radio tuning is on, or an explicit Wi-Fi band assignment needs it. Only the radio helper can reset a port, and only for the Wi-Fi adapters that the install knows.
+- When an adapter that worked earlier in the drive stays on USB but stops working, as after a power dip, the radio helper resets its USB port. It tries at most 3 times, and waits longer each time: 10, 30 and then 90 seconds. If the adapter still does not work after that, the Hardware screen says it needs power. The radio helper runs when Deep scan, Direct scans or Radio tuning is on. Only the radio helper can reset a port, and only for the Wi-Fi adapters that the install knows.
 - Tells you once on the Wardrive screen. The Hardware screen shows what it eased and why. When it could not ease anything, for example with only one USB adapter, it tells you to use a powered USB hub.
 
 During a wardrive the Hardware screen sums it up in one line, such as "Adapters: 4 active, est. 2.1 A, hub: unpowered" (or "hub: none" with no hub). In that line a listening adapter counts at about 60% of its typical draw, as it never transmits. The USB power estimate and Power guard count every adapter at its full draw.
@@ -964,7 +964,7 @@ Your nodes, flashing a node and the two node modes are not in Settings. They are
 | Section | Setting | Choices | Default |
 | --- | --- | --- | --- |
 | Scanning | Wi-Fi adapters | All, USB only, Built-in only | All |
-| | Radio assignments | Per-device Wi-Fi bands or Bluetooth controller | Auto for every radio |
+| | Radio assignments | Enable/disable Wi-Fi radios or select a Bluetooth controller | Auto for every radio |
 | | Wi-Fi bands kept | All, 2.4 GHz, 5 GHz, 6 GHz, 5 + 6 GHz | All |
 | | Pause between sweeps | None, 1 s, 3 s, 10 s | None |
 | | Power guard | On, Off | On |

@@ -20,10 +20,18 @@ class Hardware(Screen):
     def __init__(self):
         self.top = 0
 
+    def selectable_radio(self, app):
+        """Hardware shows Wi-Fi capabilities without opening a band assignment picker."""
+        cards = self.cards(app)
+        card = cards[min(self.top, len(cards) - 1)] if cards else {}
+        radio = card.get("radio")
+        return radio if radio and "interface" not in radio else None
+
     def hints(self, app):
+        hints = [("OK", "Choose")] if self.selectable_radio(app) is not None else []
         if sky_ready(app)[0]:
-            return [("OK", "Choose"), ("A", "Aircraft"), ("F/X", "Scroll"), ("Esc", "Back")]
-        return [("OK", "Choose"), ("F/X", "Scroll"), ("Esc", "Back")]
+            hints.append(("A", "Aircraft"))
+        return hints + [("F/X", "Scroll"), ("Esc", "Back")]
 
     def cards(self, app):
         scanning, status = {}, app.drive.status() if app.wardriving else None
@@ -447,13 +455,10 @@ class Hardware(Screen):
             self.top = max(0, min(len(self.cards(app)) - 1, self.top + (1 if key == "DOWN" else -1)))
             return True
         if key.name in ("ENTER", "SPACE") and not key.repeat:
-            cards = self.cards(app)
-            card = cards[min(self.top, len(cards) - 1)] if cards else {}
-            from quartermaster.ui.screens.radio_assignments import RadioAssignments, choose_radio
-            if card.get("radio"):
-                choose_radio(app, card["radio"])
-            else:
-                app.push(RadioAssignments())
+            radio = self.selectable_radio(app)
+            if radio is not None:
+                from quartermaster.ui.screens.radio_assignments import choose_radio
+                choose_radio(app, radio)
             return True
         if key == "A" and not key.repeat:
             ready, why = sky_ready(app)

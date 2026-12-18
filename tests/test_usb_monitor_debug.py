@@ -26,7 +26,7 @@ def radio(name="wlan1", identity="1", bands=("2.4", "5", "6")):
 def test_debug_is_an_existing_selector_choice_and_does_not_change_defaults_or_saved_preferences(tmp_path):
     cfg = config.load(tmp_path / "absent.json")
     assert cfg["deep_scan"] is False and cfg["deep_scan_all"] == "auto"
-    cfg.update(assigned((radio(), "5+6")))
+    cfg.update(assigned((radio("wlan9", "9"), "off")))
     before = deepcopy(cfg)
     cfg["deep_scan"] = "debug"
     config.save(cfg, tmp_path / "config.json")
@@ -57,9 +57,9 @@ def test_each_debug_radio_independently_visits_every_enabled_channel_with_bounde
     assert len(channels(shared.build_all())) == 2  # Normal All USB still shares work.
 
 
-def test_debug_temporarily_overrides_band_limits_and_on_off_restore_them_after_stop():
+def test_debug_keeps_all_bands_and_on_off_restore_the_monitor_policy_after_stop():
     physical = [radio(), INTERNAL]
-    cfg = dict(assigned((physical[0], "5+6")), deep_scan="debug", deep_scan_all=False,
+    cfg = dict(deep_scan="debug", deep_scan_all=False,
                deep_scan_adapter="wlan9", deep_scan_plan="flock")
     before = deepcopy(cfg)
     chosen = radio_choices.wifi_adapters(physical, cfg)
@@ -69,21 +69,24 @@ def test_debug_temporarily_overrides_band_limits_and_on_off_restore_them_after_s
         assert managed == [INTERNAL]
         assert set(channels(client.plans)) == set(ALL_24 + ALL_5 + SIX)
         assert deep.status()["debug"] and deep.status()["listeners"][0]["debug"]
-        assert cfg == before and chosen[0]["bands"] == ["5", "6"]
+        assert cfg == before and chosen[0]["bands"] == ["2.4", "5", "6"]
     finally:
         deep.stop()
     assert client.closed and not client.live and deep.debug_report["debug"]
     assert deep.debug_report["coverage"][0]["enabled_frequencies"] == sorted(set(ALL_24 + ALL_5 + SIX))
     for value in (True, False):
         normal_cfg = dict(cfg, deep_scan=value, deep_scan_all="usb", deep_scan_adapter="auto")
+        if not value:
+            normal = deepscan.DeepScan(normal_cfg, connect=lambda: pytest.fail("Monitor Off needs no helper"))
+            assert not normal.open()
+            assert normal.scanners(physical) == physical
+            normal.stop()
+            continue
         normal_client = MultiClient(physical)
         normal, managed = started(normal_client, radio_choices.wifi_adapters(physical, normal_cfg), **normal_cfg)
         try:
             assert not normal.debug
-            if value:
-                assert set(channels(normal_client.plans)) == set(ALL_5 + SIX)
-            else:
-                assert not normal_client.live and managed[0]["scan_bands"] == ["5", "6"]
+            assert set(channels(normal_client.plans)) == set(ALL_24 + ALL_5 + SIX)
         finally:
             normal.stop()
 
@@ -92,7 +95,7 @@ def test_debug_preserves_internal_connected_default_route_and_disabled_radios():
     first, connected, routed, disabled = [radio("wlan%d" % n, str(n)) for n in range(1, 5)]
     connected["connected"] = True
     physical = [first, connected, routed, disabled, INTERNAL]
-    cfg = dict(assigned((connected, "5"), (routed, "5"), (disabled, "off")), deep_scan="debug")
+    cfg = dict(assigned((disabled, "off")), deep_scan="debug")
     selected = radio_choices.wifi_adapters(physical, cfg)
     class Client(MultiClient):
         def request(self, cmd, **args):
@@ -106,7 +109,7 @@ def test_debug_preserves_internal_connected_default_route_and_disabled_radios():
     try:
         assert set(client.live.values()) == {first["interface"]}
         assert [a["interface"] for a in managed] == [connected["interface"], routed["interface"], INTERNAL["interface"]]
-        assert [a["scan_bands"] for a in managed[:2]] == [["5"], ["5"]]
+        assert managed[0] is connected and managed[1] is routed
         assert all(args["iface"] == first["interface"] for cmd, args in client.requests if cmd == "monitor_start")
     finally:
         deep.stop()
@@ -142,7 +145,7 @@ def test_debug_stays_ready_without_usb_then_handles_hotplug_unplug_and_interface
     assert not deep.start(lambda networks, adapter: None)
     try:
         adapter = radio()
-        cfg = assigned((adapter, "5"))
+        cfg = assigned((adapter, "auto"))
         client.adapters = [adapter, INTERNAL]
         selected = radio_choices.wifi_adapters(client.adapters, cfg)
         deep.follow(selected, client.adapters)
@@ -154,7 +157,7 @@ def test_debug_stays_ready_without_usb_then_handles_hotplug_unplug_and_interface
         adapter = radio("wlan8")
         client.adapters = [adapter, INTERNAL]
         selected = radio_choices.wifi_adapters(client.adapters, cfg)
-        assert selected[0]["scan_bands"] == ["5"]
+        assert selected[0] is adapter and "scan_freqs" not in selected[0]
         deep.follow(selected, client.adapters)
         clock.tick(deepscan.STAGGER)
         assert deep.follow(selected, client.adapters) == [INTERNAL]
@@ -165,16 +168,16 @@ def test_debug_stays_ready_without_usb_then_handles_hotplug_unplug_and_interface
     assert not client.live and client.closed
 
 
-def test_a_driver_monitor_refusal_keeps_the_saved_bands_for_normal_scans():
+def test_a_driver_monitor_refusal_returns_to_automatic_normal_scans():
     adapter = radio()
-    cfg = dict(assigned((adapter, "5")), deep_scan="debug")
+    cfg = dict(deep_scan="debug")
     chosen = radio_choices.wifi_adapters([adapter], cfg)
     client = MultiClient([adapter])
     client.refuse_start = {adapter["interface"]}
     deep, managed = started(client, chosen, **cfg)
     try:
         assert not client.live and managed == chosen
-        assert managed[0]["scan_bands"] == ["5"]
+        assert managed[0] is adapter and "scan_freqs" not in managed[0]
         assert "monitor mode failed" in deep.status()["error"]
     finally:
         deep.stop()

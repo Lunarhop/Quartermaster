@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.5.9~rc2
+
+- Local test preview. The published stable release remains 1.5.8.
+
+- **Automatic Wi-Fi bands.** Remove manual per-adapter band choices from Hardware and Settings. Wi-Fi radios use their existing automatic scan path and supported bands. Previous per-adapter band limits return to Auto when settings are loaded. Explicitly disabled radios and Bluetooth controller choices are retained.
+- **Hardware remains a status screen for Wi-Fi.** Wi-Fi cards show reported bands and live sweep status without opening a band picker. Bluetooth controller selection remains available.
+- **Monitor controls retained.** USB monitor mode still offers Off, On and Debug all USB. Existing monitor preferences, the global log-band filter, Scout node settings, GPS setup and recorded data are preserved. Monitor Off remains the default.
+
 ## 1.5.9~rc1
 
 Local test candidate for selected-band scanning. The published stable release remains 1.5.8.
