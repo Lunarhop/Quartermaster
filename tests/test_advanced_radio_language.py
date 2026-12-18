@@ -81,3 +81,38 @@ def test_recognized_status_cache_stays_lazy_across_language_switch(tmp_path):
     language.set_language("de", tmp_path)
     assert status_message("Ready", templates) is initial
     assert str(initial) == "Bereit" and json.loads(json.dumps(initial)) == "Ready"
+
+
+@pytest.mark.parametrize("code", language.CODES)
+def test_detail_labels_keep_raw_values_in_their_column_in_every_language(code):
+    from quartermaster.ui import gfx, screens, textlayout
+    if not textlayout.language_available(code):
+        pytest.skip("This environment cannot shape the selected language")
+    language.set_language(code)
+    value = "Settings 12.3 -1216 ft/min"
+    expected = gfx.Canvas()
+    expected.text((84, screens.TOP), value, gfx.font("mono", 9), gfx.TEXT)
+    value_column = (84, screens.TOP, gfx.W - 8, screens.TOP + 13)
+    screen = screens.Details("Aircraft")
+    for source in ("Altitude baro", "Altitude GNSS", "Ground speed", "Vertical rate", "Airspeed",
+                   "First heard", "Last heard", "From you", "Category", "Position"):
+        screen.rows = lambda app: [(message(source), value)]
+        actual = gfx.Canvas()
+        screen.render(actual, None)
+        assert actual.image.crop(value_column).tobytes() == expected.image.crop(value_column).tobytes(), (code, source)
+
+
+def test_fitting_english_detail_labels_preserves_existing_pixels():
+    from quartermaster.ui import gfx, screens
+    screen = screens.Details("Aircraft")
+    for source in ("Altitude baro", "Altitude GNSS", "Ground speed", "Vertical rate", "Airspeed",
+                   "First heard", "Last heard", "From you", "Category", "Position"):
+        label, value = message(source), "12,000 ft"
+        expected = gfx.Canvas()
+        assert expected.text_width(label, gfx.font("ui", 9)) <= 72
+        expected.text((8, screens.TOP), label, gfx.font("ui", 9), gfx.MUTED)
+        expected.text((84, screens.TOP), value, gfx.font("mono", 9), gfx.TEXT)
+        screen.rows = lambda app: [(label, value)]
+        actual = gfx.Canvas()
+        screen.render(actual, None)
+        assert actual.image.tobytes() == expected.image.tobytes(), source

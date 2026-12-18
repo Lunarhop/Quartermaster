@@ -149,7 +149,7 @@ def test_the_viewer_lists_aircraft_and_shows_one_with_its_route(app, drawn):
         pages.append(screen_text(app, drawn).replace("\n", " "))
         press(app, *["DOWN"] * 4)
     text = " ".join(pages)
-    for words in ("4840D6", "KLM1023", "1200", "Large aircraft (A3)", "38,000 ft", "459 kt", "270° W", "Level",
+    for words in ("4840D6", "KLM1023", "1200", "Large aircraft (A3)", "38,000 ft", "459 kt", "270° W", "0 ft/min",
                   "From you", "km NE", "First heard", "Last heard", "Messages", "position heard"):
         assert words in text, words
     for label in ("Altitude GNSS", "Signal"):

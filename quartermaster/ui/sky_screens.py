@@ -87,7 +87,7 @@ def detail_rows(seen, here, now, points):
         rows.append((ui_message("Airspeed"), ui_message("%d kt %s") % ((seen.tas, ui_message("true")) if seen.tas is not None else
                                                  (seen.ias, ui_message("indicated")))))
     rows += [(ui_message("Heading"), heading),
-             (ui_message("Vertical rate"), UNKNOWN if rate is None else ui_message("Level") if not rate else "%+d ft/min" % rate)]
+             (ui_message("Vertical rate"), UNKNOWN if rate is None else "0 ft/min" if not rate else "%+d ft/min" % rate)]
     if seen.lat is None:
         rows.append((ui_message("Position"), UNKNOWN))
     else:
