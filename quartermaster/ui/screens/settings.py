@@ -305,7 +305,7 @@ class Settings(Screen, ListMixin):
 
 def entry_kind(entry):
     """What an entry of a list of names and addresses is."""
-    return "address" if config.is_mac(entry) else "pattern" if "*" in entry or "?" in entry else "name"
+    return ui_message("address") if config.is_mac(entry) else ui_message("pattern") if "*" in entry or "?" in entry else ui_message("name")
 
 
 class IgnoreList(Screen, ListMixin):
@@ -350,7 +350,7 @@ class IgnoreList(Screen, ListMixin):
             if self.top + row == self.index:
                 c.select(y, 15)
             c.text((11, y + 2), entry, font("ui", 10), TEXT, width=W - 110)
-            c.text_right(W - 14, y + 3, "address" if config.is_mac(entry) else "name", font("mono", 9), MUTED)
+            c.text_right(W - 14, y + 3, ui_message("address") if config.is_mac(entry) else ui_message("name"), font("mono", 9), MUTED)
         self.scrollbar(c, len(entries), self.VISIBLE)
         c.text((10, CONTENT_BOTTOM - 13), ui_message("Never logged or uploaded. Paste a long list from the phone setup page."),
                font("ui", 8), FAINT, width=W - 20)

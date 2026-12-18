@@ -31,7 +31,9 @@ jobs:
       - name: Install test dependencies
         run: python -m pip install ${{ matrix.packages }} pyserial pyyaml pytest pyflakes cryptography
       - name: Lint
-        run: python -m pyflakes quartermaster tests tools
+        run: |
+          python -m pyflakes quartermaster tests tools
+          python tools/language_catalog.py
       - name: Load the CardputerZero AppStore install policy
         run: |
           mkdir -p tests/vendor

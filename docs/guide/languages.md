@@ -2,7 +2,7 @@
 
 [Back to the guide](README.md)
 
-The language selector is an unreleased translation preview. English is the default. Each language has its own JSON pack, so changes to one translation can be reviewed independently. Packs ship with the application and work offline; switching languages does not download software.
+Quartermaster 1.5.9 includes an optional translation preview. English is the default. Each language has its own JSON pack, so changes to one translation can be reviewed independently. Packs ship with the application and work offline; switching languages does not download software.
 
 ## Choose a language
 
@@ -33,11 +33,32 @@ Hong Kong has its own catalog. It is not an automatic character conversion of th
 
 ## Coverage and review status
 
-The first catalog contains 703 messages and 24 counted-phrase groups. It covers the main menu, Settings, the live wardrive and saved summary, Hardware, Logs, Uploads and common dialogs. Shared actions such as Back, Save and Cancel are also used by other screens. Advanced node, Scout, Recon and radio pages are not fully translated yet. Raw operating-system, driver, external-service and firmware diagnostics may remain in English.
+Each catalog contains 2,620 messages and 33 counted-phrase groups. Coverage includes the main menu, Settings, the live wardrive and saved summary, Hardware, Logs, Uploads and common dialogs, along with:
+
+- Scout connection checks, GPIO link status, explicit recovery, detached USB flashing and node roles.
+- Ordinary and wireless node setup, Biscuit and Dual Band Wardriver modes.
+- Recon lists, detection categories, confidence and evidence, device details, signal finding, watch lists and reports.
+- Aircraft lists and tracks, spectrum controls, receiver checks, audio listening and recordings.
+- Stats, sign-in notices, host-radio choices and the shared Waveshare navigation controls.
+- LoRa receiving, public messaging, packet and node details, and recording-protection notices.
+
+Recognized application-owned statuses are translated when displayed. Raw operating-system, driver, external-service and firmware diagnostics may remain in English. Received names, identifiers, channel labels defined by another system and saved data retain their original values. Coverage counts refer to explicit source messages, not a promise to translate every possible external error.
 
 All non-English packs are marked `draft` and shown as translation previews. Automated checks verify formatting fields, coverage of this source catalog, glyph availability and rendering. They cannot certify idiomatic terminology, readability on a physical display or every regional preference. Fluent-speaker review and device reading checks are still required. A catalog passing those checks is not automatically a reviewed translation.
 
 Technical names including Quartermaster, Scout Cap, GPS, Wi-Fi, receiver models and actual keyboard keys are retained where they identify hardware, protocols or controls. Translators should keep instructions consistent with the labels visible in the relevant application. Names in another application's menus may remain in that application's original language.
+
+## Screen examples
+
+These are synthetic review screens from the application, with example observations and accounts. They show the preview layout, not a physical hardware or language-certification result.
+
+![Simplified Chinese Scout Cap status](../screens/languages/zh-Hans-CN-scout.png)
+
+![Arabic radio menu](../screens/languages/ar-radio.png)
+
+![Hindi Recon screen](../screens/languages/hi-recon.png)
+
+![Spanish Stats page on the 240-pixel Waveshare profile](../screens/languages/es-stats-240.png)
 
 ## What a language change affects
 
@@ -68,7 +89,8 @@ From the source checkout:
 ```sh
 python3 tools/language_catalog.py --extract
 python3 tools/language_catalog.py
-python3 -m pytest tests/test_language.py tests/test_language_rendering.py
+python3 -m pytest tests/test_language.py tests/test_language_rendering.py tests/test_language_recording.py tests/test_advanced_scout_language.py tests/test_advanced_recon_language.py tests/test_advanced_radio_language.py
+python3 tools/render_languages.py --out build/language-review --advanced
 ```
 
 The checker rejects invalid JSON, duplicated keys, unknown pack identities, unsafe formatting fields, oversized packs and mismatched placeholders. It also checks exact catalog coverage. Rebuild the fallback fonts after adding new script characters, then inspect the rendered CardputerZero, 240 × 240 and 128 × 128 screens. Review the meaning of stop, discard, erase, firmware flashing, power and upload instructions especially carefully. A translation should never turn a destructive action into an ambiguous label.

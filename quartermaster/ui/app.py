@@ -52,10 +52,10 @@ PORT_WAIT, PORT_STEP = 20.0, 0.1
 FLASH_WAIT = 60.0
 FINISH_WAIT = 30.0
 UPDATE_SECONDS = 2 * 4 * updates_check.TIMEOUT
-NODE_ON = "%s node mode is on. Stop it under Node > %s node first."
-NODE_ON_SHORT = "%s node mode is on. Stop it under Node."
+NODE_ON = ui_message("%s node mode is on. Stop it under Node > %s node first.")
+NODE_ON_SHORT = ui_message("%s node mode is on. Stop it under Node.")
 GONE = "The node is not plugged in any more. Plug it in again and retry."
-FLASH_LAST = "Battery almost empty. Closing once the board is flashed."
+FLASH_LAST = ui_message("Battery almost empty. Closing once the board is flashed.")
 BUSY = "Something else is using this board's port. Plug the board in again and retry."
 
 
@@ -173,7 +173,7 @@ class FlashJob:
         if target.get("profile") in flasher.SCOUT_PROFILES and manifest == flasher.MANIFEST:
             self.manifest = flasher.manifest_for(target["profile"])
         self.state, self.error, self.waiting = "starting", "", False
-        self.stage = "Connecting"
+        self.stage = ui_message("Connecting")
         self.restart_needed = False
         self.done = self.total = 0
         self.path = target["path"]
@@ -304,14 +304,14 @@ class FlashJob:
                 raise flasher.FlashError(flasher.SCOUT_USB)
             with self.flasher_class(path) as board:
                 board.connect(native)
-                self.stage = "Checking chip and image"
+                self.stage = ui_message("Checking chip and image")
                 flasher.verify_selection(getattr(board, "chip", None), self.target.get("expected_chip", "auto"),
                                          self.target.get("profile", "standard"), native)
                 if identity is not None:
                     index, _ = flasher.load(self.manifest, board.chip.key)
                     firmware = index.get("version")
                 self.state = "writing"
-                self.stage = "Writing and verifying"
+                self.stage = ui_message("Writing and verifying")
                 try:
                     board.install(self.manifest, self.mode, progress=self.progress)
                 except flasher.RestartNeeded:
@@ -636,26 +636,26 @@ class App:
             try:
                 config.save(candidate, self.config_path or config.PATH)
             except OSError:
-                self.toast("Node settings kept. Could not save corrected identity.", AMBER, 8)
+                self.toast(ui_message("Node settings kept. Could not save corrected identity."), AMBER, 8)
                 return False
             self.cfg["nodes"] = entries
             return True
         if self.nodes.commit_identity(request, persist):
-            self.toast("Node updated. Saved node settings kept.", GREEN, 5)
+            self.toast(ui_message("Node updated. Saved node settings kept."), GREEN, 5)
         else:
-            self.toast("Identity not changed. Saved node settings kept; check My nodes.", AMBER, 8)
+            self.toast(ui_message("Identity not changed. Saved node settings kept; check My nodes."), AMBER, 8)
         self.dirty = True
 
     def review_node_identity(self, node_id):
         request = self.nodes.identity_repair(node_id)
         if request is None:
-            self.toast("Cannot safely match this node. Saved settings kept; check connected boards.", AMBER, 8)
+            self.toast(ui_message("Cannot safely match this node. Saved settings kept; check connected boards."), AMBER, 8)
             return
         ticket, link = request["ticket"], request["link"]
         name = ticket["entry"].get("name") or ticket["old"]
-        detail = ("Use %s (%s) settings for %s on %s? Confirm this is the same physical board." %
+        detail = (ui_message("Use %s (%s) settings for %s on %s? Confirm this is the same physical board.") %
                   (name, ticket["old"], link.node_id, os.path.basename(link.real)))
-        self.confirm("Use saved node settings?", detail, "Use settings", lambda: self.node_identity(request))
+        self.confirm(ui_message("Use saved node settings?"), detail, ui_message("Use settings"), lambda: self.node_identity(request))
 
     def change(self, key, value):
         if key == "language":
@@ -810,14 +810,14 @@ class App:
     def top_board_power(self, on=None):
         """A deliberate idle-only power action; None retries a failed setup, with power off."""
         if not self.top_board.active:
-            return self.toast("Choose a board, then relaunch Quartermaster", AMBER, 5)
+            return self.toast(ui_message("Choose a board, then relaunch Quartermaster"), AMBER, 5)
         if self.wardriving or self.recon_running or self.node_mode() or self.flashing() or self.fox_running:
-            return self.toast("Stop recording or radio work before changing board power", AMBER, 5)
+            return self.toast(ui_message("Stop recording or radio work before changing board power"), AMBER, 5)
         ok = self.top_board.prepare(retry=True) if on is None else self.top_board.set_power(on)
         if not ok:
             self.toast(self.top_board.error, RED, 6)
         else:
-            self.toast("Top board power %s" % self.top_board.status()["power"].lower(), GOLD, 4)
+            self.toast(ui_message("Top board power %s") % self.top_board.status()["power"].lower(), GOLD, 4)
         self.stale()
 
     def ignore(self, entry):
@@ -825,14 +825,14 @@ class App:
         entries = list(self.cfg.get("ignore", []))
         if entry and entry not in entries:
             self.change("ignore", (entries + [entry])[:config.MAX_IGNORED])
-            self.toast("%s will not be logged" % entry)
+            self.toast(ui_message("%s will not be logged") % entry)
 
     def watch_add(self, entry):
         entry = entry.strip()[:config.WATCH_LENGTH]
         entries = list(self.cfg.get("drive_watch", []))
         if entry and entry not in entries:
             self.change("drive_watch", (entries + [entry])[:config.MAX_WATCH])
-            self.toast("%s will always alert" % entry)
+            self.toast(ui_message("%s will always alert") % entry)
 
     def silence_alert(self, shown):
         """No more alerts for the device of an alert. It is still logged, unlike an ignored network."""
@@ -843,49 +843,49 @@ class App:
             entries = [item for item in self.cfg.get("drive_alert_skip", []) if item != entry]
             self.change("drive_alert_skip", (entries + [entry])[-config.MAX_SKIP:])
             if config.is_mac(entry):
-                self.toast("No more alerts for %s" % (shown.get("name") or entry))
+                self.toast(ui_message("No more alerts for %s") % (shown.get("name") or entry))
             else:
-                self.toast("No alerts for %s" % entry)
+                self.toast(ui_message("No alerts for %s") % entry)
         elif known and shown.get("transport") == "ble" and shown.get("address_type") in (1, 3):
-            self.toast("No more alerts this drive. Its address keeps changing.")
+            self.toast(ui_message("No more alerts this drive. Its address keeps changing."))
         elif known:
-            self.toast("No more alerts for it on this drive")
+            self.toast(ui_message("No more alerts for it on this drive"))
         else:
-            self.toast("It has no name or address to go by", AMBER)
+            self.toast(ui_message("It has no name or address to go by"), AMBER)
 
     def alert_defaults(self):
         self.change("drive_alert_types", list(drive_watch.DEFAULT_TYPES))
         self.change("drive_alert_sounds", dict(drive_watch.DEFAULT_TONES))
         self.change("drive_alert_mute", [])
-        self.toast("Alert types and tones restored")
+        self.toast(ui_message("Alert types and tones restored"))
 
     def preview(self, tone):
         """Play a tone as it would sound in an alert, at once."""
         if tone == "silent":
             return
         if not self.cfg.get("drive_alert_tones", True):
-            return self.toast("Alert tones are off", AMBER)
+            return self.toast(ui_message("Alert tones are off"), AMBER)
         if self.cfg.get("drive_alert_volume") == "off":
-            return self.toast("Tone volume is Silent", AMBER)
+            return self.toast(ui_message("Tone volume is Silent"), AMBER)
         played = self.player.play(tone, self.cfg.get("drive_alert_volume", "medium"), preview=True)
         if not played or getattr(self.player, "unheard", False):
-            self.toast("No speaker found", AMBER)
+            self.toast(ui_message("No speaker found"), AMBER)
 
     def save_key(self, field, value):
         try:
             saved = accounts.update({field: value}, self.accounts_path)
         except OSError:
-            return self.toast("The key could not be saved", RED)
+            return self.toast(ui_message("The key could not be saved"), RED)
         self.keys_changed()
         service = screens.FIELD_SERVICE[field]
         self.tests.pop(service, None)
         if not value:
-            self.toast("Key removed")
+            self.toast(ui_message("Key removed"))
         elif accounts.configured(saved, service):
-            self.toast("Saved. Checking it now")
+            self.toast(ui_message("Saved. Checking it now"))
             self.test_key(service)
         else:
-            self.toast("Saved. Now add the WiGLE API %s" % ("token" if field == "wigle_name" else "name"))
+            self.toast(ui_message("Saved. Now add the WiGLE API %s") % (ui_message("token") if field == "wigle_name" else ui_message("name")))
 
     def keys_changed(self):
         self._accounts = None
@@ -901,11 +901,11 @@ class App:
                 outcome = self.tester(service, accounts.load(self.accounts_path))
                 self.tests[service] = (outcome.state, outcome.detail)
             except Exception:
-                self.tests[service] = (uploads.RETRY, "The key could not be checked")
+                self.tests[service] = (uploads.RETRY, ui_message("The key could not be checked"))
             if self.tests[service][0] == uploads.DONE:
                 self.uploader.unblock(service)
             self.call_soon(self.keys_checked)
-        self.tests[service] = ("busy", "Checking with %s…" % accounts.SERVICE_NAMES[service])
+        self.tests[service] = ("busy", ui_message("Checking with %s…") % accounts.SERVICE_NAMES[service])
         self.dirty = True
         threading.Thread(target=work, daemon=True, name="key-test").start()
 
@@ -921,7 +921,7 @@ class App:
             cap.refresh()
         state = cap.state
         if state == sx1262.FOUND and self._cap_state == sx1262.ABSENT and not self.wardriving:
-            self.toast("%s found. Mesh nodes are logged on a wardrive." % cap.label, GREEN, 5)
+            self.toast(ui_message("%s found. Mesh nodes are logged on a wardrive.") % cap.label, GREEN, 5)
         self._cap_state = state
         self.top_usb.sync()
         if cap.wants_look() and self.cfg.get("lora", "auto") == "auto" and not self.wardriving and \
@@ -933,16 +933,16 @@ class App:
         found = {}
         for adapter in getattr(self.hw, "adapters", ()):
             if adapter.get("external"):
-                name = "%s adapter" % (adapter.get("chipset") or "Wi-Fi")
+                name = ui_message("%s adapter") % (adapter.get("chipset") or "Wi-Fi")
                 found[("wifi", adapter["interface"])] = (name, "", "")
         if getattr(self.hw, "sdr", ()):
-            found[("sdr",)] = ("RTL-SDR stick", "", ". Aircraft paused")
+            found[("sdr",)] = ("RTL-SDR stick", "", ui_message(". Aircraft paused"))
         if getattr(self.gps, "source", "none") not in ("none", "", None):
-            found[("gps",)] = ("GPS", "", ". Rows wait for a fix")
+            found[("gps",)] = ("GPS", "", ui_message(". Rows wait for a fix"))
         if self.cap.found:
             stick = self.cap.stick if self.cap.kind == "stick" else None
             found[("cap",) if stick is None else ("lorastick", stick.port)] = (
-                self.cap.label, ". Mesh nodes are logged", ". LoRa paused")
+                self.cap.label, ui_message(". Mesh nodes are logged"), ui_message(". LoRa paused"))
         return found
 
     def watch_plugs(self):
@@ -965,13 +965,13 @@ class App:
         added = [found[key] for key in found if key not in before and (only is None or key[0] in only)]
         removed = [before[key] for key in before if key not in found and (only is None or key[0] in only)]
         if len(added) + len(removed) > 1:
-            self.toast("%d devices changed. See Hardware." % (len(added) + len(removed)), AMBER, 5)
+            self.toast(ui_message("%d devices changed. See Hardware.") % (len(added) + len(removed)), AMBER, 5)
         elif added:
             name, back, _ = added[0]
-            self.toast("%s %s%s." % (name, "found" if name in ("GPS", "LoRa cap") else "plugged in", back), GREEN, 5)
+            self.toast("%s %s%s." % (name, ui_message("found") if name in ("GPS", "LoRa cap") else ui_message("plugged in"), back), GREEN, 5)
         elif removed:
             name, _, gone = removed[0]
-            self.toast("%s %s%s." % (name, "lost" if name == "GPS" else "removed", gone), AMBER, 5)
+            self.toast("%s %s%s." % (name, ui_message("lost") if name == "GPS" else ui_message("removed"), gone), AMBER, 5)
 
     def watch_nodes(self):
         """Say once per node and session that a node not in the settings was plugged in."""
@@ -983,7 +983,7 @@ class App:
             dragons = [real for real in self.nodes.dragons if real not in self._announced]
         if dragons:
             self._announced.update(dragons)
-            self.toast("Dragon Detector found. Its alerts join wardrive alerts.", GOLD, 5)
+            self.toast(ui_message("Dragon Detector found. Its alerts join wardrive alerts."), GOLD, 5)
         fresh = [node["id"] for node in self.nodes.found() if node["id"] not in self._announced]
         if fresh:
             self._announced.update(fresh)
@@ -991,16 +991,16 @@ class App:
                 kind, node = self.screen.offer(self)
                 fresh = [node_id for node_id in fresh if kind != "add" or node_id != node["id"]]
             if fresh and not isinstance(self.screen, screens.Nodes):
-                self.toast("New node found. Node > My nodes to add it.", GOLD, 5)
+                self.toast(ui_message("New node found. Node > My nodes to add it."), GOLD, 5)
 
     def add_node(self, node_id, name):
         """Put a node in the settings, and say so. False when there is no room."""
         try:
             self.nodes.add(node_id, name)
         except ValueError as exc:
-            self.toast(str(exc), AMBER)
+            self.toast(screens.nodes.node_status(str(exc)), AMBER)
             return False
-        self.toast("%s added" % name, GREEN)
+        self.toast(ui_message("%s added") % name, GREEN)
         return True
 
     def open_nodes(self, node_id=None):
@@ -1012,14 +1012,14 @@ class App:
         if node_id is not None:
             self.screen.choose(self, node_id)
         if not self.cfg.get("country_set") and not self.wardriving:
-            self.push(screens.Picker("Where are you?", [(code, name, "") for code, name in config.COUNTRIES],
+            self.push(screens.Picker(ui_message("Where are you?"), [(code, name, "") for code, name in config.COUNTRIES],
                                      self.cfg.get("country"), lambda code: self.change("country", code)))
 
     def remove_node(self, node_id):
         node = self.nodes.node(node_id)
         self.nodes.remove(node_id)
         self.pop()
-        self.toast("%s removed" % node["name"])
+        self.toast(ui_message("%s removed") % node["name"])
 
     def scout_connecting(self):
         """A cached worker check; DIY packages do not import Scout UI modules."""
@@ -1028,11 +1028,11 @@ class App:
 
     def flash_blocked(self):
         if self.scout_connecting():
-            return "Wait for the Scout connection to finish"
+            return ui_message("Wait for the Scout connection to finish")
         if self.wardriving:
-            return "Stop the wardrive first"
+            return ui_message("Stop the wardrive first")
         if self.recon_running:
-            return "Stop Recon first"
+            return ui_message("Stop Recon first")
         return ""
 
     def flashing(self):
@@ -1041,21 +1041,21 @@ class App:
     def ask_flash(self, target):
         blocked = self.flash_blocked()
         if blocked:
-            return self.toast("%s. Flashing restarts the board." % blocked, AMBER, 4)
+            return self.toast(ui_message("%s. Flashing restarts the board.") % blocked, AMBER, 4)
         node = self.nodes.node(target["node"]) if target["node"] else None
         if node is not None and node.get("board") == "scout-c5":
             target = dict(target, profile=screens.node_profile(node), expected_chip="esp32c5")
         if target.get("profile") in flasher.SCOUT_PROFILES and not self.cardputer:
-            return self.toast(SCOUT_PLATFORM, AMBER, 5)
+            return self.toast(screens.nodes.flash_error(SCOUT_PLATFORM), AMBER, 5)
         if target["node"] is None and not target.get("firmware_selected"):
-            options = [("auto", "Auto-detect ESP32", "Standard node firmware"),
-                       ("esp32c5", "ESP32-C5", "2.4 and 5 GHz capable"),
+            options = [("auto", ui_message("Auto-detect ESP32"), ui_message("Standard node firmware")),
+                       ("esp32c5", "ESP32-C5", ui_message("2.4 and 5 GHz capable")),
                        ("esp32c3", "ESP32-C3", "2.4 GHz"),
                        ("esp32c6", "ESP32-C6", "2.4 GHz"),
                        ("esp32s3", "ESP32-S3", "2.4 GHz")]
             if self.cardputer:
-                options.extend((("scout", "Scout Cap USB", "Use Scout over its USB socket"),
-                                ("scout-gpio", "Scout Cap GPIO (experimental)", "Use Scout on the top connector")))
+                options.extend((("scout", ui_message("Scout Cap USB"), ui_message("Use Scout over its USB socket")),
+                                ("scout-gpio", ui_message("Scout Cap GPIO (experimental)"), ui_message("Use Scout on the top connector"))))
             initial = target.get("expected_chip", "auto")
             if target.get("profile") in flasher.SCOUT_PROFILES:
                 initial = target["profile"]
@@ -1067,16 +1067,16 @@ class App:
                                 expected_chip="esp32c5" if choice in flasher.SCOUT_PROFILES else choice)
                 self.ask_flash(selected)
 
-            return self.push(screens.Picker("Node firmware", options, initial, firmware))
+            return self.push(screens.Picker(ui_message("Node firmware"), options, initial, firmware))
         if target["node"] is None:
-            return self.confirm("Install the node firmware?", "This erases the board and its settings. It installs "
-                                "Quartermaster Node firmware and takes about a minute.", "Install", lambda: self.flash(target, "first"),
+            return self.confirm(ui_message("Install the node firmware?"), ui_message("This erases the board and its settings. It installs "
+                                "Quartermaster Node firmware and takes about a minute."), ui_message("Install"), lambda: self.flash(target, "first"),
                                 default=1)
 
         def install(mode, selected, confirm=False):
             lost = self.pairing_lost(target["node"]) if mode == "first" else ""
             if lost or confirm:
-                self.confirm("Install from scratch?", "This erases the board and its settings. " + lost, "Install",
+                self.confirm(ui_message("Install from scratch?"), ui_message("This erases the board and its settings. ") + lost, ui_message("Install"),
                              lambda: self.flash(selected, mode), danger=True)
             else:
                 self.flash(selected, mode)
@@ -1088,15 +1088,15 @@ class App:
                     selected = dict(target, profile=choice, expected_chip="esp32c5", firmware_selected=True)
                     install(mode, selected, confirm=True)
 
-                options = [("standard", "Standard ESP32-C5", "Regular node firmware"),
-                           ("scout", "Scout Cap USB", "Use Scout over its USB socket"),
-                           ("scout-gpio", "Scout Cap GPIO (experimental)", "Use Scout on the top connector")]
+                options = [("standard", ui_message("Standard ESP32-C5"), ui_message("Regular node firmware")),
+                           ("scout", ui_message("Scout Cap USB"), ui_message("Use Scout over its USB socket")),
+                           ("scout-gpio", ui_message("Scout Cap GPIO (experimental)"), ui_message("Use Scout on the top connector"))]
                 if target.get("profile") in flasher.SCOUT_PROFILES:
                     options = options[1:]
-                return self.push(screens.Picker("Node firmware", options, target.get("profile", "standard"), profile))
+                return self.push(screens.Picker(ui_message("Node firmware"), options, target.get("profile", "standard"), profile))
             install(mode, target)
-        options = [("update", "Update", "keeps its settings"), ("first", "First install", "erases the board")]
-        self.push(screens.Picker("How to flash it?", options, target["mode"], chosen))
+        options = [("update", ui_message("Update"), ui_message("keeps its settings")), ("first", ui_message("First install"), ui_message("erases the board"))]
+        self.push(screens.Picker(ui_message("How to flash it?"), options, target["mode"], chosen))
 
     def pairing_lost(self, node_id):
         """What erasing a node in My nodes also takes: the wireless nodes the hub knows, or a wireless node's place
@@ -1106,31 +1106,31 @@ class App:
             return ""
         count = self.nodes.wireless()
         if count and not self.nodes.stranded(node_id):
-            return "Your %s must be added again. Hold BOOT on each one for 2 seconds." % \
-                screens.plural(count, "wireless node")
+            return ui_message("Your %s must be added again. Hold BOOT on each one for 2 seconds.") % \
+                screens.plural(count, ui_message("wireless node"))
         if node["wireless"]:
-            return "It must be added to the hub again. Hold BOOT on it for 2 seconds."
+            return ui_message("It must be added to the hub again. Hold BOOT on it for 2 seconds.")
         return ""
 
     def flash(self, target, mode):
         """Flash a board on a worker thread, and show how far it got."""
         blocked = self.flash_blocked()
         if blocked:
-            return self.toast("%s. Flashing restarts the board." % blocked, AMBER, 4)
+            return self.toast(ui_message("%s. Flashing restarts the board.") % blocked, AMBER, 4)
         if self.flashing():
-            return self.toast("Another board is being flashed", AMBER)
+            return self.toast(ui_message("Another board is being flashed"), AMBER)
         node = self.nodes.node(target["node"]) if target["node"] else None
         if node is not None and node.get("board") == "scout-c5" and (mode == "update" or
                                                                    target.get("profile") not in flasher.SCOUT_PROFILES):
             target = dict(target, profile=screens.node_profile(node), expected_chip="esp32c5")
         if target.get("profile") in flasher.SCOUT_PROFILES:
             if not self.cardputer:
-                return self.toast(SCOUT_PLATFORM, AMBER, 5)
+                return self.toast(screens.nodes.flash_error(SCOUT_PLATFORM), AMBER, 5)
             if not target.get("native") or node is not None and node.get("top_port"):
-                return self.toast(flasher.SCOUT_USB, AMBER, 5)
+                return self.toast(screens.nodes.flash_error(flasher.SCOUT_USB), AMBER, 5)
             if not target.get("scout_detached"):
-                return self.confirm("Scout detached?", "Remove Scout from the top connector. Power it only "
-                                    "through its USB socket while flashing.", "Detached",
+                return self.confirm(ui_message("Scout detached?"), ui_message("Remove Scout from the top connector. Power it only "
+                                    "through its USB socket while flashing."), ui_message("Detached"),
                                     lambda: self.flash(dict(target, scout_detached=True), mode))
         before = [node["id"] for node in self.nodes.found()]
         self.flash_job = FlashJob(self.nodes, target, mode, self.flasher_class, cardputer=self.cardputer)
@@ -1177,7 +1177,7 @@ class App:
     def setup_server(self):
         def changed():
             self.call_soon(self.keys_changed)
-            self.call_soon(lambda: self.toast("Keys saved from the setup page", GREEN))
+            self.call_soon(lambda: self.toast(ui_message("Keys saved from the setup page"), GREEN))
 
         def ignored(items):
             self.call_soon(lambda: self.change("ignore", list(items)))
@@ -1192,7 +1192,7 @@ class App:
                                 on_upload=lambda: self.call_soon(self.upload_now), tester=tested,
                                 marks=self.uploader.marks, diy=bool(self.square), sounds_dir=self.root / tones.SOUNDS,
                                 on_sound=lambda name: self.call_soon(
-                                    lambda: self.toast("Sound %s saved from the setup page" % name, GREEN)))
+                                    lambda: self.toast(ui_message("Sound %s saved from the setup page") % name, GREEN)))
 
     def stick_tool(self):
         """What starts the tools that open the RTL-SDR stick outside a wardrive, one at a time."""
@@ -1232,7 +1232,7 @@ class App:
             faults.note("Closing the aircraft viewer")
             return
         if name:
-            self.toast("Capture saved in quartermaster/aircraft", GREEN, 5)
+            self.toast(ui_message("Capture saved in quartermaster/aircraft"), GREEN, 5)
 
     def lora_open(self):
         """The listener the LoRa screen shows, with the screen's feed on it, or None when nothing listens. During a
@@ -1428,7 +1428,7 @@ class App:
         def chosen(value):
             self.change("country", value)
             self.start_wardrive(ask=False)
-        self.push(screens.Picker("Where are you?", [(value, text, "") for value, text in config.COUNTRIES],
+        self.push(screens.Picker(ui_message("Where are you?"), [(value, text, "") for value, text in config.COUNTRIES],
                                  self.cfg.get("country"), chosen))
         return True
 
@@ -1477,7 +1477,7 @@ class App:
         what happened: files that could not be removed, or parts an upload site already had."""
         if not self.wardriving:
             return
-        self.busy("Stopping the wardrive…")
+        self.busy(ui_message("Stopping the wardrive…"))
         drive = self.drive
         drive.discard()
         self.recording_alerts.notice = None
@@ -1489,9 +1489,9 @@ class App:
         if drive.failed:
             self.toast(drive.failed, RED, 5)
         elif sent:
-            self.toast("Wardrive thrown away. Uploaded parts stay on the sites.", GOLD, 5)
+            self.toast(ui_message("Wardrive thrown away. Uploaded parts stay on the sites."), GOLD, 5)
         else:
-            self.toast("Wardrive thrown away. Nothing was saved.", GOLD, 5)
+            self.toast(ui_message("Wardrive thrown away. Nothing was saved."), GOLD, 5)
 
     def stop_wardrive(self, show=True, upload=True, *, low_battery=False):
         if not self.wardriving:
@@ -1564,14 +1564,14 @@ class App:
         if self.fox is not None:
             return
         hunt = self.fox_factory(self.cfg, device)
-        self.busy("Starting the fox hunt…")
+        self.busy(ui_message("Starting the fox hunt…"))
         self.recon.stop()
         self.player.hush()
         try:
             hunt.start()
         except RuntimeError as exc:
             self.start_recon()
-            return self.toast(str(exc) or "The fox hunt could not start", RED, 5)
+            return self.toast(str(exc) or ui_message("The fox hunt could not start"), RED, 5)
         self.fox = hunt
         self.push(fox_screen.FoxHunt(hunt.target))
 
@@ -1580,7 +1580,7 @@ class App:
         hunt, self.fox = self.fox, None
         if hunt is None:
             return
-        self.busy("Stopping the fox hunt…")
+        self.busy(ui_message("Stopping the fox hunt…"))
         hunt.stop()
         self.dirty = True
         if resume and self.running:
@@ -1592,7 +1592,7 @@ class App:
 
     def stop_recon(self):
         if self.recon_running:
-            self.busy("Stopping Recon…")
+            self.busy(ui_message("Stopping Recon…"))
             self.recon.stop()
             self.dirty = True
 
@@ -1657,12 +1657,12 @@ class App:
         if self._battery_notice:
             message, _ = self._battery_notice
             battery = self.hw.battery
-            title = "LOW BATTERY" + ("  %d%%" % battery["percent"] if battery else "")
+            title = ui_message("LOW BATTERY") + ("  %d%%" % battery["percent"] if battery else "")
             c.image.paste(self._shade, (0, 0), self._shade)
             c.rect((18, 42, W - 18, 128), fill=ALARM_FILL, outline=RED, radius=9, width=2)
             c.text_center(W // 2, 53, title, font("bold", 16), RED)
             c.text_center(W // 2, 79, message, font("bold", 12), TEXT)
-            c.text_center(W // 2, 102, "Plug in the charger.", font("ui", 11), TEXT)
+            c.text_center(W // 2, 102, ui_message("Plug in the charger."), font("ui", 11), TEXT)
         elif self.recording_alerts.notice:
             self.recording_alerts.draw(c, STATUS_H)
         elif self.toast_text and time.monotonic() < self.toast_until:
@@ -1733,11 +1733,11 @@ class App:
         parts = []
         fix = self.gps.snapshot()
         label = "GPS %s" % (fix.get("satellites") or "OK") if fix.get("valid") else \
-            ("NO GPS" if fix.get("source", "none") == "none" else "GPS --")
+            (ui_message("NO GPS") if fix.get("source", "none") == "none" else "GPS --")
         parts.append(self.counted(c, None, label, GREEN if fix.get("valid") else AMBER))
         # Reuse the displayed fix. No clock service calls or extra GPS reads while recording.
         if self.clock_health and gps_discrepancy(fix, time.time()) is not None:
-            parts.append(self.counted(c, None, "TIME!", AMBER))
+            parts.append(self.counted(c, None, ui_message("TIME!"), AMBER))
         status = self.upload_status()
         if status["uploading"] or (status["waiting"] and status["keys"]):
             parts.append(self.counted(c, "cloud", str(status["waiting"]), GOLD if status["uploading"] else MUTED))
@@ -1747,7 +1747,7 @@ class App:
             parts.append(self.counted(c, "eye", str(summary["flagged"] or ""), color))
         if self.wardriving:
             if self.drive.waiting:
-                parts.append(self.recording(c, "GPS WAIT", AMBER))
+                parts.append(self.recording(c, ui_message("GPS WAIT"), AMBER))
             else:
                 parts.append(self.recording(c, clock(self.drive.elapsed())))
         return parts
@@ -1822,7 +1822,7 @@ class App:
         if self._closing is not None:
             if charging:
                 self._empty_since = self._closing = None
-                self.toast("Charging. Quartermaster stays open.", GREEN, 5)
+                self.toast(ui_message("Charging. Quartermaster stays open."), GREEN, 5)
             elif now >= self._closing:
                 if not self.flashing():
                     return self.quit()
@@ -1852,7 +1852,7 @@ class App:
             self._battery_step = step
         elif step < self._battery_step and not charging:
             self._battery_step = step
-            self.toast("Battery at %d%%. Plug in %s." % (level, "soon" if step == VERY_LOW else "to keep going"),
+            self.toast(ui_message("Battery at %d%%. Plug in %s.") % (level, ui_message("soon") if step == VERY_LOW else ui_message("to keep going")),
                        RED if step == VERY_LOW else AMBER, 5)
         if self.square:
             self.watch_low(level, charging, now)
@@ -1948,17 +1948,17 @@ class App:
         saved = drive is not None and not drive.failed and (
             drive.log_path is not None or bool(getattr(drive, "lora_only", False) and drive.mesh_path is not None))
         self._closing = time.monotonic() + CLOSING_SECONDS
-        self.toast("Battery almost empty. %s" % ("Wardrive saved. Closing now." if saved else "Closing now."), RED,
+        self.toast(ui_message("Battery almost empty. %s") % (ui_message("Wardrive saved. Closing now.") if saved else ui_message("Closing now.")), RED,
                    CLOSING_SECONDS)
 
     def booted(self):
         if self.cfg.get("auto_start"):
             self.start_wardrive(ask=False)
         elif not accounts.ready(self.accounts()):
-            self.toast("Add your upload keys under Settings > Keys", GOLD, 5)
+            self.toast(ui_message("Add your upload keys under Settings > Keys"), GOLD, 5)
         if self._restored:
-            self.toast("Settings were damaged. The backup was loaded." if self._restored == "backup" else
-                       "Settings were damaged and are back to defaults.", AMBER, 6)
+            self.toast(ui_message("Settings were damaged. The backup was loaded.") if self._restored == "backup" else
+                       ui_message("Settings were damaged and are back to defaults."), AMBER, 6)
 
     def step(self, timeout=0.05):
         while self._calls:
@@ -2018,7 +2018,7 @@ class App:
         try:
             if engine.leftovers(self.logs_dir) and \
                     engine.recover(self.logs_dir, engine.ignored_names(self.cfg.get("ignore", ()))):
-                self.call_soon(lambda: self.toast("Finished the log of your last wardrive.", GREEN, 5))
+                self.call_soon(lambda: self.toast(ui_message("Finished the log of your last wardrive."), GREEN, 5))
         except Exception:
             faults.note("Finishing the last wardrive")
         if self.running:
@@ -2027,7 +2027,7 @@ class App:
     def run(self):
         self.top_board.prepare()
         if self.top_board.error:
-            self.toast(self.top_board.error + ". See Top board status.", RED, 8)
+            self.toast(self.top_board.error + ui_message(". See Top board status."), RED, 8)
         self.cap.start(self.cfg.get("lora", "auto") is not False)
         self.top_usb.sync()
         self.hw.start()
@@ -2061,7 +2061,7 @@ class App:
                 self.jcmk.running or getattr(self.sticks, "holder", ""):
             if not self._restart_told:
                 self._restart_told = True
-                self.toast("Quartermaster %s is installed. It starts when you stop." % version, GOLD, 8)
+                self.toast(ui_message("Quartermaster %s is installed. It starts when you stop.") % version, GOLD, 8)
             return
         self.restart_for = version
         self.running = False
@@ -2077,7 +2077,7 @@ class App:
         if len(self._faults) >= FAULT_LIMIT:
             raise
         self.home()
-        self.toast("That screen hit a problem. Back at the menu.", AMBER, 5)
+        self.toast(ui_message("That screen hit a problem. Back at the menu."), AMBER, 5)
 
     def shutdown(self):
         try:

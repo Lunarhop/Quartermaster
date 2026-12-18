@@ -96,9 +96,10 @@ new session: reception should resume for that serial without changing the sessio
 Record the host, tool versions, antenna and power arrangement alongside the result; a pass on one host does
 not establish reception or scanning performance on the others.
 
-Hackberry Lite needs a build pinned to a core that includes this backend; Desktop has a separate Linux adapter.
-The CardputerZero package alone does not update either application. Their own development guides identify the
-matching integration and test status. Native Windows reception is not provided by this Linux backend.
+Hackberry Pi needs a Quartermaster Lite build containing its native HackRF adapter; Quartermaster Desktop
+has its own Linux adapter. The CardputerZero package alone does not update either application. Their own
+development guides identify the matching integration and test status. Native Windows reception is not
+provided by this Linux backend.
 
 ## Aircraft viewer
 
@@ -143,7 +144,7 @@ Good to know:
 
 ### The viewer and a wardrive
 
-One stick has one reader. During a wardrive that listens for aircraft, the viewer reads the same frames the wardrive hears and starts nothing, so the wardrive is not slowed and loses no aircraft. A wardrive with **Aircraft (ADS-B)** set to Off does not listen, and the viewer says "This wardrive does not listen for aircraft". Starting a wardrive closes the viewer first, so the wardrive gets the stick.
+One stick has one reader. During a wardrive that listens for aircraft, the viewer reuses the existing receiver and reads the same frames. Reception remains subject to host load and radio conditions. A wardrive with **Aircraft (ADS-B)** set to Off does not listen, and the viewer says "This wardrive does not listen for aircraft". Starting a wardrive closes the viewer first, so the wardrive gets the stick.
 
 ## Listen
 
