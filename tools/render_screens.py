@@ -389,7 +389,7 @@ def radio_assignment_screens(app, shot):
                            dict(ADAPTERS[-1], radio_id="wifi:" + "2" * 32)]
         app.hw.bluetooth = [{"name": "hci0", "external": False, "label": "Built-in Bluetooth",
                              "radio_id": "bt:" + "3" * 32}]
-        app.cfg["radio_assignments"] = radio_choices.changed(app.cfg, app.hw.adapters[0], "5+6")
+        app.cfg["radio_assignments"] = radio_choices.changed(app.cfg, app.hw.adapters[0], "auto")
         app.cfg["radio_assignments"] = radio_choices.changed(app.cfg, app.hw.bluetooth[0], "selected")
         app.push(RadioAssignments())
         shot("radio-assignments")
@@ -1081,6 +1081,7 @@ def listen(app, root, shot):
 def performance_screens(app, shot):
     """Deterministic new screens; no real process memory or fault counts in pictures."""
     from quartermaster.system import diagnostics
+    from quartermaster.system.language import message as ui_message
     from quartermaster.ui.screens.performance import Diagnostics, DrivePerformance
     settings = app.screen
     index, top = settings.index, settings.top
@@ -1114,10 +1115,10 @@ def performance_screens(app, shot):
             for label, value, *_ in app.screen.rows(app):
                 line = "%s: %s" % (label, value) if label else str(value)
                 lines += canvas.wrap(line, app.square.size - 10, app.square.small)
-            offset = lines.index("Alert audio")
+            offset = lines.index(str(ui_message("Alert audio")))
         else:
             rows = app.screen.layout(canvas, app)
-            offset = next(i for i, row in enumerate(rows) if row[1] == "Alert audio")
+            offset = next(i for i, row in enumerate(rows) if row[1] == str(ui_message("Alert audio")))
         app.screen.top = app.screen.index = offset
         shot("diagnostics-audio")
         app.pop()

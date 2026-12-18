@@ -84,7 +84,7 @@ def test_the_hardware_screen_opens_the_viewer_only_when_the_stick_can_listen(tmp
         ready = with_viewer(sky_app(tmp_path / name, hw=hw), tmp_path / name)
         press(ready, "H")
         hints = ready.screen.hints(ready)
-        assert ("OK", "Choose") in hints and ("A", "Aircraft") in hints
+        assert ("OK", "Choose") not in hints and ("A", "Aircraft") in hints
         assert "A: viewer" in screen_text(ready, drawn)
         press(ready, "A")
         assert isinstance(ready.screen, sky_screens.AircraftList) and ready.sky is not None
@@ -149,7 +149,7 @@ def test_the_viewer_lists_aircraft_and_shows_one_with_its_route(app, drawn):
         pages.append(screen_text(app, drawn).replace("\n", " "))
         press(app, *["DOWN"] * 4)
     text = " ".join(pages)
-    for words in ("4840D6", "KLM1023", "1200", "Large aircraft (A3)", "38,000 ft", "459 kt", "270° W", "Level",
+    for words in ("4840D6", "KLM1023", "1200", "Large aircraft (A3)", "38,000 ft", "459 kt", "270° W", "0 ft/min",
                   "From you", "km NE", "First heard", "Last heard", "Messages", "position heard"):
         assert words in text, words
     for label in ("Altitude GNSS", "Signal"):

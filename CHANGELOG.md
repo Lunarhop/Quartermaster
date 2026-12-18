@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.5.9
+
+- **Separate interface language packs.** Add an English-default language selector with independent Simplified Chinese, Traditional Chinese (Taiwan), Traditional Chinese (Hong Kong), Arabic, French, Spanish, German, Polish, Hindi, Bengali, Persian and Italian catalogs. Translate core screens, Stats, shared Waveshare controls and the Scout, node, Recon, aircraft, spectrum, radio checks, listening and LoRa interfaces. Known application statuses are translated at the display boundary; received names, identifiers, recordings and external tool errors remain unchanged. Translations remain previews pending fluent-speaker and physical-display acceptance.
+- **Script rendering.** Add bundled, lazily loaded Noto-derived fonts, regional Chinese glyph selection, Arabic and Persian text direction, Indic shaping and truncation at combining-character boundaries. Language changes preserve radio defaults, saved data and protocol fields. English remains available from the fixed language menu.
+- **Native HackRF aircraft reception.** Document and verify the existing experimental 1090 MHz ADS-B path using compatible HackRF host tools and FlightAware dump1090-fa. It converts signed IQ to unsigned IQ in bounded memory at 2.4 MS/s, shares the receiver between Wardrive and the aircraft viewer, and keeps serial-specific USB reservations through cleanup. Missing, incompatible or busy tools are reported without replacing the selected receiver. Default RTL/system reception remains available. Physical reception, power and simultaneous scanning performance still require acceptance on each host.
+- **Final aircraft batch.** Stop + save retains the final accepted HackRF or RTL aircraft batch before finishing the recording. Existing CRC, aircraft admission and GPS requirements remain in effect.
+- **Automatic Wi-Fi bands.** Remove manual per-adapter band choices from Hardware and Settings. Wi-Fi radios use their existing automatic scan path and supported bands. Previous per-adapter band limits return to Auto when settings are loaded. Explicitly disabled radios and Bluetooth controller choices are retained. Hardware remains a Wi-Fi status screen.
+- **Monitor controls retained.** USB monitor mode still offers Off, On and Debug all USB. Saved monitor preferences, the global log-band filter, Scout node settings, GPS setup and recorded data are preserved. Monitor Off remains the default.
+
 ## 1.5.8
 
 - **Clearer Wi-Fi band choices.** Single-band options say “only,” combined-band options explain that both bands scan, and Auto is labeled “Auto (no limit).” Saved assignments, supported choices and scanning behavior are unchanged.
