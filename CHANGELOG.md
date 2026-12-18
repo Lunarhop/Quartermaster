@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 1.5.9~rc1
+
+Local test candidate for selected-band scanning. The published stable release remains 1.5.8.
 
 - **Selected-band scan timing.** Wait for the selected USB adapter's own scan to finish before requesting another sweep. If the scan command returns when a different adapter finishes, read the selected adapter's final results after its remaining channels complete. Busy retries use a readable status, retain the selected bands and remain bounded and cancellable. Monitor Off, automatic radio selection, saved settings, Scout and GPS behavior are retained.
 

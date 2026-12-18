@@ -45,9 +45,9 @@ Plug in your radios and a GPS, press one key, and drive. Quartermaster finds you
 
 ## Which Quartermaster do I need?
 
-This page is for Quartermaster 1.5.8.
+This page is for Quartermaster 1.5.9~rc1. This is a **local test preview**; published downloads below remain on [1.5.8](https://github.com/valleytechsolutions/Quartermaster/releases/tag/v1.5.8).
 
-This release improves queued upload status, startup cleanup, Scout recovery and optional radio assignments.
+This candidate fixes selected-band scan timing when several adapters scan together.
 USB monitor mode stays Off by default, and upgrades preserve saved settings.
 See the [changelog](CHANGELOG.md) for the changes and validation limits.
 
